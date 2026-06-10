@@ -1,0 +1,25 @@
+import { Queue } from "bullmq";
+import type IORedis from "ioredis";
+import { QUEUE_NAMES } from "@fabble/shared";
+
+export interface AppQueues {
+  webhookIngest: Queue;
+  syncJobs: Queue;
+  messageSend: Queue;
+  courierTrackingPoll: Queue;
+}
+
+/**
+ * Creates the BullMQ queues used across Fabble CRM.
+ * Producers (the web app or this worker) enqueue jobs onto these.
+ */
+export function createQueues(connection: IORedis): AppQueues {
+  return {
+    webhookIngest: new Queue(QUEUE_NAMES.WEBHOOK_INGEST, { connection }),
+    syncJobs: new Queue(QUEUE_NAMES.SYNC_JOBS, { connection }),
+    messageSend: new Queue(QUEUE_NAMES.MESSAGE_SEND, { connection }),
+    courierTrackingPoll: new Queue(QUEUE_NAMES.COURIER_TRACKING_POLL, {
+      connection,
+    }),
+  };
+}

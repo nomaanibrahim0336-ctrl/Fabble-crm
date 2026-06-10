@@ -1,0 +1,22 @@
+{
+  "name": "fabble-crm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fabble CRM - Ecommerce Operations Hub for a D2C brand in Pakistan",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@fabble/shared && npm run build --workspace=@fabble/web && npm run build --workspace=@fabble/worker",
+    "build:shared": "npm run build --workspace=@fabble/shared",
+    "build:web": "npm run build --workspace=@fabble/web",
+    "build:worker": "npm run build --workspace=@fabble/worker",
+    "dev:web": "npm run dev --workspace=@fabble/web",
+    "dev:worker": "npm run dev --workspace=@fabble/worker",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=18.17.0"
+  }
+}
