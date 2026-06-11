@@ -2,7 +2,7 @@
 
 Ecommerce Operations Hub for a D2C brand in Pakistan. A single place to manage orders, customers (CRM), inventory, a unified messaging inbox (WhatsApp / Instagram / Facebook), Meta Ads insights, courier bookings & tracking, and automations.
 
-> **Status:** Step 4 — integrations credential vault. Monorepo scaffolding, the full Postgres/Supabase schema (RLS on everything), Supabase email/password auth with role-based access, and the Settings → Integrations framework (AES-256-GCM credential vault + provider registry + connect/disconnect API); per-provider OAuth flows, webhooks and sync jobs land in later steps.
+> **Status:** Step 5A — Shopify integration foundation. Monorepo scaffolding, the full Postgres/Supabase schema (RLS on everything), Supabase email/password auth with role-based access, the Settings → Integrations framework (AES-256-GCM credential vault + provider registry + connect/disconnect API), and now the Shopify OAuth flow (connect → consent → callback → encrypted token + webhook registration), the `normalizePhone()` utility and the phone-first identity-resolution helper. The Shopify webhook receiver/processing (5B) and backfill (5C) land next.
 
 ## Tech stack
 
@@ -47,7 +47,17 @@ Shared enums and types used by both apps: `OrderStatus`, `ShipmentStatus`, `Paym
 
 ## Integrations framework
 
-Settings → Integrations (owner-only, `integrations.manage`) shows a card per provider — Shopify, Meta Ads, WhatsApp, ManyChat, Leopards, TCS, PostEx, Trax, Website — with connection status, connected account, last sync time and Connect / Reconnect / Disconnect / Sync actions. Key/token providers connect through a generic credential dialog; **shopify** and **meta_ads** are OAuth 2.0 providers whose redirect flows ship in a later step (their connect endpoint currently answers `501 not_implemented`).
+Settings → Integrations (owner-only, `integrations.manage`) shows a card per provider — Shopify, Meta Ads, WhatsApp, ManyChat, Leopards, TCS, PostEx, Trax, Website — with connection status, connected account, last sync time and Connect / Reconnect / Disconnect / Sync actions. Key/token providers connect through a generic credential dialog; **shopify** connects through the OAuth flow below; **meta_ads** OAuth ships in a later step (its connect endpoint currently answers `501 NOT_IMPLEMENTED`).
+
+### Shopify OAuth (spec §5.1)
+
+Connecting Shopify is a redirect flow, not a credential form:
+
+1. The Shopify card opens a dialog asking for the shop domain (`spunkstore.myshopify.com`; a bare `spunkstore` is normalized). `POST /api/integrations/shopify/connect` validates the domain, drops a **signed httpOnly `state` cookie** (HMAC-SHA256 nonce + shop + 10-min expiry, keyed with `SHOPIFY_API_SECRET`) and returns the authorize URL with the spec's 12 scopes; the browser is redirected to Shopify's consent screen.
+2. `GET /api/integrations/shopify/callback` verifies the `state` against the cookie (CSRF), verifies the **`hmac` query param** (HMAC-SHA256 of the sorted query string minus `hmac`), exchanges the `code` for a permanent access token, encrypts it (AES-256-GCM vault) and upserts the `integrations` row (`external_account_id` = shop domain, granted scopes recorded) with an audit-log entry.
+3. **Webhooks are registered automatically on connect** — all spec §5.1 topics (`orders/create|updated|cancelled`, `checkouts/create|update`, `products/create|update`, `inventory_levels/update`, `customers/create|update`, `fulfillments/update`, `app/uninstalled`) pointing at `{APP_URL}/api/webhooks/shopify` via REST `POST /admin/api/2024-10/webhooks.json`. Registration failures never break the connection — they are recorded in `integrations.last_error` and shown on the card. The `/api/webhooks/shopify` receiver itself ships in step 5B; the backfill (products, customers, 90d orders) in 5C.
+
+Supporting modules: `apps/web/src/lib/shopify/` (`oauth.ts`, `client.ts` — small authenticated REST/GraphQL wrapper reused by 5B/5C, `register-webhooks.ts`), `packages/shared/src/phone.ts` (`normalizePhone()` → E.164 `+923XXXXXXXXX`, spec note 13.1, unit-tested), and `apps/web/src/lib/identity.ts` (`upsertCustomerByIdentity(supabase, identity)` — phone-is-master-key merge per spec §4.3; takes any Supabase client so the worker can pass its own service-role client). Requires `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` and `APP_URL` in the environment.
 
 ### Credential encryption (spec §9.1)
 
@@ -71,7 +81,11 @@ GET  /api/integrations                       all 9 providers + statuses (rows
 POST /api/integrations/:provider/connect     body: { credentials: {…}, external_account_id? }
                                              zod-validated against the provider's
                                              field config; encrypts + upserts;
-                                             501 for oauth2 providers (shopify, meta_ads)
+                                             shopify: body { shop_domain } → { redirect_url }
+                                             (OAuth initiation); 501 for meta_ads
+GET  /api/integrations/shopify/callback      OAuth callback: state + hmac verification,
+                                             token exchange, encrypted upsert, webhook
+                                             registration, redirect to /settings/integrations
 POST /api/integrations/:provider/disconnect  status=disconnected + credential wipe
 POST /api/integrations/:provider/sync        manual sync trigger: validates the
                                              provider is connected and bumps

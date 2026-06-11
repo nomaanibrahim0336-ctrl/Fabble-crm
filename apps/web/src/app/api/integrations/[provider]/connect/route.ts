@@ -13,6 +13,13 @@ import {
   insertAuditLog,
   toByteaLiteral,
 } from "@/lib/integrations";
+import {
+  buildAuthorizeUrl,
+  createStateCookie,
+  getShopifyEnv,
+  normalizeShopDomain,
+  SHOPIFY_STATE_COOKIE,
+} from "@/lib/shopify/oauth";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -30,8 +37,10 @@ interface RouteContext {
  * (packages/shared). Credentials are AES-256-GCM encrypted (spec 9.1) before
  * the upsert; the response and audit log never contain them.
  *
- * For oauth2 providers (shopify, meta_ads) this returns 501 — their redirect
- * flow ships in a later step.
+ * For **shopify** (oauth2) the body is `{ shop_domain }` and the response is
+ * `{ redirect_url }` — the client redirects the browser to Shopify's consent
+ * screen (spec 5.1); the token lands via GET /api/integrations/shopify/callback.
+ * meta_ads (oauth2) still returns 501 — its flow ships in a later step.
  */
 export async function POST(request: Request, { params }: RouteContext) {
   const check = await requireRole("integrations.manage");
@@ -40,6 +49,10 @@ export async function POST(request: Request, { params }: RouteContext) {
   const { provider } = params;
   if (!isProvider(provider)) {
     return apiError(404, "UNKNOWN_PROVIDER", `Unknown provider: ${provider}`);
+  }
+
+  if (provider === "shopify") {
+    return startShopifyOAuth(request);
   }
 
   const config = PROVIDER_CONFIG[provider];
@@ -165,4 +178,68 @@ export async function POST(request: Request, { params }: RouteContext) {
     status: "connected",
     external_account_id: externalAccountId,
   });
+}
+
+/**
+ * Shopify OAuth initiation (spec 5.1 steps 1–2). Validates the shop domain,
+ * stores a signed `state` nonce in an httpOnly cookie (CSRF guard, verified
+ * by the callback) and returns the authorize URL for the client to redirect
+ * to. No DB row is written yet — that happens in the callback after the
+ * token exchange succeeds.
+ */
+async function startShopifyOAuth(request: Request): Promise<NextResponse> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return apiError(400, "INVALID_JSON", "Request body must be valid JSON.");
+  }
+
+  const parsed = z
+    .object({ shop_domain: z.string().trim().min(1, "Shop domain is required.") })
+    .safeParse(body);
+  if (!parsed.success) {
+    return apiError(
+      400,
+      "VALIDATION_ERROR",
+      parsed.error.issues.map((issue) => issue.message).join(" "),
+    );
+  }
+
+  const shopDomain = normalizeShopDomain(parsed.data.shop_domain);
+  if (!shopDomain) {
+    return apiError(
+      400,
+      "VALIDATION_ERROR",
+      "Enter a valid Shopify shop domain, e.g. spunkstore.myshopify.com.",
+    );
+  }
+
+  let env;
+  try {
+    env = getShopifyEnv();
+  } catch (error) {
+    return apiError(
+      500,
+      "SERVER_MISCONFIGURED",
+      error instanceof Error ? error.message : "Shopify env vars missing.",
+    );
+  }
+
+  const { nonce, cookieValue, maxAgeSeconds } = createStateCookie(
+    shopDomain,
+    env.apiSecret,
+  );
+
+  const response = NextResponse.json({
+    redirect_url: buildAuthorizeUrl(shopDomain, nonce, env),
+  });
+  response.cookies.set(SHOPIFY_STATE_COOKIE, cookieValue, {
+    httpOnly: true,
+    secure: env.appUrl.startsWith("https://"),
+    sameSite: "lax", // must survive the top-level redirect back from Shopify
+    path: "/",
+    maxAge: maxAgeSeconds,
+  });
+  return response;
 }

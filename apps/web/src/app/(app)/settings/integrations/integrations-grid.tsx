@@ -57,20 +57,23 @@ function formatTimestamp(value: string | null): string {
 async function postJson(
   url: string,
   body?: unknown,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; data?: Record<string, unknown>; error?: string }> {
   try {
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (response.ok) return { ok: true };
-    const payload = (await response.json().catch(() => null)) as {
-      error?: { message?: string };
-    } | null;
+    const payload = (await response.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
+    if (response.ok) return { ok: true, data: payload ?? undefined };
+    const errorMessage = (payload?.error as { message?: string } | undefined)
+      ?.message;
     return {
       ok: false,
-      error: payload?.error?.message ?? `Request failed (${response.status}).`,
+      error: errorMessage ?? `Request failed (${response.status}).`,
     };
   } catch {
     return { ok: false, error: "Network error — please try again." };
@@ -79,8 +82,11 @@ async function postJson(
 
 export function IntegrationsGrid({
   integrations,
+  notice = null,
 }: {
   integrations: IntegrationSummary[];
+  /** One-shot OAuth callback outcome banner (from the redirect query). */
+  notice?: { kind: "success" | "error"; message: string } | null;
 }) {
   const router = useRouter();
   const [error, setError] = React.useState<string | null>(null);
@@ -90,6 +96,11 @@ export function IntegrationsGrid({
   const [formValues, setFormValues] = React.useState<Record<string, string>>({});
   const [formError, setFormError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  // Shopify OAuth dialog (shop domain → redirect to Shopify consent screen).
+  const [shopifyOpen, setShopifyOpen] = React.useState(false);
+  const [shopDomain, setShopDomain] = React.useState("");
+  const [shopifyError, setShopifyError] = React.useState<string | null>(null);
+  const [shopifySubmitting, setShopifySubmitting] = React.useState(false);
 
   const unhealthy = integrations.filter(
     (i) => i.status === "error" || i.status === "expired",
@@ -105,8 +116,16 @@ export function IntegrationsGrid({
   }
 
   function openConnect(integration: IntegrationSummary) {
+    if (integration.provider === "shopify") {
+      // Shopify OAuth (spec 5.1): collect the shop domain, then redirect the
+      // browser to the authorize URL returned by the connect endpoint.
+      setShopifyError(null);
+      setShopDomain("");
+      setShopifyOpen(true);
+      return;
+    }
     if (integration.auth_type === "oauth2") {
-      // OAuth redirect flow ships in a later step — surface the API's answer.
+      // Meta Ads OAuth ships in a later step — surface the API's answer.
       void run(integration.provider, () =>
         postJson(`/api/integrations/${integration.provider}/connect`, {
           credentials: {},
@@ -117,6 +136,28 @@ export function IntegrationsGrid({
     setFormError(null);
     setFormValues({});
     setConnectTarget(integration);
+  }
+
+  async function submitShopifyConnect(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setShopifyError(null);
+    setShopifySubmitting(true);
+    const result = await postJson("/api/integrations/shopify/connect", {
+      shop_domain: shopDomain.trim(),
+    });
+    const redirectUrl =
+      typeof result.data?.redirect_url === "string"
+        ? result.data.redirect_url
+        : null;
+    if (!result.ok || !redirectUrl) {
+      setShopifySubmitting(false);
+      setShopifyError(
+        result.error ?? "Shopify did not return a redirect URL — try again.",
+      );
+      return;
+    }
+    // Keep the spinner on: the whole page navigates to Shopify now.
+    window.location.assign(redirectUrl);
   }
 
   async function submitConnect(event: React.FormEvent<HTMLFormElement>) {
@@ -143,6 +184,19 @@ export function IntegrationsGrid({
 
   return (
     <div className="space-y-4">
+      {notice && (
+        <div
+          role={notice.kind === "error" ? "alert" : "status"}
+          className={
+            notice.kind === "success"
+              ? "rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+              : "rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          }
+        >
+          {notice.message}
+        </div>
+      )}
+
       {unhealthy.length > 0 && (
         <div
           role="alert"
@@ -307,6 +361,57 @@ export function IntegrationsGrid({
                 </Button>
                 <Button type="submit" disabled={submitting}>
                   {submitting ? "Connecting…" : "Connect"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={shopifyOpen}
+        onOpenChange={(open) => {
+          if (!open && !shopifySubmitting) setShopifyOpen(false);
+        }}
+      >
+        {shopifyOpen && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Connect Shopify</DialogTitle>
+              <DialogDescription>
+                Enter your shop domain. You will be sent to Shopify to approve
+                access; webhooks are registered automatically once approved.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={submitShopifyConnect} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="shopify-shop-domain">Shop domain</Label>
+                <Input
+                  id="shopify-shop-domain"
+                  type="text"
+                  autoComplete="off"
+                  placeholder="spunkstore.myshopify.com"
+                  value={shopDomain}
+                  onChange={(e) => setShopDomain(e.target.value)}
+                  required
+                />
+              </div>
+              {shopifyError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {shopifyError}
+                </p>
+              )}
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShopifyOpen(false)}
+                  disabled={shopifySubmitting}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={shopifySubmitting}>
+                  {shopifySubmitting ? "Redirecting…" : "Continue to Shopify"}
                 </Button>
               </DialogFooter>
             </form>

@@ -1,0 +1,101 @@
+/**
+ * Phone normalization (spec 4.3 + developer note 13.1).
+ *
+ * "Phone normalization is everything." Pakistani numbers arrive as
+ * `03XX...`, `923XX...`, `+923XX...`, `00923XX...` (with arbitrary spaces,
+ * dashes and parentheses). This single utility converts all of them to the
+ * canonical E.164 form `+923XXXXXXXXX` and MUST be used at every ingestion
+ * point (Shopify webhooks, WhatsApp, ManyChat, courier consignees, manual
+ * order forms) — identity merge fails silently without it.
+ *
+ * Rules for PK (the only supported default country for now):
+ *   - A PK mobile number is `+92` followed by exactly 10 digits, the first
+ *     of which is `3` (i.e. `3XXXXXXXXX`).
+ *   - Accepted inputs (after stripping formatting):
+ *       `03XXXXXXXXX`     local form, 11 digits
+ *       `3XXXXXXXXX`      bare subscriber number, 10 digits
+ *       `923XXXXXXXXX`    country code without `+`, 12 digits
+ *       `+923XXXXXXXXX`   already E.164
+ *       `00923XXXXXXXXX`  international dialing prefix, 14 digits
+ *   - PK landlines (e.g. `021...` Karachi) are NOT mobile numbers and are
+ *     rejected — the identity key is a WhatsApp-capable mobile number.
+ *   - Inputs with an explicit non-PK country code (`+`) are passed through
+ *     as `+<digits>` when they look like plausible E.164, since foreign
+ *     customers do exist; everything else returns `null`.
+ */
+
+/** `+92` + 10 digits starting with 3. */
+const PK_E164_REGEX = /^\+923\d{9}$/;
+
+/** Generic E.164 sanity check: 8–15 digits, no leading zero. */
+const GENERIC_E164_DIGITS_REGEX = /^[1-9]\d{7,14}$/;
+
+/** True when `value` is already a normalized PK mobile number. */
+export function isNormalizedPkMobile(value: string): boolean {
+  return PK_E164_REGEX.test(value);
+}
+
+/**
+ * Normalizes a raw phone string to E.164. Returns `null` for clearly
+ * invalid input (empty, letters, landlines, wrong digit counts).
+ *
+ * @param input           Raw phone as received from any channel.
+ * @param defaultCountry  Country assumed for local formats. Only `"PK"` is
+ *                        supported today; the parameter exists so future
+ *                        markets do not change the call-sites.
+ */
+export function normalizePhone(
+  input: string,
+  defaultCountry: "PK" = "PK",
+): string | null {
+  if (typeof input !== "string" || defaultCountry !== "PK") return null;
+
+  const trimmed = input.trim();
+  if (trimmed === "") return null;
+
+  // Reject anything containing letters — "call me maybe" is not a phone
+  // number, and silently stripping letters would mask bad data.
+  if (/[a-z]/i.test(trimmed)) return null;
+
+  const hasPlus = trimmed.startsWith("+");
+  const digits = trimmed.replace(/\D/g, ""); // strip spaces/dashes/parens/dots
+  if (digits === "") return null;
+
+  // Order matters: the `0092` international prefix must be checked before
+  // the local `0` prefix.
+  if (digits.startsWith("0092")) {
+    // 00 92 3XXXXXXXXX → 14 digits total
+    const rest = digits.slice(4);
+    return rest.length === 10 && rest.startsWith("3") ? `+92${rest}` : null;
+  }
+
+  if (digits.startsWith("92") && !hasPlus) {
+    // 92 3XXXXXXXXX → 12 digits total (no `+` typed)
+    const rest = digits.slice(2);
+    return rest.length === 10 && rest.startsWith("3") ? `+92${rest}` : null;
+  }
+
+  if (hasPlus) {
+    if (digits.startsWith("92")) {
+      // +92 3XXXXXXXXX
+      const rest = digits.slice(2);
+      return rest.length === 10 && rest.startsWith("3") ? `+92${rest}` : null;
+    }
+    // Explicit foreign country code: pass through when E.164-plausible.
+    return GENERIC_E164_DIGITS_REGEX.test(digits) ? `+${digits}` : null;
+  }
+
+  if (digits.startsWith("0")) {
+    // 0 3XXXXXXXXX → 11 digits total. `02...`/`04...` etc. are landlines
+    // or invalid — reject.
+    const rest = digits.slice(1);
+    return rest.length === 10 && rest.startsWith("3") ? `+92${rest}` : null;
+  }
+
+  if (digits.startsWith("3")) {
+    // Bare subscriber number: 3XXXXXXXXX → 10 digits.
+    return digits.length === 10 ? `+92${digits}` : null;
+  }
+
+  return null;
+}

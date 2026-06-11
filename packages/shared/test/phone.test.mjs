@@ -1,0 +1,103 @@
+// Unit tests for normalizePhone (spec 4.3 + developer note 13.1).
+// Runs against the compiled output: `npm run build && npm test` in
+// packages/shared (or `npm test --workspace=@fabble/shared` from the root).
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { isNormalizedPkMobile, normalizePhone } from "../dist/phone.js";
+
+const E164 = "+923001234567";
+
+test("normalizes the local 0-prefixed form (03XXXXXXXXX)", () => {
+  assert.equal(normalizePhone("03001234567"), E164);
+  assert.equal(normalizePhone("03451234567"), "+923451234567");
+});
+
+test("normalizes the bare country-code form (923XXXXXXXXX)", () => {
+  assert.equal(normalizePhone("923001234567"), E164);
+});
+
+test("keeps an already-normalized E.164 number (+923XXXXXXXXX)", () => {
+  assert.equal(normalizePhone(E164), E164);
+});
+
+test("normalizes the international dialing prefix (00923XXXXXXXXX)", () => {
+  assert.equal(normalizePhone("00923001234567"), E164);
+});
+
+test("normalizes a bare 10-digit subscriber number (3XXXXXXXXX)", () => {
+  assert.equal(normalizePhone("3001234567"), E164);
+});
+
+test("strips spaces, dashes, parentheses and dots", () => {
+  assert.equal(normalizePhone("0300 1234567"), E164);
+  assert.equal(normalizePhone("0300-123-4567"), E164);
+  assert.equal(normalizePhone("(0300) 1234567"), E164);
+  assert.equal(normalizePhone("+92 300 123 4567"), E164);
+  assert.equal(normalizePhone("+92-300-1234567"), E164);
+  assert.equal(normalizePhone("0092 300 1234567"), E164);
+  assert.equal(normalizePhone("92.300.1234567"), E164);
+  assert.equal(normalizePhone("  03001234567  "), E164);
+});
+
+test("WhatsApp wa_id style input (digits, country code, no plus)", () => {
+  assert.equal(normalizePhone("923001234567"), E164);
+});
+
+test("rejects PK landline-ish numbers (identity key is mobile-only)", () => {
+  assert.equal(normalizePhone("02134567890"), null); // Karachi landline
+  assert.equal(normalizePhone("0211234567"), null);
+  assert.equal(normalizePhone("042-35678901"), null); // Lahore landline
+  assert.equal(normalizePhone("+92 21 34567890"), null); // E.164 landline
+  assert.equal(normalizePhone("9221 34567890"), null);
+});
+
+test("rejects wrong digit counts", () => {
+  assert.equal(normalizePhone("0300123456"), null); // 10 digits with 0 — too short
+  assert.equal(normalizePhone("030012345678"), null); // 12 digits — too long
+  assert.equal(normalizePhone("92300123456"), null); // 11 digits after 92 prefix? no — 9 left
+  assert.equal(normalizePhone("9230012345678"), null); // 11 after 92 — too long
+  assert.equal(normalizePhone("+9230012345"), null);
+  assert.equal(normalizePhone("0092300123456"), null);
+  assert.equal(normalizePhone("300123456"), null); // 9-digit bare
+  assert.equal(normalizePhone("30012345678"), null); // 11-digit bare
+});
+
+test("rejects clearly invalid input", () => {
+  assert.equal(normalizePhone(""), null);
+  assert.equal(normalizePhone("   "), null);
+  assert.equal(normalizePhone("---"), null);
+  assert.equal(normalizePhone("+"), null);
+  assert.equal(normalizePhone("abc"), null);
+  assert.equal(normalizePhone("0300abc4567"), null); // letters mixed in
+  assert.equal(normalizePhone("N/A"), null);
+  assert.equal(normalizePhone("123"), null);
+});
+
+test("rejects non-string input defensively", () => {
+  assert.equal(normalizePhone(null), null);
+  assert.equal(normalizePhone(undefined), null);
+  assert.equal(normalizePhone(3001234567), null);
+});
+
+test("passes through plausible foreign E.164 numbers typed with +", () => {
+  assert.equal(normalizePhone("+1 415 555 0132"), "+14155550132");
+  assert.equal(normalizePhone("+971 50 123 4567"), "+971501234567");
+});
+
+test("rejects implausible + numbers", () => {
+  assert.equal(normalizePhone("+0123456789"), null); // leading zero after +
+  assert.equal(normalizePhone("+12345"), null); // too short
+  assert.equal(normalizePhone("+1234567890123456"), null); // > 15 digits
+});
+
+test("explicit defaultCountry='PK' behaves the same", () => {
+  assert.equal(normalizePhone("03001234567", "PK"), E164);
+});
+
+test("isNormalizedPkMobile recognizes only the canonical form", () => {
+  assert.equal(isNormalizedPkMobile(E164), true);
+  assert.equal(isNormalizedPkMobile("03001234567"), false);
+  assert.equal(isNormalizedPkMobile("923001234567"), false);
+  assert.equal(isNormalizedPkMobile("+92211234567"), false); // landline
+});

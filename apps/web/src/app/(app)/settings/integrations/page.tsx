@@ -25,7 +25,11 @@ export const dynamic = "force-dynamic";
  * of the app: RLS on `integrations`, `requireRole` on the API routes, and
  * the "No access" card here.
  */
-export default async function IntegrationsPage() {
+export default async function IntegrationsPage({
+  searchParams,
+}: {
+  searchParams?: { shopify?: string; shopify_error?: string };
+}) {
   const auth = await getCurrentProfile();
   // (app)/layout.tsx already redirected anonymous visitors.
   if (!auth) return null;
@@ -49,13 +53,21 @@ export default async function IntegrationsPage() {
 
   const integrations = await listIntegrations(createClient());
 
+  // Outcome of the Shopify OAuth callback redirect (one-shot banner).
+  const notice =
+    searchParams?.shopify === "connected"
+      ? ({ kind: "success", message: "Shopify connected successfully." } as const)
+      : searchParams?.shopify_error
+        ? ({ kind: "error", message: searchParams.shopify_error } as const)
+        : null;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Integrations"
         description="Connect Shopify, Meta, WhatsApp and courier accounts. Credentials are encrypted at rest and never leave the server."
       />
-      <IntegrationsGrid integrations={integrations} />
+      <IntegrationsGrid integrations={integrations} notice={notice} />
     </div>
   );
 }
