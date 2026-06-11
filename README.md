@@ -2,7 +2,7 @@
 
 Ecommerce Operations Hub for a D2C brand in Pakistan. A single place to manage orders, customers (CRM), inventory, a unified messaging inbox (WhatsApp / Instagram / Facebook), Meta Ads insights, courier bookings & tracking, and automations.
 
-> **Status:** Step 3 — auth + RBAC skeleton. Monorepo scaffolding, the full Postgres/Supabase schema (RLS on everything), and Supabase email/password auth with role-based access; module pages and workers are still placeholders.
+> **Status:** Step 4 — integrations credential vault. Monorepo scaffolding, the full Postgres/Supabase schema (RLS on everything), Supabase email/password auth with role-based access, and the Settings → Integrations framework (AES-256-GCM credential vault + provider registry + connect/disconnect API); per-provider OAuth flows, webhooks and sync jobs land in later steps.
 
 ## Tech stack
 
@@ -27,7 +27,7 @@ tsconfig.base.json  Shared TypeScript base config
 
 ### apps/web
 
-Placeholder routes for each module: `/` (Dashboard), `/orders`, `/customers`, `/inventory`, `/inbox`, `/ads`, `/courier`, `/automations`, `/settings` (+ `/settings/integrations`). Supabase client factories live in `src/lib/supabase/` (browser, server, and service-role admin clients).
+Placeholder routes for each module: `/` (Dashboard), `/orders`, `/customers`, `/inventory`, `/inbox`, `/ads`, `/courier`, `/automations`, `/settings`. `/settings/team` (role management) and `/settings/integrations` (credential vault, see below) are implemented. Supabase client factories live in `src/lib/supabase/` (browser, server, and service-role admin clients).
 
 ## Auth & roles
 
@@ -43,7 +43,47 @@ Registers stub BullMQ queues/workers: `webhook-ingest`, `sync-jobs` (cron-based)
 
 ### packages/shared
 
-Shared enums and types used by both apps: `OrderStatus`, `ShipmentStatus`, `PaymentMethod`, `Order`, `Customer`, `Shipment`, queue name constants, etc.
+Shared enums and types used by both apps: `OrderStatus`, `ShipmentStatus`, `PaymentMethod`, `Order`, `Customer`, `Shipment`, queue name constants, etc. — plus the integration provider registry (`src/integrations.ts`) and the credential vault crypto helpers (`src/crypto.ts`, unit-tested via `npm test --workspace=@fabble/shared`).
+
+## Integrations framework
+
+Settings → Integrations (owner-only, `integrations.manage`) shows a card per provider — Shopify, Meta Ads, WhatsApp, ManyChat, Leopards, TCS, PostEx, Trax, Website — with connection status, connected account, last sync time and Connect / Reconnect / Disconnect / Sync actions. Key/token providers connect through a generic credential dialog; **shopify** and **meta_ads** are OAuth 2.0 providers whose redirect flows ship in a later step (their connect endpoint currently answers `501 not_implemented`).
+
+### Credential encryption (spec §9.1)
+
+Credentials are JSON objects encrypted with **AES-256-GCM** (`packages/shared/src/crypto.ts`) and stored in the `integrations.credentials_encrypted` bytea column. The key comes from the `CREDENTIALS_ENC_KEY` env var (32-byte hex; generate with `openssl rand -hex 32`). Envelope format (version 1):
+
+| Bytes | Content |
+|---|---|
+| 0 | version marker (`0x01`) |
+| 1–12 | IV — 12 random bytes, unique per encryption call |
+| 13–28 | GCM auth tag (16 bytes) |
+| 29… | ciphertext (AES-256-GCM over the UTF-8 JSON plaintext) |
+
+Encryption/decryption happens only in the API/worker runtime; neither plaintext nor ciphertext is ever sent to the client (list endpoints select a safe column list that excludes `credentials_encrypted`). Disconnecting wipes the secrets by overwriting the column with an encrypted empty object (the column is `NOT NULL`).
+
+### API endpoints (owner-only, errors as `{ error: { code, message } }`)
+
+```
+GET  /api/integrations                       all 9 providers + statuses (rows
+                                             missing in DB are synthesized as
+                                             "disconnected")
+POST /api/integrations/:provider/connect     body: { credentials: {…}, external_account_id? }
+                                             zod-validated against the provider's
+                                             field config; encrypts + upserts;
+                                             501 for oauth2 providers (shopify, meta_ads)
+POST /api/integrations/:provider/disconnect  status=disconnected + credential wipe
+POST /api/integrations/:provider/sync        manual sync trigger: validates the
+                                             provider is connected and bumps
+                                             last_sync_at; worker sync jobs are a
+                                             later step
+```
+
+Connect and disconnect write `integration.connected` / `integration.disconnected` audit-log entries (snapshots never include credentials).
+
+### Adding a new key/token provider
+
+Add a row to `PROVIDER_CONFIG` in `packages/shared/src/integrations.ts` (display name, description, `authType: "api_key" | "token"`, and the `fields` the Connect form should collect — `secret: false` renders a plain text input instead of a password input). The Connect dialog, the connect endpoint's zod validation, and encryption all derive from that map. (New provider values also require extending the `provider` CHECK constraint in the `integrations` migration.)
 
 ## Database
 

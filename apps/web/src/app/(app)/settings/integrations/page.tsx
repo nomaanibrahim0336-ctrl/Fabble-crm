@@ -1,12 +1,61 @@
+import { can } from "@fabble/shared";
+
 import { PageHeader } from "@/components/layout/page-header";
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { getCurrentProfile } from "@/lib/auth";
+import { listIntegrations } from "@/lib/integrations";
+import { createClient } from "@/lib/supabase/server";
+
+import { IntegrationsGrid } from "./integrations-grid";
 
 export const metadata = { title: "Integrations" };
+export const dynamic = "force-dynamic";
 
-export default function IntegrationsPage() {
+/**
+ * Settings → Integrations (spec 5 intro + 6.9): one card per provider with
+ * connection status, connected account, last sync time and
+ * Connect / Reconnect / Disconnect / Sync actions.
+ *
+ * Owner-only (`integrations.manage`, spec 7) — same three layers as the rest
+ * of the app: RLS on `integrations`, `requireRole` on the API routes, and
+ * the "No access" card here.
+ */
+export default async function IntegrationsPage() {
+  const auth = await getCurrentProfile();
+  // (app)/layout.tsx already redirected anonymous visitors.
+  if (!auth) return null;
+
+  if (!can(auth.profile.role, "integrations.manage")) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Integrations" />
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">No access</CardTitle>
+            <CardDescription>
+              Only the workspace owner can connect or disconnect integrations.
+              Ask your owner if a provider needs to be set up.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+    );
+  }
+
+  const integrations = await listIntegrations(createClient());
+
   return (
-    <PageHeader
-      title="Integrations"
-      description="Connect Shopify, Meta, WhatsApp and courier accounts."
-    />
+    <div className="space-y-6">
+      <PageHeader
+        title="Integrations"
+        description="Connect Shopify, Meta, WhatsApp and courier accounts. Credentials are encrypted at rest and never leave the server."
+      />
+      <IntegrationsGrid integrations={integrations} />
+    </div>
   );
 }
