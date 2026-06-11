@@ -2,7 +2,7 @@
 
 Ecommerce Operations Hub for a D2C brand in Pakistan. A single place to manage orders, customers (CRM), inventory, a unified messaging inbox (WhatsApp / Instagram / Facebook), Meta Ads insights, courier bookings & tracking, and automations.
 
-> **Status:** Step 1 — project scaffolding. The app builds and runs with placeholder pages and stub background workers; no business logic yet.
+> **Status:** Step 2 — database schema. Monorepo scaffolding plus the full Postgres/Supabase schema (23 tables, RLS on everything); app pages and workers are still placeholders.
 
 ## Tech stack
 
@@ -19,6 +19,7 @@ apps/
   worker/           Background job service (BullMQ + Redis)
 packages/
   shared/           Shared TypeScript types & constants (@fabble/shared)
+supabase/           Database: config, SQL migrations, seed data
 package.json        npm workspaces root
 tsconfig.base.json  Shared TypeScript base config
 .env.example        All required environment variables
@@ -35,6 +36,34 @@ Registers stub BullMQ queues/workers: `webhook-ingest`, `sync-jobs` (cron-based)
 ### packages/shared
 
 Shared enums and types used by both apps: `OrderStatus`, `ShipmentStatus`, `PaymentMethod`, `Order`, `Customer`, `Shipment`, queue name constants, etc.
+
+## Database
+
+The schema lives in `supabase/` as plain SQL migrations (Supabase CLI format, `YYYYMMDDHHMMSS_description.sql`), applied in order:
+
+| Migration | Contents |
+|---|---|
+| `..._extensions_and_helpers` | pgcrypto, `set_updated_at()` trigger function |
+| `..._profiles_audit_log` | `profiles` (role: owner/manager/agent/viewer), append-only `audit_log`, RBAC helper functions (`current_user_role()`, `has_role()`, `is_active_user()`) |
+| `..._integrations_webhook_events` | Credential vault (`credentials_encrypted` bytea, AES-256-GCM) + raw webhook log with `UNIQUE (provider, external_id)` idempotency guard |
+| `..._customers` | CRM core; phone (E.164) is the master identity key (partial unique index) |
+| `..._catalog_inventory` | `products`, `variants`, `locations`, `inventory_levels` (`UNIQUE (variant_id, location_id)`), append-only `inventory_movements` |
+| `..._orders` | `orders` (full COD status machine), `order_items`, append-only `order_timeline` |
+| `..._shipments` | Courier shipments incl. COD settlement fields + trigger guard restricting settlement marking to owner/manager |
+| `..._conversations_messages` | Unified inbox; `UNIQUE (channel, external_thread_id)` and `messages.external_message_id` for idempotent webhook upserts |
+| `..._marketing` | `ad_accounts`, `campaigns`, `ad_insights_daily` (`UNIQUE (date, level, meta_object_id)`), `manychat_flows`, `wa_templates` |
+| `..._automations` | `automation_rules`, append-only `automation_runs` |
+| `..._rls_policies` | All RLS policies (spec §7 capability matrix) + realtime publication for `orders`/`conversations`/`messages` |
+
+Conventions: every table has `id uuid` PK + `created_at`/`updated_at timestamptz` (append-only logs have `created_at` only), money columns are `numeric(12,2)` (PKR), and **RLS is enabled on every table**. Reads are open to any active profile; writes are role-gated via `public.has_role(...)` (agents: orders/inbox/shipments; managers: inventory/ads/automations/COD settlement; owner: integrations/team). The worker uses the service-role key, which bypasses RLS.
+
+With the [Supabase CLI](https://supabase.com/docs/guides/local-development) installed:
+
+```bash
+supabase start     # local stack (applies migrations + supabase/seed.sql)
+supabase db reset  # re-apply from scratch
+supabase db push   # apply migrations to a linked remote project
+```
 
 ## Setup
 
