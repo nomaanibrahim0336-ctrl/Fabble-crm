@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -12,11 +12,24 @@ import {
   Truck,
   Workflow,
   Settings,
+  LogOut,
 } from "lucide-react";
+import { can, type Capability, type Role } from "@fabble/shared";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
-const navItems = [
+interface NavItem {
+  href: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  /** When set, the entry is hidden from roles lacking this capability (UI = enforcement layer 3). */
+  capability?: Capability;
+}
+
+const navItems: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/orders", label: "Orders", icon: ShoppingCart },
   { href: "/customers", label: "Customers", icon: Users },
@@ -25,11 +38,30 @@ const navItems = [
   { href: "/ads", label: "Meta Ads", icon: Megaphone },
   { href: "/courier", label: "Courier", icon: Truck },
   { href: "/automations", label: "Automations", icon: Workflow },
-  { href: "/settings", label: "Settings", icon: Settings },
+  // Settings hosts integrations + team management — owner only.
+  {
+    href: "/settings",
+    label: "Settings",
+    icon: Settings,
+    capability: "integrations.manage",
+  },
 ];
 
-export function Sidebar() {
+interface SidebarProps {
+  userName: string;
+  role: Role;
+}
+
+export function Sidebar({ userName, role }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
+
+  async function handleLogout() {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.push("/login");
+    router.refresh();
+  }
 
   return (
     <aside className="flex h-screen w-60 shrink-0 flex-col border-r bg-card">
@@ -39,28 +71,46 @@ export function Sidebar() {
         </Link>
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto p-2">
-        {navItems.map(({ href, label, icon: Icon }) => {
-          const isActive =
-            href === "/" ? pathname === "/" : pathname.startsWith(href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              className={cn(
-                "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                isActive
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-              )}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </Link>
-          );
-        })}
+        {navItems
+          .filter(({ capability }) => !capability || can(role, capability))
+          .map(({ href, label, icon: Icon }) => {
+            const isActive =
+              href === "/" ? pathname === "/" : pathname.startsWith(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                className={cn(
+                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                  isActive
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </Link>
+            );
+          })}
       </nav>
-      <div className="border-t p-4 text-xs text-muted-foreground">
-        Ecommerce Operations Hub
+      <div className="space-y-2 border-t p-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate text-sm font-medium" title={userName}>
+            {userName}
+          </span>
+          <Badge variant="secondary" className="shrink-0 capitalize">
+            {role}
+          </Badge>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full justify-start gap-2"
+          onClick={handleLogout}
+        >
+          <LogOut className="h-4 w-4" />
+          Log out
+        </Button>
       </div>
     </aside>
   );

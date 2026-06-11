@@ -2,7 +2,7 @@
 
 Ecommerce Operations Hub for a D2C brand in Pakistan. A single place to manage orders, customers (CRM), inventory, a unified messaging inbox (WhatsApp / Instagram / Facebook), Meta Ads insights, courier bookings & tracking, and automations.
 
-> **Status:** Step 2 — database schema. Monorepo scaffolding plus the full Postgres/Supabase schema (23 tables, RLS on everything); app pages and workers are still placeholders.
+> **Status:** Step 3 — auth + RBAC skeleton. Monorepo scaffolding, the full Postgres/Supabase schema (RLS on everything), and Supabase email/password auth with role-based access; module pages and workers are still placeholders.
 
 ## Tech stack
 
@@ -28,6 +28,14 @@ tsconfig.base.json  Shared TypeScript base config
 ### apps/web
 
 Placeholder routes for each module: `/` (Dashboard), `/orders`, `/customers`, `/inventory`, `/inbox`, `/ads`, `/courier`, `/automations`, `/settings` (+ `/settings/integrations`). Supabase client factories live in `src/lib/supabase/` (browser, server, and service-role admin clients).
+
+## Auth & roles
+
+Supabase email/password auth with four roles (`owner`, `manager`, `agent`, `viewer`) and the capability matrix from the spec in `packages/shared/src/rbac.ts` (`can(role, capability)`), enforced in three layers: RLS policies, API guards (`requireRole` in `apps/web/src/lib/api-auth.ts`, errors as `{ error: { code, message } }`), and UI hiding.
+
+- **First user becomes owner.** A DB trigger (`..._profile_on_signup.sql`) creates a `profiles` row for every new auth user — the first signup is `owner`, everyone after starts as `viewer`.
+- **No email invites.** Teammates self-signup at `/signup`; the owner then assigns roles and can deactivate accounts at `/settings/team` (owner-only).
+- **Route map:** `(auth)` group: `/login`, `/signup` (public). `(app)` group (session required, enforced by `src/middleware.ts` + the protected layout): `/` and all module pages; `/settings` (incl. `/settings/team`) is hidden from non-owners. Public API paths: `/api/webhooks/*`, `/api/inbound/*` (signature-verified receivers). `GET /api/me` returns the caller's profile.
 
 ### apps/worker
 
