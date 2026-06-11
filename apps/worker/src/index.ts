@@ -24,7 +24,7 @@ async function main(): Promise<void> {
   );
 
   const workers = registerWorkers(connection);
-  console.log(`Registered ${workers.length} stub workers. Waiting for jobs...`);
+  console.log(`Registered ${workers.length} workers. Waiting for jobs...`);
 
   // NOTE: cron-based repeatable jobs for "sync-jobs" and
   // "courier-tracking-poll" will be scheduled here in a later step.

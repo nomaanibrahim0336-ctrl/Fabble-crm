@@ -99,3 +99,18 @@ export function normalizePhone(
 
   return null;
 }
+
+/**
+ * Masks a phone number for logging (spec 9.5: "mask phone numbers in logs").
+ * Keeps only the last 3 digits: `+923001234567` → `+*********567`.
+ * MUST be used anywhere a phone (or a payload field that may contain one)
+ * is written to logs.
+ */
+export function maskPhone(input: string | null | undefined): string {
+  if (typeof input !== "string" || input.trim() === "") return "(none)";
+  const trimmed = input.trim();
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length <= 3) return "***";
+  const prefix = trimmed.startsWith("+") ? "+" : "";
+  return `${prefix}${"*".repeat(digits.length - 3)}${digits.slice(-3)}`;
+}

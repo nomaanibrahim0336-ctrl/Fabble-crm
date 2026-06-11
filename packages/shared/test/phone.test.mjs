@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isNormalizedPkMobile, normalizePhone } from "../dist/phone.js";
+import { isNormalizedPkMobile, maskPhone, normalizePhone } from "../dist/phone.js";
 
 const E164 = "+923001234567";
 
@@ -100,4 +100,14 @@ test("isNormalizedPkMobile recognizes only the canonical form", () => {
   assert.equal(isNormalizedPkMobile("03001234567"), false);
   assert.equal(isNormalizedPkMobile("923001234567"), false);
   assert.equal(isNormalizedPkMobile("+92211234567"), false); // landline
+});
+
+test("maskPhone keeps only the last 3 digits (spec 9.5)", () => {
+  assert.equal(maskPhone("+923001234567"), "+*********567");
+  assert.equal(maskPhone("03001234567"), "********567");
+  assert.equal(maskPhone("0300-123-4567"), "********567");
+  assert.equal(maskPhone(""), "(none)");
+  assert.equal(maskPhone(null), "(none)");
+  assert.equal(maskPhone(undefined), "(none)");
+  assert.equal(maskPhone("123"), "***");
 });

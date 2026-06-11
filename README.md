@@ -2,7 +2,7 @@
 
 Ecommerce Operations Hub for a D2C brand in Pakistan. A single place to manage orders, customers (CRM), inventory, a unified messaging inbox (WhatsApp / Instagram / Facebook), Meta Ads insights, courier bookings & tracking, and automations.
 
-> **Status:** Step 5A — Shopify integration foundation. Monorepo scaffolding, the full Postgres/Supabase schema (RLS on everything), Supabase email/password auth with role-based access, the Settings → Integrations framework (AES-256-GCM credential vault + provider registry + connect/disconnect API), and now the Shopify OAuth flow (connect → consent → callback → encrypted token + webhook registration), the `normalizePhone()` utility and the phone-first identity-resolution helper. The Shopify webhook receiver/processing (5B) and backfill (5C) land next.
+> **Status:** Step 5B — Shopify webhook receiver + worker processing. Monorepo scaffolding, the full Postgres/Supabase schema (RLS on everything), Supabase email/password auth with role-based access, the Settings → Integrations framework (AES-256-GCM credential vault + provider registry + connect/disconnect API), the Shopify OAuth flow (connect → consent → callback → encrypted token + webhook registration), the `normalizePhone()` utility and the phone-first identity-resolution helper, and now the `/api/webhooks/shopify` receiver plus the worker's `webhook-ingest` queue processing for orders, customers, products/variants, inventory levels, fulfillments, checkouts and app uninstall. The Shopify backfill (5C) lands next.
 
 ## Tech stack
 
@@ -39,7 +39,25 @@ Supabase email/password auth with four roles (`owner`, `manager`, `agent`, `view
 
 ### apps/worker
 
-Registers stub BullMQ queues/workers: `webhook-ingest`, `sync-jobs` (cron-based), `message-send`, `courier-tracking-poll`. Processors are console.log placeholders for now.
+Registers BullMQ queues/workers: `webhook-ingest`, `sync-jobs` (cron-based), `message-send`, `courier-tracking-poll`. `sync-jobs`, `message-send` and `courier-tracking-poll` are still console.log placeholders.
+
+**`webhook-ingest` processing (spec 9.3 / 10):** for each job (`{ webhookEventId, provider, topic }`), the worker loads the `webhook_events` row via its service-role Supabase client (`src/supabase.ts`, `getServiceClient()`), skips it if already `processed` (idempotent — duplicate deliveries/redeliveries are no-ops), marks it `processing`, dispatches by `provider`/`topic` (`src/handlers/index.ts` → `src/handlers/shopify/`), then marks `processed` (with `processed_at`) on success or `failed` (with `error`) and rethrows on failure so BullMQ retries.
+
+Shopify topic → handler map (`src/handlers/shopify/index.ts`):
+
+| Topic | Handler | Behaviour |
+|---|---|---|
+| `orders/create`, `orders/updated` | `orders.ts` `upsertOrderFromShopify` | Resolves/creates the customer (`upsertCustomerByIdentity`), upserts the order + replaces `order_items`, applies cancellation if `cancelled_at` is present, writes `order_timeline`. New orders are inserted with `status: 'new'`; an existing order's Hub-managed `status` is **never** regressed by a webhook sync. |
+| `orders/cancelled` | `orders.ts` `handleOrderCancelled` | Same as above (cancellation payloads carry the full order), then applies the cancellation. |
+| `customers/create`, `customers/update` | `customers.ts` | Identity-merges the customer via `upsertCustomerByIdentity`. |
+| `products/create`, `products/update` | `products.ts` | Upserts `products` by `shopify_product_id` and each `variants` row by `shopify_variant_id`, capturing `shopify_inventory_item_id` for inventory mapping. |
+| `inventory_levels/update` | `inventory.ts` | Maps `inventory_item_id` → `variants.shopify_inventory_item_id` and `location_id` → `locations.shopify_location_id`, then upserts `inventory_levels.available`. Logs and skips (no error/retry) if either side hasn't been synced yet. |
+| `checkouts/create`, `checkouts/update` | `misc.ts` `logCheckout` | No-op log (abandoned-checkout recovery is a later phase). |
+| `fulfillments/create`, `fulfillments/update` | `misc.ts` `applyFulfillmentUpdateFromShopify` | Writes a `order_timeline` `fulfillment_updated` event if the order has been synced; logs and skips otherwise. |
+| `app/uninstalled` | `misc.ts` `handleAppUninstalled` | Sets the `shopify` integration row to `status: 'disconnected'`. |
+| anything else | `index.ts` default | Logs a warning and returns — marked `processed`, not dead-lettered. |
+
+**Retry/backoff:** the receiver enqueues with `WEBHOOK_INGEST_JOB_OPTIONS` (`packages/shared/src/jobs.ts`) — up to 5 attempts with delays 1m → 5m → 30m → 2h, registered on the `webhook-ingest` `Worker` via a custom `settings.backoffStrategy`. After the final attempt the job stays in BullMQ's failed set (the dead-letter queue surfaced in Settings → System Health) and `webhook_events.status` is `failed` with the error message recorded.
 
 ### packages/shared
 
@@ -116,6 +134,7 @@ The schema lives in `supabase/` as plain SQL migrations (Supabase CLI format, `Y
 | `..._marketing` | `ad_accounts`, `campaigns`, `ad_insights_daily` (`UNIQUE (date, level, meta_object_id)`), `manychat_flows`, `wa_templates` |
 | `..._automations` | `automation_rules`, append-only `automation_runs` |
 | `..._rls_policies` | All RLS policies (spec §7 capability matrix) + realtime publication for `orders`/`conversations`/`messages` |
+| `..._variant_inventory_item_id` | `variants.shopify_inventory_item_id` (partial unique index) — maps `inventory_levels/update` webhooks to variants |
 
 Conventions: every table has `id uuid` PK + `created_at`/`updated_at timestamptz` (append-only logs have `created_at` only), money columns are `numeric(12,2)` (PKR), and **RLS is enabled on every table**. Reads are open to any active profile; writes are role-gated via `public.has_role(...)` (agents: orders/inbox/shipments; managers: inventory/ads/automations/COD settlement; owner: integrations/team). The worker uses the service-role key, which bypasses RLS.
 
