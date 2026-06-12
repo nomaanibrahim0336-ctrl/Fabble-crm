@@ -5,6 +5,7 @@ export * from "./integrations";
 export * from "./jobs";
 export * from "./phone";
 export * from "./rbac";
+export * from "./shopify";
 export * from "./types/order";
 export * from "./types/customer";
 export * from "./types/shipment";

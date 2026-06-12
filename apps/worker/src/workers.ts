@@ -1,14 +1,28 @@
-import { Worker, type Job, type Processor } from "bullmq";
+import { Worker, type Job, type Processor, type Queue } from "bullmq";
 import type IORedis from "ioredis";
 import {
   QUEUE_NAMES,
+  RECONCILE_SCAN_JOB_NAME,
+  SYNC_JOB_OPTIONS,
+  syncJobName,
   webhookIngestBackoffDelay,
   type QueueName,
+  type SyncJob,
+  type SyncQueueJob,
   type WebhookIngestJob,
 } from "@fabble/shared";
 
 import { dispatchWebhookEvent } from "./handlers";
+import { runShopifySync } from "./handlers/shopify/backfill";
 import { getServiceClient } from "./supabase";
+
+/** Providers with a worker-side `sync-jobs` handler (spec 5C). */
+const SYNC_CAPABLE_PROVIDERS = ["shopify"] as const;
+
+interface ConnectedIntegrationRow {
+  id: string;
+  provider: string;
+}
 
 interface WebhookEventRow {
   id: string;
@@ -75,7 +89,74 @@ const processWebhookIngest: Processor<WebhookIngestJob> = async (job) => {
 };
 
 /**
- * Stub processors for queues not yet implemented (sync-jobs, message-send,
+ * Builds the `sync-jobs` processor (spec 5C / 13.2). Handles two job shapes:
+ *
+ * - {@link RECONCILE_SCAN_JOB_NAME} (a nightly repeatable job, no
+ *   `integrationId`): scans `integrations` for every connected,
+ *   sync-capable provider and enqueues a `reconcile` job for each.
+ * - `SyncJob` (`{ provider, integrationId, mode }`): loads that provider's
+ *   credentials and runs either the one-time `backfill` (products,
+ *   customers, last 90 days of orders, inventory) or `reconcile`
+ *   (recently-updated orders + inventory) — the backstop for missed
+ *   webhooks.
+ */
+function createProcessSyncJob(syncJobsQueue: Queue<SyncQueueJob>): Processor<SyncQueueJob> {
+  return async (job) => {
+    const data = job.data;
+
+    if ((data as { kind?: string }).kind === "reconcile-scan") {
+      const supabase = getServiceClient();
+      const { data: rows, error } = await supabase
+        .from("integrations")
+        .select("id, provider")
+        .eq("status", "connected")
+        .in("provider", SYNC_CAPABLE_PROVIDERS)
+        .returns<ConnectedIntegrationRow[]>();
+      if (error) {
+        throw new Error(`load connected integrations failed: ${error.message}`);
+      }
+      for (const row of rows ?? []) {
+        await syncJobsQueue.add(
+          syncJobName(row.provider, "reconcile"),
+          { provider: row.provider, integrationId: row.id, mode: "reconcile" },
+          SYNC_JOB_OPTIONS,
+        );
+      }
+      console.log(
+        JSON.stringify({
+          at: "worker.sync-jobs",
+          level: "info",
+          message: "reconcile scan enqueued jobs",
+          count: rows?.length ?? 0,
+        }),
+      );
+      return;
+    }
+
+    const supabase = getServiceClient();
+    const { provider, integrationId, mode } = data as SyncJob;
+
+    switch (provider) {
+      case "shopify":
+        await runShopifySync(supabase, integrationId, mode);
+        return;
+      default:
+        console.warn(
+          JSON.stringify({
+            at: "worker.sync-jobs",
+            level: "warn",
+            message: "unhandled sync-jobs provider, marking processed",
+            provider,
+            mode,
+          }),
+        );
+        return;
+    }
+  };
+}
+
+/**
+ * Stub processors for queues not yet implemented (message-send,
  * courier-tracking-poll). Real processing logic lands in later steps.
  */
 function stubProcessor(queueName: QueueName) {
@@ -86,7 +167,7 @@ function stubProcessor(queueName: QueueName) {
   };
 }
 
-export function registerWorkers(connection: IORedis): Worker[] {
+export function registerWorkers(connection: IORedis, syncJobsQueue: Queue<SyncQueueJob>): Worker[] {
   const webhookIngestWorker = new Worker(QUEUE_NAMES.WEBHOOK_INGEST, processWebhookIngest, {
     connection,
     // Only this queue's jobs use WEBHOOK_INGEST_BACKOFF_TYPE (set in
@@ -97,14 +178,18 @@ export function registerWorkers(connection: IORedis): Worker[] {
     },
   });
 
+  const syncJobsWorker = new Worker(QUEUE_NAMES.SYNC_JOBS, createProcessSyncJob(syncJobsQueue), {
+    connection,
+  });
+
   const stubQueueNames: QueueName[] = [
-    QUEUE_NAMES.SYNC_JOBS,
     QUEUE_NAMES.MESSAGE_SEND,
     QUEUE_NAMES.COURIER_TRACKING_POLL,
   ];
 
   const workers = [
     webhookIngestWorker,
+    syncJobsWorker,
     ...stubQueueNames.map(
       (queueName) =>
         new Worker(queueName, stubProcessor(queueName), {

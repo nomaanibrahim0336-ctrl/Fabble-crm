@@ -69,3 +69,51 @@ export const WEBHOOK_INGEST_JOB_OPTIONS = {
   removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
   removeOnFail: false,
 } as const;
+
+/**
+ * Payload of every job on the `sync-jobs` queue (spec 5C / 13.2): pulls a
+ * connected provider's data into the Hub.
+ *
+ * - `backfill`: one-time paginated import (products, customers, last 90 days
+ *   of orders) — enqueued right after a provider is connected, or on a
+ *   manual "Sync now" click.
+ * - `reconcile`: nightly scan over recently-updated records, the ultimate
+ *   backstop for any webhook that was missed (spec 13.2).
+ */
+export interface SyncJob {
+  /** e.g. 'shopify' */
+  provider: string;
+  /** `integrations.id` — identifies which connected account to sync. */
+  integrationId: string;
+  mode: "backfill" | "reconcile";
+}
+
+/** Name passed to `queue.add(name, ...)` for sync jobs. */
+export function syncJobName(provider: string, mode: SyncJob["mode"]): string {
+  return `${provider}:${mode}`;
+}
+
+/** Default job options for `sync-jobs` — short retry, no dead-letter needed. */
+export const SYNC_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 60_000 },
+  removeOnComplete: { age: 24 * 60 * 60, count: 200 },
+  removeOnFail: { age: 7 * 24 * 60 * 60, count: 500 },
+} as const;
+
+/**
+ * Repeatable job (spec 13.2): nightly, the worker scans `integrations` for
+ * every connected, sync-capable provider and enqueues a `reconcile` job
+ * ({@link SyncJob}) for each — the "ultimate backstop" for missed webhooks.
+ */
+export const RECONCILE_SCAN_JOB_NAME = "reconcile-scan";
+
+/** 02:00 server time, every day. */
+export const RECONCILE_SCAN_CRON = "0 2 * * *";
+
+export interface ReconcileScanJob {
+  kind: "reconcile-scan";
+}
+
+/** Union of every payload shape enqueued on the `sync-jobs` queue. */
+export type SyncQueueJob = SyncJob | ReconcileScanJob;

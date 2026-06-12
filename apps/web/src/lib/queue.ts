@@ -15,11 +15,12 @@
 
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
-import { QUEUE_NAMES, type WebhookIngestJob } from "@fabble/shared";
+import { QUEUE_NAMES, type SyncJob, type WebhookIngestJob } from "@fabble/shared";
 
 interface QueueGlobal {
   __fabbleQueueConnection?: IORedis;
   __fabbleWebhookIngestQueue?: Queue<WebhookIngestJob>;
+  __fabbleSyncJobsQueue?: Queue<SyncJob>;
 }
 
 const globalRef = globalThis as unknown as QueueGlobal;
@@ -56,4 +57,14 @@ export function getWebhookIngestQueue(): Queue<WebhookIngestJob> {
     );
   }
   return globalRef.__fabbleWebhookIngestQueue;
+}
+
+/** Lazily-created, invocation-spanning producer for `sync-jobs` (spec 5C / 13.2). */
+export function getSyncJobsQueue(): Queue<SyncJob> {
+  if (!globalRef.__fabbleSyncJobsQueue) {
+    globalRef.__fabbleSyncJobsQueue = new Queue<SyncJob>(QUEUE_NAMES.SYNC_JOBS, {
+      connection: getConnection(),
+    });
+  }
+  return globalRef.__fabbleSyncJobsQueue;
 }

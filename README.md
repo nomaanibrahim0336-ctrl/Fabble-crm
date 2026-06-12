@@ -2,7 +2,7 @@
 
 Ecommerce Operations Hub for a D2C brand in Pakistan. A single place to manage orders, customers (CRM), inventory, a unified messaging inbox (WhatsApp / Instagram / Facebook), Meta Ads insights, courier bookings & tracking, and automations.
 
-> **Status:** Step 5B — Shopify webhook receiver + worker processing. Monorepo scaffolding, the full Postgres/Supabase schema (RLS on everything), Supabase email/password auth with role-based access, the Settings → Integrations framework (AES-256-GCM credential vault + provider registry + connect/disconnect API), the Shopify OAuth flow (connect → consent → callback → encrypted token + webhook registration), the `normalizePhone()` utility and the phone-first identity-resolution helper, and now the `/api/webhooks/shopify` receiver plus the worker's `webhook-ingest` queue processing for orders, customers, products/variants, inventory levels, fulfillments, checkouts and app uninstall. The Shopify backfill (5C) lands next.
+> **Status:** Step 5C — Shopify backfill + reconcile. Monorepo scaffolding, the full Postgres/Supabase schema (RLS on everything), Supabase email/password auth with role-based access, the Settings → Integrations framework (AES-256-GCM credential vault + provider registry + connect/disconnect API), the Shopify OAuth flow (connect → consent → callback → encrypted token + webhook registration), the `normalizePhone()` utility and the phone-first identity-resolution helper, the `/api/webhooks/shopify` receiver plus the worker's `webhook-ingest` queue processing for orders, customers, products/variants, inventory levels, fulfillments, checkouts and app uninstall — and now the `sync-jobs` queue: a one-time backfill (products/variants, customers, last 90 days of orders, inventory levels) enqueued automatically on Shopify connect (and via "Sync now"), plus a nightly `reconcile-scan` that re-syncs recently-updated orders and inventory as a backstop for missed webhooks. Next up: the Orders module UI.
 
 ## Tech stack
 
@@ -39,7 +39,7 @@ Supabase email/password auth with four roles (`owner`, `manager`, `agent`, `view
 
 ### apps/worker
 
-Registers BullMQ queues/workers: `webhook-ingest`, `sync-jobs` (cron-based), `message-send`, `courier-tracking-poll`. `sync-jobs`, `message-send` and `courier-tracking-poll` are still console.log placeholders.
+Registers BullMQ queues/workers: `webhook-ingest`, `sync-jobs`, `message-send`, `courier-tracking-poll`. `message-send` and `courier-tracking-poll` are still console.log placeholders.
 
 **`webhook-ingest` processing (spec 9.3 / 10):** for each job (`{ webhookEventId, provider, topic }`), the worker loads the `webhook_events` row via its service-role Supabase client (`src/supabase.ts`, `getServiceClient()`), skips it if already `processed` (idempotent — duplicate deliveries/redeliveries are no-ops), marks it `processing`, dispatches by `provider`/`topic` (`src/handlers/index.ts` → `src/handlers/shopify/`), then marks `processed` (with `processed_at`) on success or `failed` (with `error`) and rethrows on failure so BullMQ retries.
 
@@ -59,9 +59,19 @@ Shopify topic → handler map (`src/handlers/shopify/index.ts`):
 
 **Retry/backoff:** the receiver enqueues with `WEBHOOK_INGEST_JOB_OPTIONS` (`packages/shared/src/jobs.ts`) — up to 5 attempts with delays 1m → 5m → 30m → 2h, registered on the `webhook-ingest` `Worker` via a custom `settings.backoffStrategy`. After the final attempt the job stays in BullMQ's failed set (the dead-letter queue surfaced in Settings → System Health) and `webhook_events.status` is `failed` with the error message recorded.
 
+**`sync-jobs` processing (spec 5C / 13.2)** — `src/handlers/shopify/backfill.ts`, dispatched from `src/workers.ts`:
+
+| Job | Payload | Trigger | Behaviour |
+|---|---|---|---|
+| `<provider>:backfill` | `SyncJob { provider, integrationId, mode: 'backfill' }` | Enqueued automatically right after a successful Shopify OAuth connect, and on every `POST /api/integrations/shopify/sync` ("Sync now") | `runShopifyBackfill`: paginates `/products.json` and `/customers.json` (reusing the webhook upsert handlers `upsertProductFromShopify`/`upsertCustomerFromShopify`), then `/orders.json?status=any&created_at_min=<now-90d>` (reusing `upsertOrderFromShopify`), then maps every Shopify location into `locations` and imports current `/inventory_levels.json` per location (reusing `applyInventoryLevelFromShopify`). |
+| `<provider>:reconcile` | `SyncJob { provider, integrationId, mode: 'reconcile' }` | Enqueued by the nightly `reconcile-scan` job for every `integrations` row with `status: 'connected'` | `runShopifyReconcile`: re-syncs orders with `updated_at_min=<now-2d>` and refreshes inventory levels — the backstop for any webhook that was missed or permanently failed (spec 13.2). |
+| `reconcile-scan` | `{ kind: 'reconcile-scan' }` | A `Queue.upsertJobScheduler` repeatable job, cron `0 2 * * *` (02:00 daily), registered once at worker startup (`src/index.ts`) | Queries `integrations` for connected, sync-capable providers (currently `shopify`) and enqueues a `<provider>:reconcile` job for each. |
+
+Both `SyncJob` modes load the provider's credentials via `getShopifyClient()` — decrypts `integrations.credentials_encrypted` with `decryptCredentials()` + `getEncryptionKeyFromEnv()` (the same AES-256-GCM vault as the OAuth callback) and builds a `ShopifyAdminClient`. Pagination follows the `Link: <...>; rel="next"` response header via `ShopifyAdminClient.paginate()` (`packages/shared/src/shopify.ts`). Job options (`SYNC_JOB_OPTIONS`, `packages/shared/src/jobs.ts`): 3 attempts, exponential backoff from 1 minute.
+
 ### packages/shared
 
-Shared enums and types used by both apps: `OrderStatus`, `ShipmentStatus`, `PaymentMethod`, `Order`, `Customer`, `Shipment`, queue name constants, etc. — plus the integration provider registry (`src/integrations.ts`) and the credential vault crypto helpers (`src/crypto.ts`, unit-tested via `npm test --workspace=@fabble/shared`).
+Shared enums and types used by both apps: `OrderStatus`, `ShipmentStatus`, `PaymentMethod`, `Order`, `Customer`, `Shipment`, queue name constants, etc. — plus the integration provider registry (`src/integrations.ts`), the credential vault crypto helpers (`src/crypto.ts`, unit-tested via `npm test --workspace=@fabble/shared`), the `ShopifyAdminClient` REST/GraphQL/pagination wrapper (`src/shopify.ts`), and the job contracts (`src/jobs.ts`: `WebhookIngestJob`, `SyncJob`, `SyncQueueJob`, job-option constants).
 
 ## Integrations framework
 
@@ -73,9 +83,10 @@ Connecting Shopify is a redirect flow, not a credential form:
 
 1. The Shopify card opens a dialog asking for the shop domain (`spunkstore.myshopify.com`; a bare `spunkstore` is normalized). `POST /api/integrations/shopify/connect` validates the domain, drops a **signed httpOnly `state` cookie** (HMAC-SHA256 nonce + shop + 10-min expiry, keyed with `SHOPIFY_API_SECRET`) and returns the authorize URL with the spec's 12 scopes; the browser is redirected to Shopify's consent screen.
 2. `GET /api/integrations/shopify/callback` verifies the `state` against the cookie (CSRF), verifies the **`hmac` query param** (HMAC-SHA256 of the sorted query string minus `hmac`), exchanges the `code` for a permanent access token, encrypts it (AES-256-GCM vault) and upserts the `integrations` row (`external_account_id` = shop domain, granted scopes recorded) with an audit-log entry.
-3. **Webhooks are registered automatically on connect** — all spec §5.1 topics (`orders/create|updated|cancelled`, `checkouts/create|update`, `products/create|update`, `inventory_levels/update`, `customers/create|update`, `fulfillments/update`, `app/uninstalled`) pointing at `{APP_URL}/api/webhooks/shopify` via REST `POST /admin/api/2024-10/webhooks.json`. Registration failures never break the connection — they are recorded in `integrations.last_error` and shown on the card. The `/api/webhooks/shopify` receiver itself ships in step 5B; the backfill (products, customers, 90d orders) in 5C.
+3. **Webhooks are registered automatically on connect** — all spec §5.1 topics (`orders/create|updated|cancelled`, `checkouts/create|update`, `products/create|update`, `inventory_levels/update`, `customers/create|update`, `fulfillments/update`, `app/uninstalled`) pointing at `{APP_URL}/api/webhooks/shopify` via REST `POST /admin/api/2024-10/webhooks.json`. Registration failures never break the connection — they are recorded in `integrations.last_error` and shown on the card.
+4. **The initial backfill is enqueued automatically on connect** (spec 5C) — a `shopify:backfill` `sync-jobs` job (products, customers, last 90 days of orders, inventory). Enqueue failures (e.g. Redis hiccup) are logged but never break the connection; the owner can retry via "Sync now".
 
-Supporting modules: `apps/web/src/lib/shopify/` (`oauth.ts`, `client.ts` — small authenticated REST/GraphQL wrapper reused by 5B/5C, `register-webhooks.ts`), `packages/shared/src/phone.ts` (`normalizePhone()` → E.164 `+923XXXXXXXXX`, spec note 13.1, unit-tested), and `apps/web/src/lib/identity.ts` (`upsertCustomerByIdentity(supabase, identity)` — phone-is-master-key merge per spec §4.3; takes any Supabase client so the worker can pass its own service-role client). Requires `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` and `APP_URL` in the environment.
+Supporting modules: `apps/web/src/lib/shopify/` (`oauth.ts`, `register-webhooks.ts`, `client.ts` — re-export shim for `ShopifyAdminClient`), `packages/shared/src/shopify.ts` (`ShopifyAdminClient` — authenticated REST/GraphQL wrapper with `Link`-header pagination via `paginate()`, shared by the web app's OAuth/webhook registration and the worker's webhook handlers + backfill/reconcile), `packages/shared/src/phone.ts` (`normalizePhone()` → E.164 `+923XXXXXXXXX`, spec note 13.1, unit-tested), and `apps/web/src/lib/identity.ts` (`upsertCustomerByIdentity(supabase, identity)` — phone-is-master-key merge per spec §4.3; takes any Supabase client so the worker can pass its own service-role client). Requires `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` and `APP_URL` in the environment.
 
 ### Credential encryption (spec §9.1)
 
@@ -106,9 +117,11 @@ GET  /api/integrations/shopify/callback      OAuth callback: state + hmac verifi
                                              registration, redirect to /settings/integrations
 POST /api/integrations/:provider/disconnect  status=disconnected + credential wipe
 POST /api/integrations/:provider/sync        manual sync trigger: validates the
-                                             provider is connected and bumps
-                                             last_sync_at; worker sync jobs are a
-                                             later step
+                                             provider is connected, bumps
+                                             last_sync_at, and (for sync-capable
+                                             providers — currently shopify)
+                                             enqueues a `<provider>:backfill`
+                                             sync-jobs job
 ```
 
 Connect and disconnect write `integration.connected` / `integration.disconnected` audit-log entries (snapshots never include credentials).
@@ -135,6 +148,7 @@ The schema lives in `supabase/` as plain SQL migrations (Supabase CLI format, `Y
 | `..._automations` | `automation_rules`, append-only `automation_runs` |
 | `..._rls_policies` | All RLS policies (spec §7 capability matrix) + realtime publication for `orders`/`conversations`/`messages` |
 | `..._variant_inventory_item_id` | `variants.shopify_inventory_item_id` (partial unique index) — maps `inventory_levels/update` webhooks to variants |
+| `..._locations_shopify_location_id` | `locations.shopify_location_id` (partial unique index) — lets the 5C backfill/reconcile upsert locations and map `inventory_levels/update` to them |
 
 Conventions: every table has `id uuid` PK + `created_at`/`updated_at timestamptz` (append-only logs have `created_at` only), money columns are `numeric(12,2)` (PKR), and **RLS is enabled on every table**. Reads are open to any active profile; writes are role-gated via `public.has_role(...)` (agents: orders/inbox/shipments; managers: inventory/ads/automations/COD settlement; owner: integrations/team). The worker uses the service-role key, which bypasses RLS.
 

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { isProvider } from "@fabble/shared";
+import { isProvider, syncJobName, SYNC_JOB_OPTIONS, type SyncJob } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { findIntegrationRow } from "@/lib/integrations";
+import { getSyncJobsQueue } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -11,14 +12,16 @@ interface RouteContext {
   params: { provider: string };
 }
 
+/** Providers with a worker-side `sync-jobs` handler (spec 5C). */
+const SYNC_CAPABLE_PROVIDERS = new Set(["shopify"]);
+
 /**
  * POST /api/integrations/:provider/sync — manual sync trigger (spec 8).
  *
- * The provider sync jobs themselves live in the worker and ship with the
- * per-provider steps; until then this endpoint validates that the provider
- * is connected and records the manual request by bumping `last_sync_at`
- * (which the Integrations page surfaces as "Last sync"). Once the worker
- * queues exist, this handler will additionally enqueue a sync job.
+ * Validates that the provider is connected, bumps `last_sync_at` (which the
+ * Integrations page surfaces as "Last sync"), and — for providers with a
+ * worker-side sync handler (currently Shopify, spec 5C) — enqueues a
+ * `sync-jobs` backfill job.
  */
 export async function POST(_request: Request, { params }: RouteContext) {
   const check = await requireRole("integrations.manage");
@@ -59,11 +62,30 @@ export async function POST(_request: Request, { params }: RouteContext) {
     return apiError(500, "DB_ERROR", error.message);
   }
 
+  if (!SYNC_CAPABLE_PROVIDERS.has(provider)) {
+    return NextResponse.json({
+      ok: true,
+      provider,
+      last_sync_at: lastSyncAt,
+      message: "Sync requested. Provider data sync runs in the worker once its sync jobs land in a later step.",
+    });
+  }
+
+  try {
+    const job: SyncJob = { provider, integrationId: row.id, mode: "backfill" };
+    await getSyncJobsQueue().add(syncJobName(provider, "backfill"), job, SYNC_JOB_OPTIONS);
+  } catch (queueError) {
+    return apiError(
+      500,
+      "QUEUE_ERROR",
+      queueError instanceof Error ? queueError.message : "Failed to enqueue sync job.",
+    );
+  }
+
   return NextResponse.json({
     ok: true,
     provider,
     last_sync_at: lastSyncAt,
-    message:
-      "Sync requested. Provider data sync runs in the worker once its sync jobs land in a later step.",
+    message: "Sync started — products, customers, orders and inventory will refresh in the background.",
   });
 }

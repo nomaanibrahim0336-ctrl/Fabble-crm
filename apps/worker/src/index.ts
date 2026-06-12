@@ -1,4 +1,4 @@
-import { APP_NAME } from "@fabble/shared";
+import { APP_NAME, RECONCILE_SCAN_CRON, RECONCILE_SCAN_JOB_NAME } from "@fabble/shared";
 import { createRedisConnection } from "./connection";
 import { createQueues } from "./queues";
 import { registerWorkers } from "./workers";
@@ -23,11 +23,21 @@ async function main(): Promise<void> {
       .join(", "),
   );
 
-  const workers = registerWorkers(connection);
+  const workers = registerWorkers(connection, queues.syncJobs);
   console.log(`Registered ${workers.length} workers. Waiting for jobs...`);
 
-  // NOTE: cron-based repeatable jobs for "sync-jobs" and
-  // "courier-tracking-poll" will be scheduled here in a later step.
+  // Nightly reconcile scan (spec 13.2) — the ultimate backstop for any
+  // webhook that was missed. `upsertJobScheduler` is idempotent: re-running
+  // the worker doesn't create duplicate repeatable jobs.
+  await queues.syncJobs.upsertJobScheduler(
+    RECONCILE_SCAN_JOB_NAME,
+    { pattern: RECONCILE_SCAN_CRON },
+    { name: RECONCILE_SCAN_JOB_NAME, data: { kind: "reconcile-scan" } },
+  );
+  console.log(`Scheduled nightly reconcile scan (${RECONCILE_SCAN_CRON})`);
+
+  // NOTE: cron-based repeatable jobs for "courier-tracking-poll" will be
+  // scheduled here in a later step.
 
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`Received ${signal}, shutting down...`);

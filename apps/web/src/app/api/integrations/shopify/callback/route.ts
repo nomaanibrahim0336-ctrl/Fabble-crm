@@ -1,5 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { can, encryptCredentials, getEncryptionKeyFromEnv } from "@fabble/shared";
+import {
+  can,
+  encryptCredentials,
+  getEncryptionKeyFromEnv,
+  syncJobName,
+  SYNC_JOB_OPTIONS,
+  type SyncJob,
+} from "@fabble/shared";
 
 import { getCurrentProfile } from "@/lib/auth";
 import {
@@ -7,6 +14,7 @@ import {
   insertAuditLog,
   toByteaLiteral,
 } from "@/lib/integrations";
+import { getSyncJobsQueue } from "@/lib/queue";
 import { ShopifyAdminClient } from "@/lib/shopify/client";
 import {
   exchangeCodeForToken,
@@ -182,6 +190,16 @@ export async function GET(request: NextRequest) {
       .from("integrations")
       .update({ last_error: webhookWarning.slice(0, 1000) })
       .eq("id", integrationId);
+  }
+
+  // (6) Kick off the initial backfill (spec 5C) — products, customers, last
+  // 90 days of orders, inventory. Best-effort: a queue/Redis hiccup must not
+  // break the connection itself; the owner can retry via "Sync now".
+  try {
+    const job: SyncJob = { provider: "shopify", integrationId, mode: "backfill" };
+    await getSyncJobsQueue().add(syncJobName("shopify", "backfill"), job, SYNC_JOB_OPTIONS);
+  } catch (error) {
+    console.error("shopify callback: failed to enqueue initial backfill:", error);
   }
 
   // Audit (spec 9.6) — never includes the token.
