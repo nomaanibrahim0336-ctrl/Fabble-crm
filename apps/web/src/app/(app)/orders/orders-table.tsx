@@ -124,7 +124,7 @@ export function OrdersTable({
   const [bookOpen, setBookOpen] = React.useState(false);
   const [weight, setWeight] = React.useState("");
   const [pieces, setPieces] = React.useState("1");
-  const [bulkCourier, setBulkCourier] = React.useState<"leopards" | "postex">("leopards");
+  const [bulkCourier, setBulkCourier] = React.useState<"leopards" | "postex" | "tcs" | "trax">("leopards");
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const selectedIds = React.useMemo(() => Array.from(selected), [selected]);
@@ -545,10 +545,12 @@ export function OrdersTable({
                 <Select
                   id="bulk-book-courier"
                   value={bulkCourier}
-                  onChange={(e) => setBulkCourier(e.target.value === "postex" ? "postex" : "leopards")}
+                  onChange={(e) => setBulkCourier(e.target.value as "leopards" | "postex" | "tcs" | "trax")}
                 >
                   <option value="leopards">Leopards</option>
                   <option value="postex">PostEx</option>
+                  <option value="tcs">TCS</option>
+                  <option value="trax">Trax</option>
                 </Select>
               </div>
               <div className="space-y-2">

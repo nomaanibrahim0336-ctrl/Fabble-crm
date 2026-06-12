@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import { canTransitionOrderStatus, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { COURIER_DISPLAY_NAMES, type BookableCourier } from "@/lib/couriers";
 import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
 import { getConnectedPostExClient } from "@/lib/couriers/postex";
+import { getConnectedTCSClient } from "@/lib/couriers/tcs";
+import { getConnectedTraxClient } from "@/lib/couriers/trax";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -44,14 +47,24 @@ export async function POST(_request: Request, { params }: RouteContext) {
   if (!shipment) return apiError(404, "NOT_FOUND", "Shipment not found.");
   if (!shipment.cn_number) return apiError(400, "NO_CN", "Shipment has no consignment number to track.");
 
-  if (shipment.courier !== "leopards" && shipment.courier !== "postex") {
+  if (
+    shipment.courier !== "leopards" &&
+    shipment.courier !== "postex" &&
+    shipment.courier !== "tcs" &&
+    shipment.courier !== "trax"
+  ) {
     return apiError(501, "NOT_IMPLEMENTED", `Tracking for '${shipment.courier}' is not yet implemented.`);
   }
 
-  const courierClient =
-    shipment.courier === "postex" ? await getConnectedPostExClient(supabase) : await getConnectedLeopardsClient(supabase);
+  const courierClient = await (shipment.courier === "postex"
+    ? getConnectedPostExClient(supabase)
+    : shipment.courier === "tcs"
+      ? getConnectedTCSClient(supabase)
+      : shipment.courier === "trax"
+        ? getConnectedTraxClient(supabase)
+        : getConnectedLeopardsClient(supabase));
   if (!courierClient) {
-    const label = shipment.courier === "postex" ? "PostEx" : "Leopards";
+    const label = COURIER_DISPLAY_NAMES[shipment.courier as BookableCourier];
     return apiError(503, "COURIER_UNAVAILABLE", `${label} is not connected. Connect it in Settings → Integrations.`);
   }
 

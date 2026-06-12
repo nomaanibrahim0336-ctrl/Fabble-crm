@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { canTransitionOrderStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { bookCourierShipment, CourierUnavailableError, UnknownCityError } from "@/lib/couriers";
+import { bookCourierShipment, CourierUnavailableError, UnknownCityError, type BookableCourier } from "@/lib/couriers";
 import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
 
@@ -19,7 +19,7 @@ interface BulkResult {
  * POST /api/orders/bulk/book — bulk-book courier shipments for packed
  * orders (spec 6.2).
  *
- * Body: `{ order_ids: string[], weight_grams: number, pieces?: number, courier?: "leopards" | "postex" }`.
+ * Body: `{ order_ids: string[], weight_grams: number, pieces?: number, courier?: "leopards" | "postex" | "tcs" | "trax" }`.
  * Applies the same per-order checks as `POST /api/orders/:id/book-courier`
  * (legal `packed -> booked` transition, complete shipping address, city
  * lookup where applicable) against the selected courier (Leopards by
@@ -37,7 +37,11 @@ export async function POST(request: Request) {
   }
   const weightGrams = typeof body?.weight_grams === "number" ? body.weight_grams : null;
   const pieces = typeof body?.pieces === "number" && body.pieces > 0 ? body.pieces : 1;
-  const courier = body?.courier === "postex" ? "postex" : "leopards";
+  const requestedCourier = body?.courier;
+  const courier: BookableCourier =
+    requestedCourier === "postex" || requestedCourier === "tcs" || requestedCourier === "trax"
+      ? requestedCourier
+      : "leopards";
   if (!weightGrams || !Number.isFinite(weightGrams) || weightGrams <= 0) {
     return apiError(400, "INVALID_BODY", "'weight_grams' must be a positive number.");
   }

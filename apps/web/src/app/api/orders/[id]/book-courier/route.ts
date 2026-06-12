@@ -6,6 +6,7 @@ import {
   bookCourierShipment,
   CourierUnavailableError,
   UnknownCityError,
+  type BookableCourier,
   type CourierBookingResult,
 } from "@/lib/couriers";
 import { enqueueAutomationTrigger } from "@/lib/queue";
@@ -21,7 +22,7 @@ interface RouteContext {
  * POST /api/orders/:id/book-courier — book a courier shipment for a packed
  * order (spec 5.5 / 6.2 / 6.7).
  *
- * Body: `{ weight_grams: number, pieces?: number, courier?: "leopards" | "postex" }`.
+ * Body: `{ weight_grams: number, pieces?: number, courier?: "leopards" | "postex" | "tcs" | "trax" }`.
  * Requires the order to be in `packed` status (legal transition to `booked`)
  * with a complete shipping address. Books the shipment with the selected
  * courier (Leopards by default), inserts a `shipments` row, transitions the
@@ -34,7 +35,11 @@ export async function POST(request: Request, { params }: RouteContext) {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const weightGrams = body && typeof body.weight_grams === "number" ? body.weight_grams : null;
   const pieces = body && typeof body.pieces === "number" && body.pieces > 0 ? body.pieces : 1;
-  const courier = body?.courier === "postex" ? "postex" : "leopards";
+  const requestedCourier = body?.courier;
+  const courier: BookableCourier =
+    requestedCourier === "postex" || requestedCourier === "tcs" || requestedCourier === "trax"
+      ? requestedCourier
+      : "leopards";
   if (!weightGrams || !Number.isFinite(weightGrams) || weightGrams <= 0) {
     return apiError(400, "INVALID_BODY", "'weight_grams' must be a positive number.");
   }

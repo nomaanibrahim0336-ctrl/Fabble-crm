@@ -114,3 +114,61 @@ const POSTEX_STATUS_MAP: Record<string, ShipmentStatus> = {
 export function normalizePostExStatus(rawStatus: string): ShipmentStatus {
   return POSTEX_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
 }
+
+/**
+ * Maps TCS's raw consignment status strings onto our normalized enum (spec
+ * 5.5.3). Matching is case-insensitive; unmapped raw statuses fall back to
+ * `in_transit` so they still surface for review.
+ */
+const TCS_STATUS_MAP: Record<string, ShipmentStatus> = {
+  "booked": "booked",
+  "shipment booked": "booked",
+  "pickup scheduled": "booked",
+  "picked": "picked",
+  "shipment picked": "picked",
+  "picked by courier": "picked",
+  "in transit": "in_transit",
+  "in-transit": "in_transit",
+  "shipment in transit": "in_transit",
+  "arrived at hub": "in_transit",
+  "out for delivery": "out_for_delivery",
+  "delivered": "delivered",
+  "shipment delivered": "delivered",
+  "returned": "returned",
+  "return to shipper": "return_initiated",
+  "returned to shipper": "returned",
+  "delivery failed": "failed_attempt",
+  "consignee not available": "failed_attempt",
+  "no response from consignee": "failed_attempt",
+  "lost": "lost",
+};
+
+export function normalizeTCSStatus(rawStatus: string): ShipmentStatus {
+  return TCS_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
+}
+
+/**
+ * Maps Trax's raw consignment status strings onto our normalized enum (spec
+ * 5.5.3). Matching is case-insensitive; unmapped raw statuses fall back to
+ * `in_transit` so they still surface for review.
+ */
+const TRAX_STATUS_MAP: Record<string, ShipmentStatus> = {
+  "booked": "booked",
+  "shipment created": "booked",
+  "picked": "picked",
+  "picked up": "picked",
+  "in transit": "in_transit",
+  "in-transit": "in_transit",
+  "out for delivery": "out_for_delivery",
+  "delivered": "delivered",
+  "returned": "returned",
+  "return to shipper": "return_initiated",
+  "returned to shipper": "returned",
+  "delivery failed": "failed_attempt",
+  "consignee unavailable": "failed_attempt",
+  "lost": "lost",
+};
+
+export function normalizeTraxStatus(rawStatus: string): ShipmentStatus {
+  return TRAX_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
+}

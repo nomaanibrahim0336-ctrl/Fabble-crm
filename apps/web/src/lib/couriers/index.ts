@@ -3,8 +3,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { getConnectedLeopardsClient } from "./leopards";
 import { getConnectedPostExClient } from "./postex";
+import { getConnectedTCSClient } from "./tcs";
+import { getConnectedTraxClient } from "./trax";
 
-export type BookableCourier = Extract<Courier, "leopards" | "postex">;
+export type BookableCourier = Extract<Courier, "leopards" | "postex" | "tcs" | "trax">;
 
 export interface CourierBookingRequest {
   consigneeName: string;
@@ -28,16 +30,18 @@ export class CourierUnavailableError extends Error {}
 /** Thrown when a courier-specific city lookup fails to match the shipping city. */
 export class UnknownCityError extends Error {}
 
-const COURIER_DISPLAY_NAMES: Record<BookableCourier, string> = {
+export const COURIER_DISPLAY_NAMES: Record<BookableCourier, string> = {
   leopards: "Leopards",
   postex: "PostEx",
+  tcs: "TCS",
+  trax: "Trax",
 };
 
 /**
  * Books a shipment with the given courier (spec 5.5), abstracting over each
  * adapter's booking input shape: Leopards needs a numeric destination city
- * ID resolved via `findCityId`, while PostEx books directly against a
- * free-text city name.
+ * ID resolved via `findCityId`, while PostEx, TCS and Trax book directly
+ * against a free-text city name.
  */
 export async function bookCourierShipment(
   supabase: SupabaseClient,
@@ -57,6 +61,44 @@ export async function bookCourierShipment(
       consigneeAddress: input.consigneeAddress,
       cityName: input.shippingCity,
       codAmount: input.codAmount,
+      pieces: input.pieces,
+      orderRef: input.orderRef,
+    });
+  }
+
+  if (courier === "tcs") {
+    const tcs = await getConnectedTCSClient(supabase);
+    if (!tcs) {
+      throw new CourierUnavailableError(
+        `${COURIER_DISPLAY_NAMES.tcs} is not connected. Connect it in Settings → Integrations.`,
+      );
+    }
+    return tcs.bookShipment({
+      consigneeName: input.consigneeName,
+      consigneePhone: input.consigneePhone,
+      consigneeAddress: input.consigneeAddress,
+      cityName: input.shippingCity,
+      codAmount: input.codAmount,
+      weightGrams: input.weightGrams,
+      pieces: input.pieces,
+      orderRef: input.orderRef,
+    });
+  }
+
+  if (courier === "trax") {
+    const trax = await getConnectedTraxClient(supabase);
+    if (!trax) {
+      throw new CourierUnavailableError(
+        `${COURIER_DISPLAY_NAMES.trax} is not connected. Connect it in Settings → Integrations.`,
+      );
+    }
+    return trax.bookShipment({
+      consigneeName: input.consigneeName,
+      consigneePhone: input.consigneePhone,
+      consigneeAddress: input.consigneeAddress,
+      cityName: input.shippingCity,
+      codAmount: input.codAmount,
+      weightGrams: input.weightGrams,
       pieces: input.pieces,
       orderRef: input.orderRef,
     });

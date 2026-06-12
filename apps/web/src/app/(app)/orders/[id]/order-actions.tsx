@@ -48,7 +48,7 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
   const [bookOpen, setBookOpen] = React.useState(false);
   const [weight, setWeight] = React.useState("");
   const [pieces, setPieces] = React.useState("1");
-  const [courier, setCourier] = React.useState<"leopards" | "postex">("leopards");
+  const [courier, setCourier] = React.useState<"leopards" | "postex" | "tcs" | "trax">("leopards");
   const [bookError, setBookError] = React.useState<string | null>(null);
 
   const canConfirm = canTransitionOrderStatus(status, "confirmed");
@@ -222,10 +222,12 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
                 <Select
                   id="book-courier"
                   value={courier}
-                  onChange={(e) => setCourier(e.target.value === "postex" ? "postex" : "leopards")}
+                  onChange={(e) => setCourier(e.target.value as "leopards" | "postex" | "tcs" | "trax")}
                 >
                   <option value="leopards">Leopards</option>
                   <option value="postex">PostEx</option>
+                  <option value="tcs">TCS</option>
+                  <option value="trax">Trax</option>
                 </Select>
               </div>
               <div className="space-y-2">
