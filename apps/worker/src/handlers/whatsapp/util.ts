@@ -31,7 +31,7 @@ export async function getConnectedWhatsAppClient(supabase: SupabaseClient): Prom
   if (!credentials.token || !credentials.phone_number_id) {
     return null;
   }
-  return new WhatsAppClient(credentials.token, credentials.phone_number_id);
+  return new WhatsAppClient(credentials.token, credentials.phone_number_id, credentials.waba_id);
 }
 
 /** Structured, phone-free logging (spec 9.5). */

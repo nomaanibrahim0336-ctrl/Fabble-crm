@@ -13,6 +13,7 @@ import {
   insertAuditLog,
   toByteaLiteral,
 } from "@/lib/integrations";
+import { ManyChatClient } from "@/lib/manychat/client";
 import { WhatsAppClient } from "@/lib/whatsapp/client";
 import {
   buildAuthorizeUrl,
@@ -119,6 +120,25 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
   }
 
+  // ManyChat (spec 5.4): validate the API key against the Connect API before
+  // saving — `external_account_id` becomes the connected page's name.
+  let manychatPageName: string | null = null;
+  if (provider === "manychat") {
+    try {
+      const client = new ManyChatClient(parsed.data.credentials["api_key"]!);
+      const info = await client.getPageInfo();
+      manychatPageName = info.name || null;
+    } catch (error) {
+      return apiError(
+        400,
+        "VALIDATION_ERROR",
+        error instanceof Error
+          ? `Could not verify the ManyChat API key: ${error.message}`
+          : "Could not verify the ManyChat API key.",
+      );
+    }
+  }
+
   let key: Buffer;
   try {
     key = getEncryptionKeyFromEnv();
@@ -131,11 +151,12 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
   const envelope = encryptCredentials(parsed.data.credentials, key);
 
-  // WhatsApp's verified display number, else its WABA id, doubles as the
-  // external account id when none is given.
+  // WhatsApp's verified display number / ManyChat's page name, else the WABA
+  // id, doubles as the external account id when none is given.
   const externalAccountId =
     parsed.data.external_account_id ??
     whatsappDisplayNumber ??
+    manychatPageName ??
     parsed.data.credentials["waba_id"] ??
     null;
 

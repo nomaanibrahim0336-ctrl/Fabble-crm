@@ -18,7 +18,7 @@ function bufferFromBytea(value: string): Buffer {
 export async function getConnectedWhatsAppClient(supabase: SupabaseClient): Promise<WhatsAppClient | null> {
   const credentials = await getConnectedWhatsAppCredentials(supabase);
   if (!credentials) return null;
-  return new WhatsAppClient(credentials.token, credentials.phone_number_id);
+  return new WhatsAppClient(credentials.token, credentials.phone_number_id, credentials.waba_id);
 }
 
 /** Loads and decrypts the connected WhatsApp integration's credentials, or `null` if not connected. */

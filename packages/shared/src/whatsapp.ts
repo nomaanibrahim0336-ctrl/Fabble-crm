@@ -41,10 +41,21 @@ export interface WhatsAppTemplateComponent {
  * via `POST /{phone_number_id}/messages` and validates credentials via
  * `GET /{phone_number_id}`.
  */
+export interface WhatsAppTemplateSummary {
+  id: string;
+  name: string;
+  language: string;
+  category: string | null;
+  status: string;
+  body: string | null;
+  variables: string[];
+}
+
 export class WhatsAppClient {
   constructor(
     private readonly token: string,
     private readonly phoneNumberId: string,
+    private readonly wabaId?: string,
   ) {}
 
   private async post<T>(path: string, body: Record<string, unknown>): Promise<T> {
@@ -136,6 +147,53 @@ export class WhatsAppClient {
     });
     return requireFirstMessage(result.messages);
   }
+
+  /**
+   * `GET /{waba_id}/message_templates` — lists the WABA's templates with
+   * approval status (spec 5.3/6.9). Requires `wabaId` to have been passed to
+   * the constructor.
+   */
+  async listTemplates(): Promise<WhatsAppTemplateSummary[]> {
+    if (!this.wabaId) {
+      throw new Error("WhatsApp template sync requires the WhatsApp Business Account ID.");
+    }
+    const response = await fetch(
+      `${GRAPH_API_BASE_URL}/${this.wabaId}/message_templates?fields=id,name,language,category,status,components&limit=200`,
+      { headers: { Authorization: `Bearer ${this.token}` } },
+    );
+    const json = (await response.json().catch(() => null)) as
+      | { data?: WhatsAppGraphTemplate[]; error?: { message?: string } }
+      | null;
+    if (!response.ok || json === null) {
+      throw new Error(json?.error?.message ?? `Failed to list WhatsApp templates (${response.status}).`);
+    }
+    return (json.data ?? []).map(toTemplateSummary);
+  }
+}
+
+interface WhatsAppGraphTemplate {
+  id: string;
+  name: string;
+  language: string;
+  category?: string;
+  status: string;
+  components?: { type: string; text?: string }[];
+}
+
+/** Extracts the BODY text and `{{n}}` placeholder count from a Graph API template. */
+function toTemplateSummary(template: WhatsAppGraphTemplate): WhatsAppTemplateSummary {
+  const bodyComponent = template.components?.find((c) => c.type === "BODY");
+  const body = bodyComponent?.text ?? null;
+  const variableCount = body ? new Set(Array.from(body.matchAll(/\{\{\s*(\d+)\s*\}\}/g), (m) => m[1])).size : 0;
+  return {
+    id: template.id,
+    name: template.name,
+    language: template.language,
+    category: template.category ?? null,
+    status: template.status,
+    body,
+    variables: Array.from({ length: variableCount }, (_, i) => String(i + 1)),
+  };
 }
 
 /** Graph API always returns at least one element on success; this narrows the type for `noUncheckedIndexedAccess`. */

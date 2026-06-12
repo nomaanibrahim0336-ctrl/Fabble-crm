@@ -5,6 +5,7 @@ export * from "./identity";
 export * from "./integrations";
 export * from "./inventory";
 export * from "./jobs";
+export * from "./manychat";
 export * from "./orders";
 export * from "./phone";
 export * from "./rbac";

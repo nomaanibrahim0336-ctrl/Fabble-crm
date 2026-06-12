@@ -115,6 +115,12 @@ export const PROVIDER_CONFIG: Record<Provider, ProviderConfig> = {
         placeholder: "From ManyChat → Settings → API",
         secret: true,
       },
+      {
+        key: "webhook_secret",
+        label: "Inbound webhook secret",
+        placeholder: "Shared secret — set the same value as the X-Hub-Secret header in your ManyChat flows",
+        secret: true,
+      },
     ],
   },
   leopards: {
