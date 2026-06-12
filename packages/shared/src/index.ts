@@ -1,5 +1,6 @@
 export * from "./constants";
 export * from "./crypto";
+export * from "./customers";
 export * from "./identity";
 export * from "./integrations";
 export * from "./jobs";
