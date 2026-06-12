@@ -1,0 +1,86 @@
+/**
+ * Shipment/courier constants (spec 4.6 / 5.5 / 6.7).
+ *
+ * Mirrors the `check` constraint on `public.shipments.courier` in
+ * `supabase/migrations/20250101000600_shipments.sql`. `SHIPMENT_STATUSES`
+ * is the normalized status enum every courier adapter maps onto.
+ */
+
+export const COURIERS = ["leopards", "tcs", "postex", "trax", "mnp", "other"] as const;
+
+export type Courier = (typeof COURIERS)[number];
+
+export const COURIER_LABELS: Record<Courier, string> = {
+  leopards: "Leopards",
+  tcs: "TCS",
+  postex: "PostEx",
+  trax: "Trax",
+  mnp: "M&P",
+  other: "Other",
+};
+
+export const SHIPMENT_STATUSES = [
+  "booked",
+  "picked",
+  "in_transit",
+  "out_for_delivery",
+  "delivered",
+  "failed_attempt",
+  "return_initiated",
+  "returned",
+  "lost",
+] as const;
+
+export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
+
+export const SHIPMENT_STATUS_LABELS: Record<ShipmentStatus, string> = {
+  booked: "Booked",
+  picked: "Picked",
+  in_transit: "In Transit",
+  out_for_delivery: "Out for Delivery",
+  delivered: "Delivered",
+  failed_attempt: "Failed Attempt",
+  return_initiated: "Return Initiated",
+  returned: "Returned",
+  lost: "Lost",
+};
+
+/** Shipment statuses that should be excluded from the tracking-poll job (spec 5.5). */
+export const SHIPMENT_TERMINAL_STATUSES: readonly ShipmentStatus[] = [
+  "delivered",
+  "returned",
+  "lost",
+];
+
+/** Days in transit before a shipment shows up on the Exceptions tab (spec 6.7). */
+export const SHIPMENT_EXCEPTION_DAYS_IN_TRANSIT = 5;
+
+/**
+ * Maps Leopards Courier's raw `booked_packet_status` strings onto our
+ * normalized enum (spec 5.5.1). Matching is case-insensitive; unmapped raw
+ * statuses fall back to `in_transit` so they still surface for review.
+ */
+const LEOPARDS_STATUS_MAP: Record<string, ShipmentStatus> = {
+  "booked": "booked",
+  "shipment booked": "booked",
+  "picked by courier": "picked",
+  "picked": "picked",
+  "shipment picked": "picked",
+  "in transit": "in_transit",
+  "departed from origin city": "in_transit",
+  "arrived at destination city": "in_transit",
+  "out for delivery": "out_for_delivery",
+  "delivered": "delivered",
+  "shipment delivered": "delivered",
+  "returned": "returned",
+  "return to shipper": "return_initiated",
+  "returned to shipper": "returned",
+  "consignee not available": "failed_attempt",
+  "delivery failed": "failed_attempt",
+  "no response from consignee": "failed_attempt",
+  "lost": "lost",
+};
+
+export function normalizeLeopardsStatus(rawStatus: string): ShipmentStatus {
+  return LEOPARDS_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
+}

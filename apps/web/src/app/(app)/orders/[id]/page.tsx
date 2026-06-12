@@ -30,6 +30,7 @@ import { createClient } from "@/lib/supabase/server";
 
 import { OrderActions } from "./order-actions";
 import { OrderTimeline, type TimelineEvent } from "./order-timeline";
+import { ShipmentCard, type ShipmentSummary } from "./shipment-card";
 
 export const metadata = { title: "Order detail" };
 export const dynamic = "force-dynamic";
@@ -66,7 +67,7 @@ export default async function OrderDetailPage({ params }: { params: { id: string
 
   if (!order) notFound();
 
-  const [{ data: items }, { data: timeline }] = await Promise.all([
+  const [{ data: items }, { data: timeline }, { data: shipments }] = await Promise.all([
     supabase
       .from("order_items")
       .select("id, title, sku, quantity, unit_price, total")
@@ -75,6 +76,11 @@ export default async function OrderDetailPage({ params }: { params: { id: string
     supabase
       .from("order_timeline")
       .select("id, event, detail, actor, created_at")
+      .eq("order_id", order.id)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("shipments")
+      .select("id, courier, cn_number, label_url, status, status_raw, cod_amount, cod_settled, delivered_at, created_at")
       .eq("order_id", order.id)
       .order("created_at", { ascending: false }),
   ]);
@@ -196,6 +202,8 @@ export default async function OrderDetailPage({ params }: { params: { id: string
               </div>
             </CardContent>
           </Card>
+
+          <ShipmentCard shipments={(shipments ?? []) as ShipmentSummary[]} canRefresh={canWrite} />
 
           <Card>
             <CardHeader>

@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -43,9 +44,14 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [reason, setReason] = React.useState("");
   const [cancelError, setCancelError] = React.useState<string | null>(null);
+  const [bookOpen, setBookOpen] = React.useState(false);
+  const [weight, setWeight] = React.useState("");
+  const [pieces, setPieces] = React.useState("1");
+  const [bookError, setBookError] = React.useState<string | null>(null);
 
   const canConfirm = canTransitionOrderStatus(status, "confirmed");
   const canCancel = canTransitionOrderStatus(status, "cancelled");
+  const canBookCourier = canTransitionOrderStatus(status, "booked");
 
   async function confirm() {
     setError(null);
@@ -78,7 +84,36 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
     router.refresh();
   }
 
-  if (!canConfirm && !canCancel) {
+  async function submitBookCourier(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const weightValue = Number(weight);
+    const piecesValue = Number(pieces);
+    if (!Number.isFinite(weightValue) || weightValue <= 0) {
+      setBookError("Enter the package weight in grams.");
+      return;
+    }
+    if (!Number.isInteger(piecesValue) || piecesValue <= 0) {
+      setBookError("Pieces must be a positive whole number.");
+      return;
+    }
+    setBookError(null);
+    setPending(true);
+    const result = await postJson(`/api/orders/${orderId}/book-courier`, {
+      weight_grams: weightValue,
+      pieces: piecesValue,
+    });
+    setPending(false);
+    if (!result.ok) {
+      setBookError(result.error ?? "Something went wrong.");
+      return;
+    }
+    setBookOpen(false);
+    setWeight("");
+    setPieces("1");
+    router.refresh();
+  }
+
+  if (!canConfirm && !canCancel && !canBookCourier) {
     return <p className="text-sm text-muted-foreground">No actions available for this status.</p>;
   }
 
@@ -93,6 +128,21 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
         {canConfirm && (
           <Button size="sm" disabled={pending} onClick={confirm}>
             Confirm order
+          </Button>
+        )}
+        {canBookCourier && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              setBookError(null);
+              setWeight("");
+              setPieces("1");
+              setBookOpen(true);
+            }}
+          >
+            Book courier
           </Button>
         )}
         {canCancel && (
@@ -147,6 +197,58 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
                 </Button>
                 <Button type="submit" variant="destructive" disabled={pending}>
                   {pending ? "Cancelling…" : "Cancel order"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog open={bookOpen} onOpenChange={(open) => !pending && setBookOpen(open)}>
+        {bookOpen && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Book courier</DialogTitle>
+              <DialogDescription>
+                Books a Leopards shipment using the order's shipping address and total as the COD amount.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={submitBookCourier} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="book-weight">Package weight (grams)</Label>
+                <Input
+                  id="book-weight"
+                  type="number"
+                  min="1"
+                  value={weight}
+                  onChange={(e) => setWeight(e.target.value)}
+                  placeholder="e.g. 500"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="book-pieces">Pieces</Label>
+                <Input
+                  id="book-pieces"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={pieces}
+                  onChange={(e) => setPieces(e.target.value)}
+                  required
+                />
+              </div>
+              {bookError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {bookError}
+                </p>
+              )}
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setBookOpen(false)} disabled={pending}>
+                  Close
+                </Button>
+                <Button type="submit" disabled={pending}>
+                  {pending ? "Booking…" : "Book courier"}
                 </Button>
               </DialogFooter>
             </form>

@@ -8,4 +8,5 @@ export * from "./jobs";
 export * from "./orders";
 export * from "./phone";
 export * from "./rbac";
+export * from "./shipments";
 export * from "./shopify";
