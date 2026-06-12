@@ -34,6 +34,29 @@ export async function getConnectedWhatsAppClient(supabase: SupabaseClient): Prom
   return new WhatsAppClient(credentials.token, credentials.phone_number_id, credentials.waba_id);
 }
 
+/**
+ * Returns the WhatsApp number configured to receive the daily business
+ * summary (`summary_recipient_phone`), or `null` if WhatsApp isn't
+ * connected or no recipient is configured.
+ */
+export async function getWhatsAppSummaryRecipient(supabase: SupabaseClient): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("integrations")
+    .select("status, credentials_encrypted")
+    .eq("provider", "whatsapp")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle<{ status: string; credentials_encrypted: string }>();
+
+  if (error || !data || data.status !== "connected") {
+    return null;
+  }
+
+  const envelope = bufferFromBytea(data.credentials_encrypted);
+  const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as WhatsAppCredentials;
+  return credentials.summary_recipient_phone?.trim() || null;
+}
+
 /** Structured, phone-free logging (spec 9.5). */
 export function log(level: "info" | "warn" | "error", message: string, fields: Record<string, unknown> = {}): void {
   const line = JSON.stringify({ at: "worker.whatsapp", level, message, ...fields });

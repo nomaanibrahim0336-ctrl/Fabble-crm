@@ -197,8 +197,27 @@ export interface CartAbandonedScanJob {
   kind: "cart-abandoned-scan";
 }
 
+/**
+ * Repeatable job (spec 11, Phase 4): daily, sends an end-of-day business
+ * summary (orders, revenue, pending confirmations, in-transit, low-stock
+ * count) to the WhatsApp number configured as `summary_recipient_phone` on
+ * the connected WhatsApp integration.
+ */
+export const DAILY_SUMMARY_JOB_NAME = "daily-summary";
+
+/** 17:00 UTC = 22:00 PKT, every day. */
+export const DAILY_SUMMARY_CRON = "0 17 * * *";
+
+export interface DailySummaryJob {
+  kind: "daily-summary";
+}
+
 /** Union of every payload shape enqueued on the `automations` queue. */
-export type AutomationQueueJob = AutomationTriggerJob | AutomationNoConfirmationScanJob | CartAbandonedScanJob;
+export type AutomationQueueJob =
+  | AutomationTriggerJob
+  | AutomationNoConfirmationScanJob
+  | CartAbandonedScanJob
+  | DailySummaryJob;
 
 /** Default job options for `automations` — short retry, no dead-letter needed. */
 export const AUTOMATION_JOB_OPTIONS = {

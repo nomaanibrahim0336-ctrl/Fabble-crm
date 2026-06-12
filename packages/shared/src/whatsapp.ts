@@ -29,6 +29,7 @@ export interface WhatsAppCredentials {
   token: string;
   phone_number_id: string;
   waba_id: string;
+  summary_recipient_phone?: string;
 }
 
 export interface WhatsAppTemplateComponent {

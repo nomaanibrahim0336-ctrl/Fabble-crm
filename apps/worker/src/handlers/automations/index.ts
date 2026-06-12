@@ -13,7 +13,7 @@ import {
 import { runAutomationAction } from "./actions";
 import { loadAutomationContext } from "./context";
 import { getServiceClient } from "../../supabase";
-import { errMsg } from "../whatsapp/util";
+import { errMsg, getConnectedWhatsAppClient, getWhatsAppSummaryRecipient } from "../whatsapp/util";
 
 interface AutomationRuleRow {
   id: string;
@@ -48,6 +48,11 @@ export function createProcessAutomationJob(automationsQueue: Queue<AutomationQue
 
     if ((data as { kind?: string }).kind === "cart-abandoned-scan") {
       await runCartAbandonedScan(getServiceClient(), automationsQueue);
+      return;
+    }
+
+    if ((data as { kind?: string }).kind === "daily-summary") {
+      await sendDailySummary(getServiceClient());
       return;
     }
 
@@ -233,5 +238,82 @@ async function runCartAbandonedScan(
     const job: AutomationTriggerJob = { trigger: "cart.abandoned", entityId: checkout.id };
     await automationsQueue.add(job.trigger, job, AUTOMATION_JOB_OPTIONS);
     await supabase.from("checkouts").update({ recovery_sent_at: new Date().toISOString() }).eq("id", checkout.id);
+  }
+}
+
+/**
+ * Daily job (spec 11, Phase 4): sends a WhatsApp text summary of the last
+ * 24h — new orders + revenue, delivered orders, pending confirmations,
+ * in-transit shipments and low-stock variants — to the number configured as
+ * `summary_recipient_phone` on the connected WhatsApp integration. No-ops
+ * (with a log line) if WhatsApp isn't connected or no recipient is set.
+ */
+async function sendDailySummary(supabase: SupabaseClient): Promise<void> {
+  const recipient = await getWhatsAppSummaryRecipient(supabase);
+  if (!recipient) {
+    console.log(JSON.stringify({ at: "worker.automations", level: "info", message: "daily-summary: no recipient configured, skipping" }));
+    return;
+  }
+
+  const client = await getConnectedWhatsAppClient(supabase);
+  if (!client) {
+    console.log(JSON.stringify({ at: "worker.automations", level: "info", message: "daily-summary: WhatsApp not connected, skipping" }));
+    return;
+  }
+
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+  const { data: newOrders, error: newOrdersError } = await supabase
+    .from("orders")
+    .select("total")
+    .gte("created_at", since)
+    .returns<{ total: number | null }[]>();
+  if (newOrdersError) throw new Error(newOrdersError.message);
+  const newOrderCount = newOrders?.length ?? 0;
+  const newOrderRevenue = (newOrders ?? []).reduce((sum, o) => sum + Number(o.total ?? 0), 0);
+
+  const { count: deliveredCount, error: deliveredError } = await supabase
+    .from("orders")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "delivered")
+    .gte("updated_at", since);
+  if (deliveredError) throw new Error(deliveredError.message);
+
+  const { count: pendingCount, error: pendingError } = await supabase
+    .from("orders")
+    .select("id", { count: "exact", head: true })
+    .in("status", ["new", "confirming"]);
+  if (pendingError) throw new Error(pendingError.message);
+
+  const { count: inTransitCount, error: inTransitError } = await supabase
+    .from("shipments")
+    .select("id", { count: "exact", head: true })
+    .in("status", ["in_transit", "out_for_delivery"]);
+  if (inTransitError) throw new Error(inTransitError.message);
+
+  const { data: lowStockLevels, error: lowStockError } = await supabase
+    .from("inventory_levels")
+    .select("variant_id, available, reorder_point")
+    .returns<{ variant_id: string; available: number; reorder_point: number }[]>();
+  if (lowStockError) throw new Error(lowStockError.message);
+  const lowStockVariants = new Set(
+    (lowStockLevels ?? []).filter((l) => l.available <= l.reorder_point).map((l) => l.variant_id),
+  );
+
+  const message = [
+    `📊 Fabble daily summary (last 24h)`,
+    `New orders: ${newOrderCount} (Rs ${newOrderRevenue.toLocaleString("en-PK")})`,
+    `Delivered: ${deliveredCount ?? 0}`,
+    `Pending confirmation: ${pendingCount ?? 0}`,
+    `In transit: ${inTransitCount ?? 0}`,
+    `Low stock variants: ${lowStockVariants.size}`,
+  ].join("\n");
+
+  try {
+    await client.sendText(recipient, message);
+  } catch (err) {
+    console.error(
+      JSON.stringify({ at: "worker.automations", level: "error", message: "daily-summary: send failed", error: errMsg(err) }),
+    );
   }
 }

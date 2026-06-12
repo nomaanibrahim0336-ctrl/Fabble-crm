@@ -102,6 +102,12 @@ export const PROVIDER_CONFIG: Record<Provider, ProviderConfig> = {
         placeholder: "1234567890",
         secret: false,
       },
+      {
+        key: "summary_recipient_phone",
+        label: "Daily summary recipient (optional)",
+        placeholder: "+923001234567 — owner's WhatsApp number for the daily summary",
+        secret: false,
+      },
     ],
   },
   manychat: {

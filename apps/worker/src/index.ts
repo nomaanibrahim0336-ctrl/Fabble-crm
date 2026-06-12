@@ -4,6 +4,8 @@ import {
   AUTOMATION_NO_CONFIRMATION_SCAN_JOB_NAME,
   CART_ABANDONED_SCAN_CRON,
   CART_ABANDONED_SCAN_JOB_NAME,
+  DAILY_SUMMARY_CRON,
+  DAILY_SUMMARY_JOB_NAME,
   META_INSIGHTS_SYNC_CRON,
   META_INSIGHTS_SYNC_JOB_NAME,
   META_TOKEN_REFRESH_CRON,
@@ -80,6 +82,14 @@ async function main(): Promise<void> {
     { name: META_TOKEN_REFRESH_JOB_NAME, data: { kind: "meta-token-refresh-scan" } },
   );
   console.log(`Scheduled Meta Ads token refresh scan (${META_TOKEN_REFRESH_CRON})`);
+
+  // Phase 4 (spec 11): daily WhatsApp business summary.
+  await queues.automations.upsertJobScheduler(
+    DAILY_SUMMARY_JOB_NAME,
+    { pattern: DAILY_SUMMARY_CRON },
+    { name: DAILY_SUMMARY_JOB_NAME, data: { kind: "daily-summary" } },
+  );
+  console.log(`Scheduled daily WhatsApp summary (${DAILY_SUMMARY_CRON})`);
 
   // NOTE: cron-based repeatable jobs for "courier-tracking-poll" will be
   // scheduled here in a later step.
