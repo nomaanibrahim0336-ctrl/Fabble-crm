@@ -28,7 +28,9 @@ export async function GET(_request: Request, { params }: RouteContext) {
 
   const { data: conversation, error: conversationError } = await supabase
     .from("conversations")
-    .select("id, channel, external_thread_id, status, last_inbound_at, customer_id, customers(id, full_name, phone)")
+    .select(
+      "id, channel, external_thread_id, status, assigned_to, last_inbound_at, unread_count, customer_id, customers(id, full_name, phone)",
+    )
     .eq("id", params.id)
     .maybeSingle();
   if (conversationError) {
@@ -47,15 +49,34 @@ export async function GET(_request: Request, { params }: RouteContext) {
     return apiError(500, "DB_ERROR", error.message);
   }
 
+  let recentOrders: unknown[] = [];
+  if (conversation.customer_id) {
+    const { data: orders } = await supabase
+      .from("orders")
+      .select("id, order_number, status, channel, total, created_at")
+      .eq("customer_id", conversation.customer_id)
+      .order("created_at", { ascending: false })
+      .limit(3);
+    recentOrders = orders ?? [];
+  }
+
+  // Opening a thread marks it read (spec 6.5).
+  if (conversation.unread_count > 0) {
+    await supabase.from("conversations").update({ unread_count: 0 }).eq("id", params.id);
+    conversation.unread_count = 0;
+  }
+
   return NextResponse.json({
     conversation,
     messages: messages ?? [],
+    recent_orders: recentOrders,
     within_whatsapp_window: isWithinWhatsAppWindow(conversation.last_inbound_at),
   });
 }
 
 const sendSchema = z.union([
   z.strictObject({ body: z.string().trim().min(1, "Message body is required.") }),
+  z.strictObject({ note: z.string().trim().min(1, "Note body is required.") }),
   z.strictObject({
     template: z.strictObject({
       name: z.string().trim().min(1, "Template name is required."),
@@ -110,6 +131,26 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
   if (!conversation) {
     return apiError(404, "NOT_FOUND", "Conversation not found.");
+  }
+
+  // Internal notes (spec 6.5): never sent to the customer, on any channel.
+  if ("note" in parsed.data) {
+    const { data: note, error: noteError } = await supabase
+      .from("messages")
+      .insert({
+        conversation_id: conversation.id,
+        direction: "outbound",
+        sender: `agent:${check.auth.profile.id}`,
+        type: "note",
+        body: parsed.data.note,
+        status: null,
+        sent_at: new Date().toISOString(),
+      })
+      .select("id, direction, sender, type, body, media_url, status, sent_at, created_at")
+      .single();
+    if (noteError) return apiError(500, "DB_ERROR", noteError.message);
+
+    return NextResponse.json({ ok: true, message: note });
   }
 
   if (conversation.channel !== "whatsapp") {
