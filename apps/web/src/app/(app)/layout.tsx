@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { Sidebar } from "@/components/layout/sidebar";
+import { AppShell } from "@/components/layout/app-shell";
 import { getCurrentProfile } from "@/lib/auth";
 
 /**
@@ -19,12 +19,11 @@ export default async function AppLayout({
   }
 
   return (
-    <div className="flex min-h-screen">
-      <Sidebar
-        userName={auth.profile.full_name ?? auth.user.email ?? "Unknown user"}
-        role={auth.profile.role}
-      />
-      <main className="flex-1 overflow-y-auto p-6">{children}</main>
-    </div>
+    <AppShell
+      userName={auth.profile.full_name ?? auth.user.email ?? "Unknown user"}
+      role={auth.profile.role}
+    >
+      {children}
+    </AppShell>
   );
 }

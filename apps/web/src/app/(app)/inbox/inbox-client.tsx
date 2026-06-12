@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 
 import { ConversationList } from "./conversation-list";
 import { CustomerPanel } from "./customer-panel";
@@ -86,8 +87,13 @@ export function InboxClient({ initialConversations, teammates, canSend }: InboxC
   const selected = conversations.find((c) => c.id === selectedId) ?? null;
 
   return (
-    <div className="flex h-[calc(100vh-3rem)] gap-4">
-      <div className="w-80 shrink-0 overflow-hidden rounded-lg border">
+    <div className="flex h-[calc(100vh-5.5rem)] gap-4 lg:h-[calc(100vh-3rem)]">
+      <div
+        className={cn(
+          "w-full shrink-0 overflow-hidden rounded-lg border lg:w-80",
+          selectedId ? "hidden lg:block" : "block",
+        )}
+      >
         <ConversationList
           conversations={filtered}
           selectedId={selectedId}
@@ -103,7 +109,12 @@ export function InboxClient({ initialConversations, teammates, canSend }: InboxC
           onUnreadOnlyChange={setUnreadOnly}
         />
       </div>
-      <div className="min-w-0 flex-1 overflow-hidden rounded-lg border">
+      <div
+        className={cn(
+          "min-w-0 flex-1 overflow-hidden rounded-lg border",
+          selectedId ? "block" : "hidden lg:block",
+        )}
+      >
         {selected ? (
           <ThreadView
             key={selected.id}
@@ -112,6 +123,7 @@ export function InboxClient({ initialConversations, teammates, canSend }: InboxC
             teammates={teammates}
             onConversationPatch={(patch) => handleConversationPatch(selected.id, patch)}
             onDetailChange={() => {}}
+            onBack={() => setSelectedId(null)}
           />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -119,7 +131,7 @@ export function InboxClient({ initialConversations, teammates, canSend }: InboxC
           </div>
         )}
       </div>
-      <div className="w-80 shrink-0 overflow-y-auto rounded-lg border">
+      <div className="hidden w-80 shrink-0 overflow-y-auto rounded-lg border lg:block">
         {selected ? <CustomerPanel key={selected.id} conversationId={selected.id} canSend={canSend} /> : null}
       </div>
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Facebook, Instagram, MessageCircle, Send, StickyNote } from "lucide-react";
+import { ArrowLeft, Facebook, Instagram, MessageCircle, Send, StickyNote } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,6 +54,8 @@ interface ThreadViewProps {
   teammates: Teammate[];
   onConversationPatch: (patch: Partial<ConversationListItem>) => void;
   onDetailChange: (detail: ConversationDetail | null) => void;
+  /** Returns to the conversation list — shown as a back button on mobile. */
+  onBack?: () => void;
 }
 
 export function ThreadView({
@@ -62,6 +64,7 @@ export function ThreadView({
   teammates,
   onConversationPatch,
   onDetailChange,
+  onBack,
 }: ThreadViewProps) {
   const [messages, setMessages] = React.useState<Message[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -233,6 +236,16 @@ export function ThreadView({
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between gap-3 border-b p-3">
         <div className="flex items-center gap-2">
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back to conversations"
+              className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-accent-foreground lg:hidden"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+          ) : null}
           <Icon className="h-5 w-5 text-muted-foreground" />
           <div>
             <p className="text-sm font-semibold">

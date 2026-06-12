@@ -50,9 +50,12 @@ const navItems: NavItem[] = [
 interface SidebarProps {
   userName: string;
   role: Role;
+  className?: string;
+  /** Called when a nav link is clicked — used to close the mobile drawer. */
+  onNavigate?: () => void;
 }
 
-export function Sidebar({ userName, role }: SidebarProps) {
+export function Sidebar({ userName, role, className, onNavigate }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -64,7 +67,7 @@ export function Sidebar({ userName, role }: SidebarProps) {
   }
 
   return (
-    <aside className="flex h-screen w-60 shrink-0 flex-col border-r bg-card">
+    <aside className={cn("flex h-screen w-60 shrink-0 flex-col border-r bg-card", className)}>
       <div className="flex h-14 items-center border-b px-4">
         <Link href="/" className="text-lg font-semibold tracking-tight">
           Fabble CRM
@@ -80,6 +83,7 @@ export function Sidebar({ userName, role }: SidebarProps) {
               <Link
                 key={href}
                 href={href}
+                onClick={onNavigate}
                 className={cn(
                   "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                   isActive
