@@ -1,12 +1,13 @@
 import { Queue } from "bullmq";
 import type IORedis from "ioredis";
-import { QUEUE_NAMES, type SyncQueueJob } from "@fabble/shared";
+import { QUEUE_NAMES, type AutomationQueueJob, type SyncQueueJob } from "@fabble/shared";
 
 export interface AppQueues {
   webhookIngest: Queue;
   syncJobs: Queue<SyncQueueJob>;
   messageSend: Queue;
   courierTrackingPoll: Queue;
+  automations: Queue<AutomationQueueJob>;
 }
 
 /**
@@ -21,5 +22,6 @@ export function createQueues(connection: IORedis): AppQueues {
     courierTrackingPoll: new Queue(QUEUE_NAMES.COURIER_TRACKING_POLL, {
       connection,
     }),
+    automations: new Queue<AutomationQueueJob>(QUEUE_NAMES.AUTOMATIONS, { connection }),
   };
 }

@@ -4,6 +4,7 @@ import { normalizePhone, upsertCustomerByIdentity } from "@fabble/shared";
 
 import { apiError } from "@/lib/api-auth";
 import { getConnectedManyChatCredentials, verifyManyChatSecret } from "@/lib/manychat/client";
+import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -132,6 +133,8 @@ export async function POST(request: Request) {
     detail: { channel: "instagram_dm", source: "manychat" },
     actor: "system:manychat",
   });
+
+  await enqueueAutomationTrigger({ trigger: "order.created", entityId: order.id });
 
   return NextResponse.json({ order }, { status: 201 });
 }

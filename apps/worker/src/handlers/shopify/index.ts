@@ -1,4 +1,6 @@
+import type { Queue } from "bullmq";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { AUTOMATION_JOB_OPTIONS, type AutomationQueueJob, type AutomationTriggerJob } from "@fabble/shared";
 
 import { upsertCustomerFromShopify } from "./customers";
 import { applyInventoryLevelFromShopify } from "./inventory";
@@ -11,18 +13,35 @@ import { log } from "./util";
  * Dispatches a Shopify webhook topic to its handler. Returns normally for
  * unknown topics (logged, treated as processed) so unsupported-but-harmless
  * topics don't end up in the dead-letter queue.
+ *
+ * `automationsQueue` is used to fire `order.created` (spec 6.8) when a new
+ * order arrives via `orders/create`/`orders/updated` — a Redis hiccup here
+ * must never fail webhook processing, so enqueue errors are logged only.
  */
 export async function dispatchShopifyTopic(
   topic: string,
   payload: unknown,
   supabase: SupabaseClient,
+  automationsQueue?: Queue<AutomationQueueJob>,
 ): Promise<void> {
   switch (topic) {
     case "orders/create":
-    case "orders/updated":
+    case "orders/updated": {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await upsertOrderFromShopify(payload as any, supabase);
+      const { orderId, isNew } = await upsertOrderFromShopify(payload as any, supabase);
+      if (isNew && automationsQueue) {
+        const job: AutomationTriggerJob = { trigger: "order.created", entityId: orderId };
+        try {
+          await automationsQueue.add(job.trigger, job, AUTOMATION_JOB_OPTIONS);
+        } catch (error) {
+          log("error", "failed to enqueue order.created automation trigger", {
+            orderId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
       return;
+    }
     case "orders/cancelled":
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await handleOrderCancelled(payload as any, supabase);

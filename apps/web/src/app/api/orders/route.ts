@@ -11,6 +11,7 @@ import {
 } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
 
 /** Channels staff can pick when logging a manual DM/call order (spec 6.2). */
@@ -239,6 +240,8 @@ export async function POST(request: Request) {
     detail: { channel, source: "manual_entry" },
     actor: `user:${check.auth.user.id}`,
   });
+
+  await enqueueAutomationTrigger({ trigger: "order.created", entityId: order.id });
 
   return NextResponse.json({ order }, { status: 201 });
 }

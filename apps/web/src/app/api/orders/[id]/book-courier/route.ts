@@ -3,6 +3,7 @@ import { canTransitionOrderStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
+import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -115,6 +116,8 @@ export async function POST(request: Request, { params }: RouteContext) {
     detail: { courier: "leopards", cn_number: booking.cnNumber },
     actor: `user:${check.auth.user.id}`,
   });
+
+  await enqueueAutomationTrigger({ trigger: "shipment.booked", entityId: order.id });
 
   return NextResponse.json({ order: updatedOrder, shipment });
 }

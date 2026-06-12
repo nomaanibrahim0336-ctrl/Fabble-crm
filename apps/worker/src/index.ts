@@ -1,4 +1,10 @@
-import { APP_NAME, RECONCILE_SCAN_CRON, RECONCILE_SCAN_JOB_NAME } from "@fabble/shared";
+import {
+  APP_NAME,
+  AUTOMATION_NO_CONFIRMATION_SCAN_CRON,
+  AUTOMATION_NO_CONFIRMATION_SCAN_JOB_NAME,
+  RECONCILE_SCAN_CRON,
+  RECONCILE_SCAN_JOB_NAME,
+} from "@fabble/shared";
 import { createRedisConnection } from "./connection";
 import { createQueues } from "./queues";
 import { registerWorkers } from "./workers";
@@ -23,7 +29,7 @@ async function main(): Promise<void> {
       .join(", "),
   );
 
-  const workers = registerWorkers(connection, queues.syncJobs);
+  const workers = registerWorkers(connection, queues.syncJobs, queues.automations);
   console.log(`Registered ${workers.length} workers. Waiting for jobs...`);
 
   // Nightly reconcile scan (spec 13.2) — the ultimate backstop for any
@@ -35,6 +41,14 @@ async function main(): Promise<void> {
     { name: RECONCILE_SCAN_JOB_NAME, data: { kind: "reconcile-scan" } },
   );
   console.log(`Scheduled nightly reconcile scan (${RECONCILE_SCAN_CRON})`);
+
+  // Recipe 2 (spec 6.8): scan for orders stuck >24h without confirmation.
+  await queues.automations.upsertJobScheduler(
+    AUTOMATION_NO_CONFIRMATION_SCAN_JOB_NAME,
+    { pattern: AUTOMATION_NO_CONFIRMATION_SCAN_CRON },
+    { name: AUTOMATION_NO_CONFIRMATION_SCAN_JOB_NAME, data: { kind: "automation-no-confirmation-scan" } },
+  );
+  console.log(`Scheduled order.no_confirmation_24h scan (${AUTOMATION_NO_CONFIRMATION_SCAN_CRON})`);
 
   // NOTE: cron-based repeatable jobs for "courier-tracking-poll" will be
   // scheduled here in a later step.

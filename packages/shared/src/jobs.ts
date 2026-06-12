@@ -117,3 +117,46 @@ export interface ReconcileScanJob {
 
 /** Union of every payload shape enqueued on the `sync-jobs` queue. */
 export type SyncQueueJob = SyncJob | ReconcileScanJob;
+
+/**
+ * Payload of every job on the `automations` queue (spec 4.9 / 6.8).
+ *
+ * A fresh trigger (`ruleId` unset) evaluates every active rule for
+ * `trigger` against the entity's context and runs each matching rule's
+ * actions from the start. A resumed job (`ruleId` + `actionIndex` set) is
+ * enqueued by a `wait` action to continue a single rule's remaining actions
+ * after the delay.
+ */
+export interface AutomationTriggerJob {
+  trigger: import("./automations").AutomationTrigger;
+  /** PK of the `orders` row (order.* / shipment.* triggers) or `checkouts` row (cart.abandoned). */
+  entityId: string;
+  /** Set when resuming a single rule after a `wait` action. */
+  ruleId?: string;
+  /** Index into `actions` to resume from. Only set together with `ruleId`. */
+  actionIndex?: number;
+}
+
+/**
+ * Nightly scan (spec 6.8 recipe 2): finds `orders` in status `new`/`confirming`
+ * created >24h ago and fires `order.no_confirmation_24h` for each.
+ */
+export const AUTOMATION_NO_CONFIRMATION_SCAN_JOB_NAME = "automation-no-confirmation-scan";
+
+/** Every 30 minutes. */
+export const AUTOMATION_NO_CONFIRMATION_SCAN_CRON = "*/30 * * * *";
+
+export interface AutomationNoConfirmationScanJob {
+  kind: "automation-no-confirmation-scan";
+}
+
+/** Union of every payload shape enqueued on the `automations` queue. */
+export type AutomationQueueJob = AutomationTriggerJob | AutomationNoConfirmationScanJob;
+
+/** Default job options for `automations` — short retry, no dead-letter needed. */
+export const AUTOMATION_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 60_000 },
+  removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+  removeOnFail: { age: 7 * 24 * 60 * 60, count: 500 },
+} as const;

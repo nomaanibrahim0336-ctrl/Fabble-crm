@@ -6,12 +6,14 @@ import {
   SYNC_JOB_OPTIONS,
   syncJobName,
   webhookIngestBackoffDelay,
+  type AutomationQueueJob,
   type QueueName,
   type SyncJob,
   type SyncQueueJob,
   type WebhookIngestJob,
 } from "@fabble/shared";
 
+import { createProcessAutomationJob } from "./handlers/automations";
 import { dispatchWebhookEvent } from "./handlers";
 import { runShopifySync } from "./handlers/shopify/backfill";
 import { getServiceClient } from "./supabase";
@@ -39,54 +41,58 @@ interface WebhookEventRow {
  * BullMQ may redeliver, and the receiver may also self-heal duplicates onto
  * the same job id).
  */
-const processWebhookIngest: Processor<WebhookIngestJob> = async (job) => {
-  const supabase = getServiceClient();
-  const { webhookEventId } = job.data;
+function createProcessWebhookIngest(
+  automationsQueue: Queue<AutomationQueueJob>,
+): Processor<WebhookIngestJob> {
+  return async (job) => {
+    const supabase = getServiceClient();
+    const { webhookEventId } = job.data;
 
-  const { data: event, error: loadError } = await supabase
-    .from("webhook_events")
-    .select("id, provider, topic, payload, status")
-    .eq("id", webhookEventId)
-    .maybeSingle<WebhookEventRow>();
-  if (loadError) {
-    throw new Error(`load webhook_events row failed: ${loadError.message}`);
-  }
-  if (!event) {
-    console.warn(
-      JSON.stringify({
-        at: "worker.webhook-ingest",
-        level: "warn",
-        message: "webhook_events row not found, skipping",
-        webhookEventId,
-      }),
-    );
-    return;
-  }
-  if (event.status === "processed") {
-    return;
-  }
+    const { data: event, error: loadError } = await supabase
+      .from("webhook_events")
+      .select("id, provider, topic, payload, status")
+      .eq("id", webhookEventId)
+      .maybeSingle<WebhookEventRow>();
+    if (loadError) {
+      throw new Error(`load webhook_events row failed: ${loadError.message}`);
+    }
+    if (!event) {
+      console.warn(
+        JSON.stringify({
+          at: "worker.webhook-ingest",
+          level: "warn",
+          message: "webhook_events row not found, skipping",
+          webhookEventId,
+        }),
+      );
+      return;
+    }
+    if (event.status === "processed") {
+      return;
+    }
 
-  await supabase
-    .from("webhook_events")
-    .update({ status: "processing", error: null })
-    .eq("id", event.id);
-
-  try {
-    await dispatchWebhookEvent(event.provider, event.topic ?? "", event.payload, supabase);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
     await supabase
       .from("webhook_events")
-      .update({ status: "failed", error: message })
+      .update({ status: "processing", error: null })
       .eq("id", event.id);
-    throw error;
-  }
 
-  await supabase
-    .from("webhook_events")
-    .update({ status: "processed", processed_at: new Date().toISOString(), error: null })
-    .eq("id", event.id);
-};
+    try {
+      await dispatchWebhookEvent(event.provider, event.topic ?? "", event.payload, supabase, automationsQueue);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await supabase
+        .from("webhook_events")
+        .update({ status: "failed", error: message })
+        .eq("id", event.id);
+      throw error;
+    }
+
+    await supabase
+      .from("webhook_events")
+      .update({ status: "processed", processed_at: new Date().toISOString(), error: null })
+      .eq("id", event.id);
+  };
+}
 
 /**
  * Builds the `sync-jobs` processor (spec 5C / 13.2). Handles two job shapes:
@@ -167,8 +173,12 @@ function stubProcessor(queueName: QueueName) {
   };
 }
 
-export function registerWorkers(connection: IORedis, syncJobsQueue: Queue<SyncQueueJob>): Worker[] {
-  const webhookIngestWorker = new Worker(QUEUE_NAMES.WEBHOOK_INGEST, processWebhookIngest, {
+export function registerWorkers(
+  connection: IORedis,
+  syncJobsQueue: Queue<SyncQueueJob>,
+  automationsQueue: Queue<AutomationQueueJob>,
+): Worker[] {
+  const webhookIngestWorker = new Worker(QUEUE_NAMES.WEBHOOK_INGEST, createProcessWebhookIngest(automationsQueue), {
     connection,
     // Only this queue's jobs use WEBHOOK_INGEST_BACKOFF_TYPE (set in
     // WEBHOOK_INGEST_JOB_OPTIONS by the webhook receiver), so the strategy
@@ -182,6 +192,10 @@ export function registerWorkers(connection: IORedis, syncJobsQueue: Queue<SyncQu
     connection,
   });
 
+  const automationsWorker = new Worker(QUEUE_NAMES.AUTOMATIONS, createProcessAutomationJob(automationsQueue), {
+    connection,
+  });
+
   const stubQueueNames: QueueName[] = [
     QUEUE_NAMES.MESSAGE_SEND,
     QUEUE_NAMES.COURIER_TRACKING_POLL,
@@ -190,6 +204,7 @@ export function registerWorkers(connection: IORedis, syncJobsQueue: Queue<SyncQu
   const workers = [
     webhookIngestWorker,
     syncJobsWorker,
+    automationsWorker,
     ...stubQueueNames.map(
       (queueName) =>
         new Worker(queueName, stubProcessor(queueName), {

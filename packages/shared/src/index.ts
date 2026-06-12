@@ -1,3 +1,4 @@
+export * from "./automations";
 export * from "./constants";
 export * from "./crypto";
 export * from "./customers";

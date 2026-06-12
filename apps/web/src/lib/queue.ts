@@ -15,12 +15,19 @@
 
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
-import { QUEUE_NAMES, type SyncJob, type WebhookIngestJob } from "@fabble/shared";
+import {
+  AUTOMATION_JOB_OPTIONS,
+  QUEUE_NAMES,
+  type AutomationTriggerJob,
+  type SyncJob,
+  type WebhookIngestJob,
+} from "@fabble/shared";
 
 interface QueueGlobal {
   __fabbleQueueConnection?: IORedis;
   __fabbleWebhookIngestQueue?: Queue<WebhookIngestJob>;
   __fabbleSyncJobsQueue?: Queue<SyncJob>;
+  __fabbleAutomationsQueue?: Queue<AutomationTriggerJob>;
 }
 
 const globalRef = globalThis as unknown as QueueGlobal;
@@ -67,4 +74,35 @@ export function getSyncJobsQueue(): Queue<SyncJob> {
     });
   }
   return globalRef.__fabbleSyncJobsQueue;
+}
+
+/** Lazily-created, invocation-spanning producer for `automations` (spec 4.9 / 6.8). */
+export function getAutomationsQueue(): Queue<AutomationTriggerJob> {
+  if (!globalRef.__fabbleAutomationsQueue) {
+    globalRef.__fabbleAutomationsQueue = new Queue<AutomationTriggerJob>(QUEUE_NAMES.AUTOMATIONS, {
+      connection: getConnection(),
+    });
+  }
+  return globalRef.__fabbleAutomationsQueue;
+}
+
+/**
+ * Enqueues an automation trigger (spec 6.8). Failures are logged and
+ * swallowed — a Redis hiccup must never fail the order/shipment write that
+ * triggered it.
+ */
+export async function enqueueAutomationTrigger(job: AutomationTriggerJob): Promise<void> {
+  try {
+    await getAutomationsQueue().add(job.trigger, job, AUTOMATION_JOB_OPTIONS);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        at: "queue.automations",
+        level: "error",
+        message: "failed to enqueue automation trigger",
+        trigger: job.trigger,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }
 }

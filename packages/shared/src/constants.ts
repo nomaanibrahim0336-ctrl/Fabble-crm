@@ -8,6 +8,7 @@ export const QUEUE_NAMES = {
   SYNC_JOBS: "sync-jobs",
   MESSAGE_SEND: "message-send",
   COURIER_TRACKING_POLL: "courier-tracking-poll",
+  AUTOMATIONS: "automations",
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];

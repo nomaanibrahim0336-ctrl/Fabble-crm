@@ -41,7 +41,7 @@ interface ExistingOrder {
 export async function upsertOrderFromShopify(
   order: ShopifyOrderPayload,
   supabase: SupabaseClient,
-): Promise<void> {
+): Promise<{ orderId: string; isNew: boolean }> {
   const shopifyOrderId = toIdString(order.id);
   if (!shopifyOrderId) {
     throw new Error("Shopify order payload missing id");
@@ -140,6 +140,8 @@ export async function upsertOrderFromShopify(
     shopifyOrderId,
     phone: maskPhone(phone),
   });
+
+  return { orderId, isNew: !existing };
 }
 
 async function replaceOrderItems(

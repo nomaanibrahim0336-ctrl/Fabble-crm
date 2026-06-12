@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { canTransitionOrderStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -99,6 +100,8 @@ export async function POST(_request: Request, { params }: RouteContext) {
     detail: { from: order.status, to: "confirmed" },
     actor: `user:${check.auth.user.id}`,
   });
+
+  await enqueueAutomationTrigger({ trigger: "order.confirmed", entityId: order.id });
 
   return NextResponse.json({ order: updated });
 }

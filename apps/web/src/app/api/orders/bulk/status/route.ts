@@ -7,6 +7,7 @@ import {
 } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -117,6 +118,10 @@ export async function POST(request: Request) {
           : { from: order.status, to: targetStatus, source: "bulk" },
       actor: `user:${check.auth.user.id}`,
     });
+
+    if (targetStatus === "confirmed") {
+      await enqueueAutomationTrigger({ trigger: "order.confirmed", entityId: orderId });
+    }
 
     results.push({ order_id: orderId, ok: true });
   }
