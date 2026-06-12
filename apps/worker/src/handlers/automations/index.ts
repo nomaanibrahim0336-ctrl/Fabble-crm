@@ -46,6 +46,11 @@ export function createProcessAutomationJob(automationsQueue: Queue<AutomationQue
       return;
     }
 
+    if ((data as { kind?: string }).kind === "cart-abandoned-scan") {
+      await runCartAbandonedScan(getServiceClient(), automationsQueue);
+      return;
+    }
+
     await processAutomationTrigger(getServiceClient(), automationsQueue, data as AutomationTriggerJob);
   };
 }
@@ -195,5 +200,38 @@ async function runNoConfirmationScan(
     if (alreadyRunIds.has(order.id)) continue;
     const job: AutomationTriggerJob = { trigger: "order.no_confirmation_24h", entityId: order.id };
     await automationsQueue.add(job.trigger, job, AUTOMATION_JOB_OPTIONS);
+  }
+}
+
+interface DueCheckoutRow {
+  id: string;
+}
+
+/**
+ * Scan (spec 5.6 #3 / 6.8 recipe 7): checkouts that are not yet completed,
+ * have an email or phone, and were last updated >2h ago fire
+ * `cart.abandoned` once each — `recovery_sent_at` is set immediately after
+ * enqueueing so a later scan doesn't refire it.
+ */
+async function runCartAbandonedScan(
+  supabase: SupabaseClient,
+  automationsQueue: Queue<AutomationQueueJob>,
+): Promise<void> {
+  const cutoff = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+
+  const { data: checkouts, error } = await supabase
+    .from("checkouts")
+    .select("id")
+    .is("completed_at", null)
+    .is("recovery_sent_at", null)
+    .lte("shopify_updated_at", cutoff)
+    .or("email.not.is.null,phone.not.is.null")
+    .returns<DueCheckoutRow[]>();
+  if (error) throw new Error(error.message);
+
+  for (const checkout of checkouts ?? []) {
+    const job: AutomationTriggerJob = { trigger: "cart.abandoned", entityId: checkout.id };
+    await automationsQueue.add(job.trigger, job, AUTOMATION_JOB_OPTIONS);
+    await supabase.from("checkouts").update({ recovery_sent_at: new Date().toISOString() }).eq("id", checkout.id);
   }
 }

@@ -85,7 +85,11 @@ export interface SyncJob {
   provider: string;
   /** `integrations.id` — identifies which connected account to sync. */
   integrationId: string;
-  mode: "backfill" | "reconcile";
+  /**
+   * `insights-sync`/`token-refresh` are Meta Ads-specific (spec 5.2): pull
+   * campaigns + insights, or refresh the long-lived access token.
+   */
+  mode: "backfill" | "reconcile" | "insights-sync" | "token-refresh";
 }
 
 /** Name passed to `queue.add(name, ...)` for sync jobs. */
@@ -115,8 +119,36 @@ export interface ReconcileScanJob {
   kind: "reconcile-scan";
 }
 
+/**
+ * Repeatable job (spec 5.2): every 3 hours, scans `integrations` for
+ * connected `meta_ads` accounts and enqueues an `insights-sync` job
+ * ({@link SyncJob}) for each, pulling fresh campaigns + insights.
+ */
+export const META_INSIGHTS_SYNC_JOB_NAME = "meta-insights-scan";
+
+/** Every 3 hours. */
+export const META_INSIGHTS_SYNC_CRON = "0 */3 * * *";
+
+export interface MetaInsightsScanJob {
+  kind: "meta-insights-scan";
+}
+
+/**
+ * Repeatable job (spec 5.2): daily, scans `integrations` for connected
+ * `meta_ads` accounts whose long-lived token is nearing expiry and enqueues
+ * a `token-refresh` job ({@link SyncJob}) for each.
+ */
+export const META_TOKEN_REFRESH_JOB_NAME = "meta-token-refresh-scan";
+
+/** 03:00 server time, every day. */
+export const META_TOKEN_REFRESH_CRON = "0 3 * * *";
+
+export interface MetaTokenRefreshScanJob {
+  kind: "meta-token-refresh-scan";
+}
+
 /** Union of every payload shape enqueued on the `sync-jobs` queue. */
-export type SyncQueueJob = SyncJob | ReconcileScanJob;
+export type SyncQueueJob = SyncJob | ReconcileScanJob | MetaInsightsScanJob | MetaTokenRefreshScanJob;
 
 /**
  * Payload of every job on the `automations` queue (spec 4.9 / 6.8).
@@ -150,8 +182,23 @@ export interface AutomationNoConfirmationScanJob {
   kind: "automation-no-confirmation-scan";
 }
 
+/**
+ * Repeatable scan (spec 5.6 #3 / 6.8 recipe 7): finds `checkouts` rows that
+ * are not yet completed, not yet flagged for recovery, have an email or
+ * phone, and whose `shopify_updated_at` is >2h old, then fires
+ * `cart.abandoned` for each.
+ */
+export const CART_ABANDONED_SCAN_JOB_NAME = "cart-abandoned-scan";
+
+/** Every 15 minutes. */
+export const CART_ABANDONED_SCAN_CRON = "*/15 * * * *";
+
+export interface CartAbandonedScanJob {
+  kind: "cart-abandoned-scan";
+}
+
 /** Union of every payload shape enqueued on the `automations` queue. */
-export type AutomationQueueJob = AutomationTriggerJob | AutomationNoConfirmationScanJob;
+export type AutomationQueueJob = AutomationTriggerJob | AutomationNoConfirmationScanJob | CartAbandonedScanJob;
 
 /** Default job options for `automations` — short retry, no dead-letter needed. */
 export const AUTOMATION_JOB_OPTIONS = {

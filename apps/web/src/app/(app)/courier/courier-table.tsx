@@ -58,6 +58,7 @@ const TABS = [
   { key: "all", label: "All shipments" },
   { key: "exceptions", label: "Exceptions" },
   { key: "cod", label: "COD Reconciliation" },
+  { key: "performance", label: "Performance" },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
@@ -86,6 +87,7 @@ export function CourierTable({
   filters,
   tab,
   canSettle,
+  performance,
 }: {
   shipments: ShipmentRow[];
   total: number;
@@ -94,6 +96,8 @@ export function CourierTable({
   filters: { status: string; courier: string };
   tab: TabKey;
   canSettle: boolean;
+  /** Rendered instead of the shipments table when `tab === "performance"`. */
+  performance?: React.ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -184,6 +188,16 @@ export function CourierTable({
         ))}
       </div>
 
+      {tab === "performance" ? (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Delivery success rate, return rate and average delivery time per courier and city, over the last 90
+            days.
+          </p>
+          {performance}
+        </>
+      ) : (
+        <>
       {tab === "cod" && (
         <p className="text-sm text-muted-foreground">
           {unsettled.length} unsettled delivered shipment{unsettled.length === 1 ? "" : "s"} on this page —
@@ -343,6 +357,8 @@ export function CourierTable({
           </Button>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

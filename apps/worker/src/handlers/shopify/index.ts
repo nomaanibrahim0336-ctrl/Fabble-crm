@@ -4,7 +4,7 @@ import { AUTOMATION_JOB_OPTIONS, type AutomationQueueJob, type AutomationTrigger
 
 import { upsertCustomerFromShopify } from "./customers";
 import { applyInventoryLevelFromShopify } from "./inventory";
-import { logCheckout, applyFulfillmentUpdateFromShopify, handleAppUninstalled } from "./misc";
+import { upsertCheckoutFromShopify, applyFulfillmentUpdateFromShopify, handleAppUninstalled } from "./misc";
 import { handleOrderCancelled, upsertOrderFromShopify } from "./orders";
 import { upsertProductFromShopify } from "./products";
 import { log } from "./util";
@@ -62,7 +62,8 @@ export async function dispatchShopifyTopic(
       return;
     case "checkouts/create":
     case "checkouts/update":
-      logCheckout(payload);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await upsertCheckoutFromShopify(payload as any, supabase);
       return;
     case "fulfillments/create":
     case "fulfillments/update":

@@ -12,8 +12,14 @@ interface RouteContext {
   params: { provider: string };
 }
 
-/** Providers with a worker-side `sync-jobs` handler (spec 5C). */
-const SYNC_CAPABLE_PROVIDERS = new Set(["shopify"]);
+/** Providers with a worker-side `sync-jobs` handler (spec 5C / 5.2). */
+const SYNC_CAPABLE_PROVIDERS = new Set(["shopify", "meta_ads"]);
+
+/** The `sync-jobs` mode each provider's "Sync now" button enqueues. */
+const SYNC_MODE_BY_PROVIDER: Record<string, SyncJob["mode"]> = {
+  shopify: "backfill",
+  meta_ads: "insights-sync",
+};
 
 /**
  * POST /api/integrations/:provider/sync — manual sync trigger (spec 8).
@@ -72,8 +78,9 @@ export async function POST(_request: Request, { params }: RouteContext) {
   }
 
   try {
-    const job: SyncJob = { provider, integrationId: row.id, mode: "backfill" };
-    await getSyncJobsQueue().add(syncJobName(provider, "backfill"), job, SYNC_JOB_OPTIONS);
+    const mode = SYNC_MODE_BY_PROVIDER[provider] ?? "backfill";
+    const job: SyncJob = { provider, integrationId: row.id, mode };
+    await getSyncJobsQueue().add(syncJobName(provider, mode), job, SYNC_JOB_OPTIONS);
   } catch (queueError) {
     return apiError(
       500,

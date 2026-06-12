@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
 async function postJson(
@@ -47,6 +48,7 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
   const [bookOpen, setBookOpen] = React.useState(false);
   const [weight, setWeight] = React.useState("");
   const [pieces, setPieces] = React.useState("1");
+  const [courier, setCourier] = React.useState<"leopards" | "postex">("leopards");
   const [bookError, setBookError] = React.useState<string | null>(null);
 
   const canConfirm = canTransitionOrderStatus(status, "confirmed");
@@ -101,6 +103,7 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
     const result = await postJson(`/api/orders/${orderId}/book-courier`, {
       weight_grams: weightValue,
       pieces: piecesValue,
+      courier,
     });
     setPending(false);
     if (!result.ok) {
@@ -210,10 +213,21 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
             <DialogHeader>
               <DialogTitle>Book courier</DialogTitle>
               <DialogDescription>
-                Books a Leopards shipment using the order's shipping address and total as the COD amount.
+                Books a shipment using the order's shipping address and total as the COD amount.
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={submitBookCourier} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="book-courier">Courier</Label>
+                <Select
+                  id="book-courier"
+                  value={courier}
+                  onChange={(e) => setCourier(e.target.value === "postex" ? "postex" : "leopards")}
+                >
+                  <option value="leopards">Leopards</option>
+                  <option value="postex">PostEx</option>
+                </Select>
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="book-weight">Package weight (grams)</Label>
                 <Input

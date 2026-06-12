@@ -1,16 +1,81 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { normalizePhone } from "@fabble/shared";
 
-import { log, toIdString, type ShopifyFulfillmentPayload } from "./util";
+import {
+  errMsg,
+  log,
+  maskPhone,
+  parseAttribution,
+  pickCustomerPhone,
+  toIdString,
+  toNumber,
+  type ShopifyCheckoutPayload,
+  type ShopifyFulfillmentPayload,
+  type ShopifyOrderPayload,
+} from "./util";
 
 /**
- * Handler for `checkouts/create` and `checkouts/update`. Abandoned-checkout
- * recovery is a later-phase feature (spec marketing automation) — for now
- * we just log receipt so the topic isn't dead-lettered as "unhandled".
+ * Handler for `checkouts/create` and `checkouts/update` (spec 5.6 #3):
+ * upserts the checkout into `public.checkouts`, which the
+ * `cart-abandoned-scan` job later scans for abandoned-cart recovery.
+ * Shopify sets `completed_at` once the checkout converts to an order, so no
+ * cross-reference against `orders` is needed to detect conversion.
  */
-export function logCheckout(payload: unknown): void {
-  const checkout = payload as { id?: number | string; email?: string | null };
-  log("info", "checkout webhook received (no-op)", {
-    shopifyCheckoutId: toIdString(checkout?.id),
+export async function upsertCheckoutFromShopify(
+  checkout: ShopifyCheckoutPayload,
+  supabase: SupabaseClient,
+): Promise<void> {
+  const shopifyCheckoutId = toIdString(checkout.id);
+  if (!shopifyCheckoutId) {
+    log("warn", "checkouts webhook missing id, skipping");
+    return;
+  }
+
+  const rawPhone =
+    checkout.phone ?? (checkout.customer ? pickCustomerPhone(checkout.customer) : null) ??
+    checkout.shipping_address?.phone ?? null;
+  const phone = rawPhone ? normalizePhone(rawPhone) : null;
+
+  let customerId: string | null = null;
+  if (phone) {
+    const { data, error } = await supabase
+      .from("customers")
+      .select("id")
+      .eq("phone", phone)
+      .maybeSingle<{ id: string }>();
+    if (error) {
+      log("warn", "checkout customer lookup failed", { shopifyCheckoutId, error: errMsg(error) });
+    } else {
+      customerId = data?.id ?? null;
+    }
+  }
+
+  const { error } = await supabase.from("checkouts").upsert(
+    {
+      shopify_checkout_id: shopifyCheckoutId,
+      cart_token: checkout.cart_token ?? null,
+      email: checkout.email ?? null,
+      phone,
+      customer_id: customerId,
+      total: toNumber(checkout.total_price),
+      currency: checkout.currency ?? null,
+      line_items: checkout.line_items ?? [],
+      abandoned_checkout_url: checkout.abandoned_checkout_url ?? null,
+      attribution: parseAttribution(checkout as unknown as ShopifyOrderPayload),
+      shopify_created_at: checkout.created_at ?? null,
+      shopify_updated_at: checkout.updated_at ?? null,
+      completed_at: checkout.completed_at ?? null,
+    },
+    { onConflict: "shopify_checkout_id" },
+  );
+  if (error) {
+    throw new Error(`upsert checkouts failed: ${error.message}`);
+  }
+
+  log("info", "checkout synced", {
+    shopifyCheckoutId,
+    phone: maskPhone(phone),
+    completed: !!checkout.completed_at,
   });
 }
 

@@ -4,6 +4,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
+import { buildCourierPerformance, type CourierShipmentRow } from "./courier-data";
+import { CourierPerformanceTable } from "./courier-performance-table";
 import { CourierTable, type ShipmentRow } from "./courier-table";
 
 export const metadata = { title: "Courier" };
@@ -30,7 +32,10 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
   const auth = await getCurrentProfile();
   if (!auth) return null;
 
-  const tab = searchParams.tab === "exceptions" || searchParams.tab === "cod" ? searchParams.tab : "all";
+  const tab =
+    searchParams.tab === "exceptions" || searchParams.tab === "cod" || searchParams.tab === "performance"
+      ? searchParams.tab
+      : "all";
   const status = SHIPMENT_STATUSES.includes(searchParams.status as ShipmentStatus)
     ? (searchParams.status as ShipmentStatus)
     : undefined;
@@ -38,6 +43,42 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
   const page = Math.max(1, Number(searchParams.page ?? "1") || 1);
 
   const supabase = createClient();
+
+  if (tab === "performance") {
+    const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+    const { data: shipments } = await supabase
+      .from("shipments")
+      .select("courier, status, created_at, delivered_at, orders(shipping_city)")
+      .gte("created_at", cutoff)
+      .returns<{ courier: Courier; status: ShipmentStatus | null; created_at: string; delivered_at: string | null; orders: { shipping_city: string | null } | { shipping_city: string | null }[] | null }[]>();
+
+    const performanceRows = buildCourierPerformance(
+      (shipments ?? []).map((row) => ({
+        courier: row.courier,
+        status: row.status,
+        created_at: row.created_at,
+        delivered_at: row.delivered_at,
+        shipping_city: Array.isArray(row.orders) ? row.orders[0]?.shipping_city ?? null : row.orders?.shipping_city ?? null,
+      })) satisfies CourierShipmentRow[],
+    );
+
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Courier" description="Bookings, tracking and delivery performance." />
+        <CourierTable
+          shipments={[]}
+          total={0}
+          page={1}
+          pageSize={PAGE_SIZE}
+          filters={{ status: "", courier: "" }}
+          tab={tab}
+          canSettle={can(auth.profile.role, "cod.settle")}
+          performance={<CourierPerformanceTable rows={performanceRows} />}
+        />
+      </div>
+    );
+  }
+
   let query = supabase
     .from("shipments")
     .select(

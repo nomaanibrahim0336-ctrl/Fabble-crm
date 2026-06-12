@@ -2,6 +2,12 @@ import {
   APP_NAME,
   AUTOMATION_NO_CONFIRMATION_SCAN_CRON,
   AUTOMATION_NO_CONFIRMATION_SCAN_JOB_NAME,
+  CART_ABANDONED_SCAN_CRON,
+  CART_ABANDONED_SCAN_JOB_NAME,
+  META_INSIGHTS_SYNC_CRON,
+  META_INSIGHTS_SYNC_JOB_NAME,
+  META_TOKEN_REFRESH_CRON,
+  META_TOKEN_REFRESH_JOB_NAME,
   RECONCILE_SCAN_CRON,
   RECONCILE_SCAN_JOB_NAME,
 } from "@fabble/shared";
@@ -49,6 +55,31 @@ async function main(): Promise<void> {
     { name: AUTOMATION_NO_CONFIRMATION_SCAN_JOB_NAME, data: { kind: "automation-no-confirmation-scan" } },
   );
   console.log(`Scheduled order.no_confirmation_24h scan (${AUTOMATION_NO_CONFIRMATION_SCAN_CRON})`);
+
+  // Recipe 7 (spec 5.6 #3 / 6.8): scan for abandoned checkouts.
+  await queues.automations.upsertJobScheduler(
+    CART_ABANDONED_SCAN_JOB_NAME,
+    { pattern: CART_ABANDONED_SCAN_CRON },
+    { name: CART_ABANDONED_SCAN_JOB_NAME, data: { kind: "cart-abandoned-scan" } },
+  );
+  console.log(`Scheduled cart.abandoned scan (${CART_ABANDONED_SCAN_CRON})`);
+
+  // Spec 5.2: every 3h, pull fresh campaigns + insights for every connected
+  // Meta Ads account.
+  await queues.syncJobs.upsertJobScheduler(
+    META_INSIGHTS_SYNC_JOB_NAME,
+    { pattern: META_INSIGHTS_SYNC_CRON },
+    { name: META_INSIGHTS_SYNC_JOB_NAME, data: { kind: "meta-insights-scan" } },
+  );
+  console.log(`Scheduled Meta Ads insights sync (${META_INSIGHTS_SYNC_CRON})`);
+
+  // Spec 5.2: daily, refresh any Meta Ads long-lived tokens nearing expiry.
+  await queues.syncJobs.upsertJobScheduler(
+    META_TOKEN_REFRESH_JOB_NAME,
+    { pattern: META_TOKEN_REFRESH_CRON },
+    { name: META_TOKEN_REFRESH_JOB_NAME, data: { kind: "meta-token-refresh-scan" } },
+  );
+  console.log(`Scheduled Meta Ads token refresh scan (${META_TOKEN_REFRESH_CRON})`);
 
   // NOTE: cron-based repeatable jobs for "courier-tracking-poll" will be
   // scheduled here in a later step.

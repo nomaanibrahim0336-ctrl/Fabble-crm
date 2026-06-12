@@ -15,11 +15,15 @@ import {
 
 import { createProcessAutomationJob } from "./handlers/automations";
 import { dispatchWebhookEvent } from "./handlers";
+import { runMetaInsightsSync, runMetaTokenRefresh } from "./handlers/meta/sync";
 import { runShopifySync } from "./handlers/shopify/backfill";
 import { getServiceClient } from "./supabase";
 
-/** Providers with a worker-side `sync-jobs` handler (spec 5C). */
+/** Providers with a worker-side `sync-jobs` handler (spec 5C / 5.2). */
 const SYNC_CAPABLE_PROVIDERS = ["shopify"] as const;
+
+/** Providers scanned by the Meta insights / token-refresh repeatable jobs (spec 5.2). */
+const META_ADS_PROVIDER = "meta_ads" as const;
 
 interface ConnectedIntegrationRow {
   id: string;
@@ -139,12 +143,74 @@ function createProcessSyncJob(syncJobsQueue: Queue<SyncQueueJob>): Processor<Syn
       return;
     }
 
+    if (
+      (data as { kind?: string }).kind === "meta-insights-scan" ||
+      (data as { kind?: string }).kind === "meta-token-refresh-scan"
+    ) {
+      const kind = (data as { kind: string }).kind;
+      const mode: SyncJob["mode"] = kind === "meta-insights-scan" ? "insights-sync" : "token-refresh";
+
+      const supabase = getServiceClient();
+      const { data: rows, error } = await supabase
+        .from("integrations")
+        .select("id, provider")
+        .eq("status", "connected")
+        .eq("provider", META_ADS_PROVIDER)
+        .returns<ConnectedIntegrationRow[]>();
+      if (error) {
+        throw new Error(`load connected meta_ads integrations failed: ${error.message}`);
+      }
+      for (const row of rows ?? []) {
+        await syncJobsQueue.add(
+          syncJobName(row.provider, mode),
+          { provider: row.provider, integrationId: row.id, mode },
+          SYNC_JOB_OPTIONS,
+        );
+      }
+      console.log(
+        JSON.stringify({
+          at: "worker.sync-jobs",
+          level: "info",
+          message: `${kind} enqueued jobs`,
+          count: rows?.length ?? 0,
+        }),
+      );
+      return;
+    }
+
     const supabase = getServiceClient();
     const { provider, integrationId, mode } = data as SyncJob;
 
     switch (provider) {
       case "shopify":
-        await runShopifySync(supabase, integrationId, mode);
+        if (mode === "backfill" || mode === "reconcile") {
+          await runShopifySync(supabase, integrationId, mode);
+        } else {
+          console.warn(
+            JSON.stringify({
+              at: "worker.sync-jobs",
+              level: "warn",
+              message: "unhandled shopify sync mode, marking processed",
+              mode,
+            }),
+          );
+        }
+        return;
+      case "meta_ads":
+        if (mode === "insights-sync") {
+          await runMetaInsightsSync(supabase, integrationId);
+        } else if (mode === "token-refresh") {
+          await runMetaTokenRefresh(supabase, integrationId);
+        } else {
+          console.warn(
+            JSON.stringify({
+              at: "worker.sync-jobs",
+              level: "warn",
+              message: "unhandled meta_ads sync mode, marking processed",
+              mode,
+            }),
+          );
+        }
         return;
       default:
         console.warn(

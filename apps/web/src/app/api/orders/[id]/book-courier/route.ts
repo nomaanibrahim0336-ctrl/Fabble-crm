@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import { canTransitionOrderStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
+import {
+  bookCourierShipment,
+  CourierUnavailableError,
+  UnknownCityError,
+  type CourierBookingResult,
+} from "@/lib/couriers";
 import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,14 +18,14 @@ interface RouteContext {
 }
 
 /**
- * POST /api/orders/:id/book-courier — book a Leopards shipment for a packed
- * order (spec 5.5.1 / 6.2 / 6.7).
+ * POST /api/orders/:id/book-courier — book a courier shipment for a packed
+ * order (spec 5.5 / 6.2 / 6.7).
  *
- * Body: `{ weight_grams: number, pieces?: number }`. Requires the order to
- * be in `packed` status (legal transition to `booked`) with a complete
- * shipping address. Looks up the destination city via Leopards'
- * `getAllCities`, books the packet, inserts a `shipments` row, transitions
- * the order to `booked`, and appends a `shipment_booked` timeline event.
+ * Body: `{ weight_grams: number, pieces?: number, courier?: "leopards" | "postex" }`.
+ * Requires the order to be in `packed` status (legal transition to `booked`)
+ * with a complete shipping address. Books the shipment with the selected
+ * courier (Leopards by default), inserts a `shipments` row, transitions the
+ * order to `booked`, and appends a `shipment_booked` timeline event.
  */
 export async function POST(request: Request, { params }: RouteContext) {
   const check = await requireRole("orders.write");
@@ -29,6 +34,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const weightGrams = body && typeof body.weight_grams === "number" ? body.weight_grams : null;
   const pieces = body && typeof body.pieces === "number" && body.pieces > 0 ? body.pieces : 1;
+  const courier = body?.courier === "postex" ? "postex" : "leopards";
   if (!weightGrams || !Number.isFinite(weightGrams) || weightGrams <= 0) {
     return apiError(400, "INVALID_BODY", "'weight_grams' must be a positive number.");
   }
@@ -50,46 +56,33 @@ export async function POST(request: Request, { params }: RouteContext) {
     return apiError(400, "INCOMPLETE_SHIPPING", "Order is missing a complete shipping address.");
   }
 
-  const leopards = await getConnectedLeopardsClient(supabase);
-  if (!leopards) {
-    return apiError(503, "COURIER_UNAVAILABLE", "Leopards is not connected. Connect it in Settings → Integrations.");
-  }
-
-  let cityId: string | null;
+  let booking: CourierBookingResult;
   try {
-    cityId = await leopards.findCityId(order.shipping_city);
-  } catch (err) {
-    return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Failed to look up Leopards city.");
-  }
-  if (!cityId) {
-    return apiError(
-      400,
-      "UNKNOWN_CITY",
-      `Could not match shipping city '${order.shipping_city}' to a Leopards city.`,
-    );
-  }
-
-  let booking;
-  try {
-    booking = await leopards.bookShipment({
+    booking = await bookCourierShipment(supabase, courier, {
       consigneeName: order.shipping_name,
       consigneePhone: order.shipping_phone,
       consigneeAddress: order.shipping_address,
-      destinationCityId: cityId,
+      shippingCity: order.shipping_city,
       codAmount: Number(order.total ?? 0),
       weightGrams,
       pieces,
       orderRef: order.order_number ?? order.id,
     });
   } catch (err) {
-    return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Leopards booking failed.");
+    if (err instanceof CourierUnavailableError) {
+      return apiError(503, "COURIER_UNAVAILABLE", err.message);
+    }
+    if (err instanceof UnknownCityError) {
+      return apiError(400, "UNKNOWN_CITY", err.message);
+    }
+    return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Courier booking failed.");
   }
 
   const { data: shipment, error: shipmentError } = await supabase
     .from("shipments")
     .insert({
       order_id: order.id,
-      courier: "leopards",
+      courier,
       cn_number: booking.cnNumber,
       label_url: booking.labelUrl,
       cod_amount: order.total,
@@ -113,7 +106,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   await supabase.from("order_timeline").insert({
     order_id: order.id,
     event: "shipment_booked",
-    detail: { courier: "leopards", cn_number: booking.cnNumber },
+    detail: { courier, cn_number: booking.cnNumber },
     actor: `user:${check.auth.user.id}`,
   });
 

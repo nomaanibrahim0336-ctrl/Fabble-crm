@@ -22,6 +22,12 @@ import {
   normalizeShopDomain,
   SHOPIFY_STATE_COOKIE,
 } from "@/lib/shopify/oauth";
+import {
+  buildAuthorizeUrl as buildMetaAuthorizeUrl,
+  createStateCookie as createMetaStateCookie,
+  getMetaEnv,
+  META_STATE_COOKIE,
+} from "@/lib/meta/oauth";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +61,9 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   if (provider === "shopify") {
     return startShopifyOAuth(request);
+  }
+  if (provider === "meta_ads") {
+    return startMetaOAuth();
   }
 
   const config = PROVIDER_CONFIG[provider];
@@ -285,6 +294,40 @@ async function startShopifyOAuth(request: Request): Promise<NextResponse> {
     httpOnly: true,
     secure: env.appUrl.startsWith("https://"),
     sameSite: "lax", // must survive the top-level redirect back from Shopify
+    path: "/",
+    maxAge: maxAgeSeconds,
+  });
+  return response;
+}
+
+/**
+ * Meta OAuth initiation (spec 5.2 step 1). Stores a signed `state` nonce in
+ * an httpOnly cookie (CSRF guard, verified by the callback) and returns the
+ * Facebook Login dialog URL for the client to redirect to. No DB row is
+ * written yet — that happens in the callback after the token exchange
+ * succeeds.
+ */
+async function startMetaOAuth(): Promise<NextResponse> {
+  let env;
+  try {
+    env = getMetaEnv();
+  } catch (error) {
+    return apiError(
+      500,
+      "SERVER_MISCONFIGURED",
+      error instanceof Error ? error.message : "Meta env vars missing.",
+    );
+  }
+
+  const { nonce, cookieValue, maxAgeSeconds } = createMetaStateCookie(env.appSecret);
+
+  const response = NextResponse.json({
+    redirect_url: buildMetaAuthorizeUrl(nonce, env),
+  });
+  response.cookies.set(META_STATE_COOKIE, cookieValue, {
+    httpOnly: true,
+    secure: env.appUrl.startsWith("https://"),
+    sameSite: "lax", // must survive the top-level redirect back from Facebook
     path: "/",
     maxAge: maxAgeSeconds,
   });

@@ -124,8 +124,25 @@ export function IntegrationsGrid({
       setShopifyOpen(true);
       return;
     }
+    if (integration.provider === "meta_ads") {
+      // Meta OAuth (spec 5.2): redirect the browser to the Facebook Login
+      // dialog returned by the connect endpoint.
+      void (async () => {
+        setError(null);
+        setPending(integration.provider);
+        const result = await postJson(`/api/integrations/${integration.provider}/connect`, {});
+        const redirectUrl =
+          typeof result.data?.redirect_url === "string" ? result.data.redirect_url : null;
+        if (!result.ok || !redirectUrl) {
+          setError(result.error ?? "Failed to start the Meta connection.");
+          setPending(null);
+          return;
+        }
+        window.location.href = redirectUrl;
+      })();
+      return;
+    }
     if (integration.auth_type === "oauth2") {
-      // Meta Ads OAuth ships in a later step — surface the API's answer.
       void run(integration.provider, () =>
         postJson(`/api/integrations/${integration.provider}/connect`, {
           credentials: {},

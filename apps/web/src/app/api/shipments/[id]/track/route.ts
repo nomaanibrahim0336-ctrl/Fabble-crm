@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { canTransitionOrderStatus, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { LeopardsClient, getConnectedLeopardsClient } from "@/lib/couriers/leopards";
+import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
+import { getConnectedPostExClient } from "@/lib/couriers/postex";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -43,20 +44,22 @@ export async function POST(_request: Request, { params }: RouteContext) {
   if (!shipment) return apiError(404, "NOT_FOUND", "Shipment not found.");
   if (!shipment.cn_number) return apiError(400, "NO_CN", "Shipment has no consignment number to track.");
 
-  if (shipment.courier !== "leopards") {
+  if (shipment.courier !== "leopards" && shipment.courier !== "postex") {
     return apiError(501, "NOT_IMPLEMENTED", `Tracking for '${shipment.courier}' is not yet implemented.`);
   }
 
-  const leopards: LeopardsClient | null = await getConnectedLeopardsClient(supabase);
-  if (!leopards) {
-    return apiError(503, "COURIER_UNAVAILABLE", "Leopards is not connected. Connect it in Settings → Integrations.");
+  const courierClient =
+    shipment.courier === "postex" ? await getConnectedPostExClient(supabase) : await getConnectedLeopardsClient(supabase);
+  if (!courierClient) {
+    const label = shipment.courier === "postex" ? "PostEx" : "Leopards";
+    return apiError(503, "COURIER_UNAVAILABLE", `${label} is not connected. Connect it in Settings → Integrations.`);
   }
 
   let updates;
   try {
-    updates = await leopards.track(shipment.cn_number);
+    updates = await courierClient.track(shipment.cn_number);
   } catch (err) {
-    return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Leopards tracking failed.");
+    return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Courier tracking failed.");
   }
 
   if (updates.length === 0) {

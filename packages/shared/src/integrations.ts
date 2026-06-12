@@ -145,7 +145,10 @@ export const PROVIDER_CONFIG: Record<Provider, ProviderConfig> = {
     displayName: "PostEx",
     description: "Book, track and reconcile COD shipments.",
     authType: "token",
-    fields: [{ key: "token", label: "API token", secret: true }],
+    fields: [
+      { key: "token", label: "API token", secret: true },
+      { key: "pickup_address_code", label: "Pickup address code", secret: false },
+    ],
   },
   trax: {
     displayName: "Trax",

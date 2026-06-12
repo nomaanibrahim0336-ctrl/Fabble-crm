@@ -28,7 +28,12 @@ export const dynamic = "force-dynamic";
 export default async function IntegrationsPage({
   searchParams,
 }: {
-  searchParams?: { shopify?: string; shopify_error?: string };
+  searchParams?: {
+    shopify?: string;
+    shopify_error?: string;
+    meta_ads?: string;
+    meta_ads_error?: string;
+  };
 }) {
   const auth = await getCurrentProfile();
   // (app)/layout.tsx already redirected anonymous visitors.
@@ -53,13 +58,17 @@ export default async function IntegrationsPage({
 
   const integrations = await listIntegrations(createClient());
 
-  // Outcome of the Shopify OAuth callback redirect (one-shot banner).
+  // Outcome of the Shopify / Meta Ads OAuth callback redirects (one-shot banner).
   const notice =
     searchParams?.shopify === "connected"
       ? ({ kind: "success", message: "Shopify connected successfully." } as const)
       : searchParams?.shopify_error
         ? ({ kind: "error", message: searchParams.shopify_error } as const)
-        : null;
+        : searchParams?.meta_ads === "connected"
+          ? ({ kind: "success", message: "Meta Ads connected successfully." } as const)
+          : searchParams?.meta_ads_error
+            ? ({ kind: "error", message: searchParams.meta_ads_error } as const)
+            : null;
 
   return (
     <div className="space-y-6">

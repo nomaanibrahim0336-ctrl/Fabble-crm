@@ -124,6 +124,7 @@ export function OrdersTable({
   const [bookOpen, setBookOpen] = React.useState(false);
   const [weight, setWeight] = React.useState("");
   const [pieces, setPieces] = React.useState("1");
+  const [bulkCourier, setBulkCourier] = React.useState<"leopards" | "postex">("leopards");
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const selectedIds = React.useMemo(() => Array.from(selected), [selected]);
@@ -220,6 +221,7 @@ export function OrdersTable({
       order_ids: selectedIds,
       weight_grams: weightValue,
       pieces: piecesValue,
+      courier: bulkCourier,
     });
     setPending(false);
     if (!result.ok) {
@@ -533,11 +535,22 @@ export function OrdersTable({
             <DialogHeader>
               <DialogTitle>Book courier for {selectedIds.length} order(s)</DialogTitle>
               <DialogDescription>
-                Books a Leopards shipment for each packed order using its shipping address and total as the COD
-                amount. The same weight/pieces are applied to every shipment.
+                Books a shipment for each packed order using its shipping address and total as the COD amount. The
+                same courier/weight/pieces are applied to every shipment.
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={submitBookCourier} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="bulk-book-courier">Courier</Label>
+                <Select
+                  id="bulk-book-courier"
+                  value={bulkCourier}
+                  onChange={(e) => setBulkCourier(e.target.value === "postex" ? "postex" : "leopards")}
+                >
+                  <option value="leopards">Leopards</option>
+                  <option value="postex">PostEx</option>
+                </Select>
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="bulk-book-weight">Package weight (grams)</Label>
                 <Input

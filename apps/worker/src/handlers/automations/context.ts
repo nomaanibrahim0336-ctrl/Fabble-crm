@@ -19,20 +19,50 @@ interface ShipmentRow {
   status: string | null;
 }
 
+interface CheckoutRow {
+  id: string;
+  email: string | null;
+  phone: string | null;
+  total: number | null;
+  abandoned_checkout_url: string | null;
+  customer_id: string | null;
+  customers: { id: string; full_name: string | null; phone: string | null } | { id: string; full_name: string | null; phone: string | null }[] | null;
+}
+
 /**
- * Builds the {@link AutomationContext} for `order.*` and `shipment.*`
- * triggers — `entityId` is always an `orders.id`. Returns `null` when the
- * order can't be found (deleted/race) so the engine skips silently.
- *
- * `cart.abandoned` is seeded as an inactive recipe (spec 6.8 #7) but not yet
- * fired — checkout persistence lands in Phase 3 — so it's not handled here.
+ * Builds the {@link AutomationContext} for `order.*`, `shipment.*` and
+ * `cart.abandoned` triggers. For `cart.abandoned`, `entityId` is a
+ * `checkouts.id` (spec 5.6 #3 / 6.8 recipe 7); returns `null` if the checkout
+ * has no phone, since `send_wa_template` requires one.
  */
 export async function loadAutomationContext(
   supabase: SupabaseClient,
   trigger: AutomationTrigger,
   entityId: string,
 ): Promise<AutomationContext | null> {
-  if (trigger === "cart.abandoned") return null;
+  if (trigger === "cart.abandoned") {
+    const { data: checkout, error } = await supabase
+      .from("checkouts")
+      .select("id, email, phone, total, abandoned_checkout_url, customer_id, customers(id, full_name, phone)")
+      .eq("id", entityId)
+      .maybeSingle<CheckoutRow>();
+    if (error) throw new Error(error.message);
+    if (!checkout) return null;
+
+    const customer = Array.isArray(checkout.customers) ? checkout.customers[0] ?? null : checkout.customers;
+    const phone = checkout.phone ?? customer?.phone ?? null;
+    if (!phone) return null;
+
+    return {
+      checkout_id: checkout.id,
+      customer_id: customer?.id ?? checkout.customer_id ?? null,
+      customer_name: customer?.full_name ?? null,
+      phone,
+      email: checkout.email,
+      total: checkout.total,
+      checkout_url: checkout.abandoned_checkout_url,
+    };
+  }
 
   const { data: order, error } = await supabase
     .from("orders")

@@ -245,3 +245,21 @@ export interface ShopifyFulfillmentPayload {
   tracking_number?: string | null;
   tracking_company?: string | null;
 }
+
+export interface ShopifyCheckoutPayload {
+  id: number | string;
+  cart_token?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  customer?: ShopifyCustomerPayload | null;
+  shipping_address?: ShopifyAddress | null;
+  line_items?: ShopifyLineItem[] | null;
+  total_price?: string | number | null;
+  currency?: string | null;
+  abandoned_checkout_url?: string | null;
+  note_attributes?: ShopifyNoteAttribute[] | null;
+  landing_site?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  completed_at?: string | null;
+}

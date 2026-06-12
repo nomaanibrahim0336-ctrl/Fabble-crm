@@ -84,3 +84,33 @@ const LEOPARDS_STATUS_MAP: Record<string, ShipmentStatus> = {
 export function normalizeLeopardsStatus(rawStatus: string): ShipmentStatus {
   return LEOPARDS_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
 }
+
+/**
+ * Maps PostEx's raw `transactionStatusMessage` strings onto our normalized
+ * enum (spec 5.5.2). Matching is case-insensitive; unmapped raw statuses
+ * fall back to `in_transit` so they still surface for review.
+ */
+const POSTEX_STATUS_MAP: Record<string, ShipmentStatus> = {
+  "order created": "booked",
+  "order booked": "booked",
+  "picked by postex": "picked",
+  "picked": "picked",
+  "in-transit": "in_transit",
+  "in transit": "in_transit",
+  "arrived at destination hub": "in_transit",
+  "out for delivery": "out_for_delivery",
+  "delivered": "delivered",
+  "order delivered": "delivered",
+  "returned": "returned",
+  "return to shipper": "return_initiated",
+  "unattempted return - in-transit to initiating hub": "return_initiated",
+  "returned to shipper": "returned",
+  "delivery under review": "failed_attempt",
+  "unattempted delivery": "failed_attempt",
+  "consignee unavailable": "failed_attempt",
+  "lost": "lost",
+};
+
+export function normalizePostExStatus(rawStatus: string): ShipmentStatus {
+  return POSTEX_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
+}
