@@ -6,12 +6,17 @@ import { Button } from "@/components/ui/button";
 import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
+import { OrdersKanban, type KanbanColumn } from "./orders-kanban";
 import { OrdersTable, type OrderRow } from "./orders-table";
 
 export const metadata = { title: "Orders" };
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 25;
+const KANBAN_COLUMN_SIZE = 15;
+
+const ORDER_LIST_COLUMNS =
+  "id, order_number, status, channel, payment_method, payment_status, total, shipping_name, shipping_phone, shipping_city, created_at";
 
 interface OrdersPageProps {
   searchParams?: {
@@ -19,6 +24,7 @@ interface OrdersPageProps {
     channel?: string;
     q?: string;
     page?: string;
+    view?: string;
   };
 }
 
@@ -36,18 +42,78 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
     : undefined;
   const q = searchParams.q?.trim() || undefined;
   const page = Math.max(1, Number(searchParams.page ?? "1") || 1);
+  const view = searchParams.view === "kanban" ? "kanban" : "table";
 
   const auth = await getCurrentProfile();
   const canCreate = !!auth && can(auth.profile.role, "orders.write");
 
   const supabase = createClient();
-  let query = supabase
-    .from("orders")
-    .select(
-      "id, order_number, status, channel, payment_method, payment_status, total, shipping_name, shipping_phone, shipping_city, created_at",
-      { count: "exact" },
-    )
-    .order("created_at", { ascending: false });
+
+  const otherParams = new URLSearchParams();
+  if (channel) otherParams.set("channel", channel);
+  if (q) otherParams.set("q", q);
+
+  const tableHref = `/orders?${otherParams.toString()}`;
+  const kanbanParams = new URLSearchParams(otherParams);
+  kanbanParams.set("view", "kanban");
+  const kanbanHref = `/orders?${kanbanParams.toString()}`;
+
+  const viewToggle = (
+    <div className="flex gap-1 rounded-md border p-1">
+      <Button asChild variant={view === "table" ? "default" : "ghost"} size="sm">
+        <Link href={tableHref}>Table</Link>
+      </Button>
+      <Button asChild variant={view === "kanban" ? "default" : "ghost"} size="sm">
+        <Link href={kanbanHref}>Kanban</Link>
+      </Button>
+    </div>
+  );
+
+  const actions = (
+    <div className="flex items-center gap-2">
+      {viewToggle}
+      {canCreate && (
+        <Button asChild>
+          <Link href="/orders/new">New order</Link>
+        </Button>
+      )}
+    </div>
+  );
+
+  if (view === "kanban") {
+    const columns: KanbanColumn[] = await Promise.all(
+      ORDER_STATUSES.map(async (columnStatus) => {
+        let columnQuery = supabase
+          .from("orders")
+          .select(ORDER_LIST_COLUMNS, { count: "exact" })
+          .eq("status", columnStatus)
+          .order("created_at", { ascending: false })
+          .limit(KANBAN_COLUMN_SIZE);
+
+        if (channel) columnQuery = columnQuery.eq("channel", channel);
+        if (q) {
+          const escaped = q.replace(/[%,]/g, "");
+          columnQuery = columnQuery.or(
+            `order_number.ilike.%${escaped}%,shipping_name.ilike.%${escaped}%,shipping_phone.ilike.%${escaped}%`,
+          );
+        }
+
+        const { data, count } = await columnQuery;
+        return { status: columnStatus, orders: (data ?? []) as OrderRow[], total: count ?? 0 };
+      }),
+    );
+
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Orders" description="Manage and confirm incoming orders." actions={actions} />
+        <OrdersKanban columns={columns} canManage={canCreate} />
+      </div>
+    );
+  }
+
+  let query = supabase.from("orders").select(ORDER_LIST_COLUMNS, { count: "exact" }).order("created_at", {
+    ascending: false,
+  });
 
   if (status) query = query.eq("status", status);
   if (channel) query = query.eq("channel", channel);
@@ -64,23 +130,14 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Orders"
-        description="Manage and confirm incoming orders."
-        actions={
-          canCreate ? (
-            <Button asChild>
-              <Link href="/orders/new">New order</Link>
-            </Button>
-          ) : undefined
-        }
-      />
+      <PageHeader title="Orders" description="Manage and confirm incoming orders." actions={actions} />
       <OrdersTable
         orders={(data ?? []) as OrderRow[]}
         total={count ?? 0}
         page={page}
         pageSize={PAGE_SIZE}
         filters={{ status, channel, q: q ?? "" }}
+        canManage={canCreate}
       />
     </div>
   );

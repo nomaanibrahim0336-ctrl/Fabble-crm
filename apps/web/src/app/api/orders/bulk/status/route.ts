@@ -1,0 +1,157 @@
+import { NextResponse } from "next/server";
+import {
+  canTransitionOrderStatus,
+  INVENTORY_COMMITTED_STATUSES,
+  ORDER_STATUSES,
+  type OrderStatus,
+} from "@fabble/shared";
+
+import { apiError, requireRole } from "@/lib/api-auth";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
+
+interface BulkResult {
+  order_id: string;
+  ok: boolean;
+  error?: string;
+}
+
+/**
+ * POST /api/orders/bulk/status — bulk status change (spec 6.2).
+ *
+ * Body: `{ order_ids: string[], status: OrderStatus, reason?: string }`.
+ * Each order is validated against the status-transition guard
+ * (`canTransitionOrderStatus`) independently — illegal transitions are
+ * skipped and reported per-order rather than failing the whole batch.
+ * `cancelled` requires a `reason`. Transitions to `confirmed` commit
+ * inventory and transitions to `cancelled` release previously-committed
+ * inventory, mirroring `POST /api/orders/:id/confirm|cancel`. Booking a
+ * courier is not a plain status change — use `POST /api/orders/bulk/book`.
+ */
+export async function POST(request: Request) {
+  const check = await requireRole("orders.write");
+  if (!check.ok) return check.response;
+
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body) return apiError(400, "INVALID_BODY", "Request body must be JSON.");
+
+  const orderIds = body.order_ids;
+  if (!Array.isArray(orderIds) || orderIds.length === 0 || !orderIds.every((id) => typeof id === "string")) {
+    return apiError(400, "INVALID_BODY", "'order_ids' must be a non-empty array of strings.");
+  }
+  const status = body.status;
+  if (typeof status !== "string" || !ORDER_STATUSES.includes(status as OrderStatus)) {
+    return apiError(400, "INVALID_BODY", `'status' must be one of: ${ORDER_STATUSES.join(", ")}.`);
+  }
+  if (status === "booked") {
+    return apiError(400, "INVALID_BODY", "Use POST /api/orders/bulk/book to transition orders to 'booked'.");
+  }
+  const targetStatus = status as OrderStatus;
+  const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+  if (targetStatus === "cancelled" && !reason) {
+    return apiError(400, "INVALID_BODY", "A cancellation reason is required.");
+  }
+
+  const supabase = createClient();
+  const { data: orders, error: loadError } = await supabase
+    .from("orders")
+    .select("id, status")
+    .in("id", orderIds as string[]);
+  if (loadError) return apiError(500, "DB_ERROR", loadError.message);
+
+  const orderById = new Map((orders ?? []).map((o) => [o.id, o]));
+  const admin = createAdminClient();
+  const { data: defaultLocation, error: locationError } = await admin
+    .from("locations")
+    .select("id")
+    .eq("is_default", true)
+    .maybeSingle();
+  if (locationError) return apiError(500, "DB_ERROR", locationError.message);
+
+  const results: BulkResult[] = [];
+  const now = new Date().toISOString();
+
+  for (const orderId of orderIds as string[]) {
+    const order = orderById.get(orderId);
+    if (!order) {
+      results.push({ order_id: orderId, ok: false, error: "Order not found." });
+      continue;
+    }
+    if (!canTransitionOrderStatus(order.status, targetStatus)) {
+      results.push({
+        order_id: orderId,
+        ok: false,
+        error: `Order in status '${order.status}' cannot transition to '${targetStatus}'.`,
+      });
+      continue;
+    }
+
+    const update: Record<string, unknown> =
+      targetStatus === "confirmed"
+        ? { status: targetStatus, confirmed_at: now, confirmation_method: "manual" }
+        : targetStatus === "cancelled"
+          ? { status: targetStatus, cancelled_reason: reason }
+          : { status: targetStatus };
+
+    const { error: updateError } = await supabase.from("orders").update(update).eq("id", orderId);
+    if (updateError) {
+      results.push({ order_id: orderId, ok: false, error: updateError.message });
+      continue;
+    }
+
+    if (defaultLocation) {
+      if (targetStatus === "confirmed") {
+        await adjustCommitted(admin, orderId, defaultLocation.id, 1);
+      } else if (targetStatus === "cancelled" && INVENTORY_COMMITTED_STATUSES.includes(order.status)) {
+        await adjustCommitted(admin, orderId, defaultLocation.id, -1);
+      }
+    }
+
+    await supabase.from("order_timeline").insert({
+      order_id: orderId,
+      event: "status_changed",
+      detail:
+        targetStatus === "cancelled"
+          ? { from: order.status, to: targetStatus, reason, source: "bulk" }
+          : { from: order.status, to: targetStatus, source: "bulk" },
+      actor: `user:${check.auth.user.id}`,
+    });
+
+    results.push({ order_id: orderId, ok: true });
+  }
+
+  return NextResponse.json({ results });
+}
+
+/** Adjusts `inventory_levels.committed` for every line item of an order by `sign * quantity`. */
+async function adjustCommitted(
+  admin: ReturnType<typeof createAdminClient>,
+  orderId: string,
+  locationId: string,
+  sign: 1 | -1,
+): Promise<void> {
+  const { data: items } = await admin.from("order_items").select("variant_id, quantity").eq("order_id", orderId);
+  for (const item of items ?? []) {
+    if (!item.variant_id) continue;
+    const { data: level } = await admin
+      .from("inventory_levels")
+      .select("id, committed")
+      .eq("variant_id", item.variant_id)
+      .eq("location_id", locationId)
+      .maybeSingle();
+    if (level) {
+      await admin
+        .from("inventory_levels")
+        .update({ committed: Math.max(0, level.committed + sign * item.quantity) })
+        .eq("id", level.id);
+    } else if (sign === 1) {
+      await admin.from("inventory_levels").insert({
+        variant_id: item.variant_id,
+        location_id: locationId,
+        available: 0,
+        committed: item.quantity,
+      });
+    }
+  }
+}

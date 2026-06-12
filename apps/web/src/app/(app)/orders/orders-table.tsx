@@ -14,7 +14,16 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import {
   Table,
@@ -24,6 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 
 export interface OrderRow {
   id: string;
@@ -39,7 +49,7 @@ export interface OrderRow {
   created_at: string;
 }
 
-const STATUS_BADGE_CLASS: Record<OrderStatus, string> = {
+export const STATUS_BADGE_CLASS: Record<OrderStatus, string> = {
   new: "border-transparent bg-blue-100 text-blue-800",
   confirming: "border-transparent bg-amber-100 text-amber-800",
   confirmed: "border-transparent bg-emerald-100 text-emerald-800",
@@ -55,7 +65,7 @@ const STATUS_BADGE_CLASS: Record<OrderStatus, string> = {
   refunded: "border-transparent bg-muted text-muted-foreground",
 };
 
-function formatCurrency(value: number | null): string {
+export function formatCurrency(value: number | null): string {
   if (value === null) return "—";
   return `Rs ${value.toLocaleString("en-PK", { minimumFractionDigits: 0 })}`;
 }
@@ -65,25 +75,62 @@ function formatDate(value: string): string {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
 }
 
+async function postJson(url: string, body?: unknown): Promise<{ ok: boolean; data?: unknown; error?: string }> {
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const payload = await response.json().catch(() => null);
+    if (response.ok) return { ok: true, data: payload };
+    const error = (payload as { error?: { message?: string } } | null)?.error?.message;
+    return { ok: false, error: error ?? `Request failed (${response.status}).` };
+  } catch {
+    return { ok: false, error: "Network error — please try again." };
+  }
+}
+
+interface BulkResult {
+  order_id: string;
+  ok: boolean;
+  error?: string;
+}
+
 export function OrdersTable({
   orders,
   total,
   page,
   pageSize,
   filters,
+  canManage,
 }: {
   orders: OrderRow[];
   total: number;
   page: number;
   pageSize: number;
   filters: { status?: OrderStatus; channel?: OrderChannel; q: string };
+  canManage: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [search, setSearch] = React.useState(filters.q);
+  const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const [pending, setPending] = React.useState(false);
+  const [bulkError, setBulkError] = React.useState<string | null>(null);
+  const [cancelOpen, setCancelOpen] = React.useState(false);
+  const [cancelReason, setCancelReason] = React.useState("");
+  const [bookOpen, setBookOpen] = React.useState(false);
+  const [weight, setWeight] = React.useState("");
+  const [pieces, setPieces] = React.useState("1");
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const selectedIds = React.useMemo(() => Array.from(selected), [selected]);
+
+  React.useEffect(() => {
+    setSelected(new Set());
+  }, [orders]);
 
   function updateParams(updates: Record<string, string | undefined>) {
     const params = new URLSearchParams(searchParams.toString());
@@ -105,6 +152,115 @@ export function OrdersTable({
     if (nextPage > 1) params.set("page", String(nextPage));
     else params.delete("page");
     router.push(`${pathname}?${params.toString()}`);
+  }
+
+  function toggleAll() {
+    setSelected((prev) => (prev.size === orders.length ? new Set() : new Set(orders.map((o) => o.id))));
+  }
+
+  function toggleOne(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function summarizeFailures(results: BulkResult[]): string | null {
+    const failed = results.filter((r) => !r.ok);
+    if (failed.length === 0) return null;
+    return `${failed.length} of ${results.length} order(s) failed: ${failed[0]!.error ?? "unknown error"}${
+      failed.length > 1 ? ` (+${failed.length - 1} more)` : ""
+    }`;
+  }
+
+  async function bulkStatus(status: OrderStatus, reason?: string) {
+    setBulkError(null);
+    setPending(true);
+    const result = await postJson("/api/orders/bulk/status", { order_ids: selectedIds, status, reason });
+    setPending(false);
+    if (!result.ok) {
+      setBulkError(result.error ?? "Something went wrong.");
+      return;
+    }
+    const failure = summarizeFailures((result.data as { results: BulkResult[] }).results);
+    if (failure) setBulkError(failure);
+    setSelected(new Set());
+    router.refresh();
+  }
+
+  async function submitCancel(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!cancelReason.trim()) {
+      setBulkError("A reason is required.");
+      return;
+    }
+    setCancelOpen(false);
+    const reason = cancelReason.trim();
+    setCancelReason("");
+    await bulkStatus("cancelled", reason);
+  }
+
+  async function submitBookCourier(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const weightValue = Number(weight);
+    const piecesValue = Number(pieces);
+    if (!Number.isFinite(weightValue) || weightValue <= 0) {
+      setBulkError("Enter the package weight in grams.");
+      return;
+    }
+    if (!Number.isInteger(piecesValue) || piecesValue <= 0) {
+      setBulkError("Pieces must be a positive whole number.");
+      return;
+    }
+    setBulkError(null);
+    setPending(true);
+    const result = await postJson("/api/orders/bulk/book", {
+      order_ids: selectedIds,
+      weight_grams: weightValue,
+      pieces: piecesValue,
+    });
+    setPending(false);
+    if (!result.ok) {
+      setBulkError(result.error ?? "Something went wrong.");
+      return;
+    }
+    const failure = summarizeFailures((result.data as { results: BulkResult[] }).results);
+    if (failure) setBulkError(failure);
+    setBookOpen(false);
+    setWeight("");
+    setPieces("1");
+    setSelected(new Set());
+    router.refresh();
+  }
+
+  async function printLabels() {
+    setBulkError(null);
+    setPending(true);
+    try {
+      const response = await fetch("/api/orders/bulk/labels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order_ids: selectedIds }),
+      });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+        setBulkError(payload?.error?.message ?? `Request failed (${response.status}).`);
+        return;
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "courier-labels.pdf";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setBulkError("Network error — please try again.");
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -181,10 +337,71 @@ export function OrdersTable({
         )}
       </div>
 
+      {canManage && selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-3">
+          <span className="text-sm font-medium">{selectedIds.length} selected</span>
+          <Button type="button" size="sm" disabled={pending} onClick={() => bulkStatus("confirmed")}>
+            Confirm
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => bulkStatus("packed")}>
+            Mark packed
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              setBulkError(null);
+              setWeight("");
+              setPieces("1");
+              setBookOpen(true);
+            }}
+          >
+            Book courier
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={printLabels}>
+            Print labels
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              setBulkError(null);
+              setCancelReason("");
+              setCancelOpen(true);
+            }}
+          >
+            Cancel
+          </Button>
+          <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setSelected(new Set())}>
+            Clear selection
+          </Button>
+        </div>
+      )}
+
+      {bulkError && (
+        <p role="alert" className="text-sm text-destructive">
+          {bulkError}
+        </p>
+      )}
+
       <div className="rounded-md border">
         <Table>
           <TableHeader>
             <TableRow>
+              {canManage && (
+                <TableHead className="w-10">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all orders on this page"
+                    checked={orders.length > 0 && selected.size === orders.length}
+                    onChange={toggleAll}
+                  />
+                </TableHead>
+              )}
               <TableHead>Order</TableHead>
               <TableHead>Customer</TableHead>
               <TableHead>City</TableHead>
@@ -198,13 +415,23 @@ export function OrdersTable({
           <TableBody>
             {orders.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-center text-sm text-muted-foreground">
+                <TableCell colSpan={canManage ? 9 : 8} className="text-center text-sm text-muted-foreground">
                   No orders found.
                 </TableCell>
               </TableRow>
             ) : (
               orders.map((order) => (
                 <TableRow key={order.id}>
+                  {canManage && (
+                    <TableCell>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select order ${order.order_number ?? order.id}`}
+                        checked={selected.has(order.id)}
+                        onChange={() => toggleOne(order.id)}
+                      />
+                    </TableCell>
+                  )}
                   <TableCell className="font-medium">
                     <Link href={`/orders/${order.id}`} className="hover:underline">
                       {order.order_number ?? order.id.slice(0, 8)}
@@ -266,6 +493,87 @@ export function OrdersTable({
           </Button>
         </div>
       </div>
+
+      <Dialog open={cancelOpen} onOpenChange={(open) => !pending && setCancelOpen(open)}>
+        {cancelOpen && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Cancel {selectedIds.length} order(s)</DialogTitle>
+              <DialogDescription>
+                Legal transitions only — orders that can't be cancelled from their current status will be skipped.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={submitCancel} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="bulk-cancel-reason">Reason</Label>
+                <Textarea
+                  id="bulk-cancel-reason"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="e.g. Out of stock"
+                  required
+                />
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setCancelOpen(false)} disabled={pending}>
+                  Close
+                </Button>
+                <Button type="submit" variant="destructive" disabled={pending}>
+                  {pending ? "Cancelling…" : "Cancel orders"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog open={bookOpen} onOpenChange={(open) => !pending && setBookOpen(open)}>
+        {bookOpen && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Book courier for {selectedIds.length} order(s)</DialogTitle>
+              <DialogDescription>
+                Books a Leopards shipment for each packed order using its shipping address and total as the COD
+                amount. The same weight/pieces are applied to every shipment.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={submitBookCourier} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="bulk-book-weight">Package weight (grams)</Label>
+                <Input
+                  id="bulk-book-weight"
+                  type="number"
+                  min="1"
+                  value={weight}
+                  onChange={(e) => setWeight(e.target.value)}
+                  placeholder="e.g. 500"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="bulk-book-pieces">Pieces</Label>
+                <Input
+                  id="bulk-book-pieces"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={pieces}
+                  onChange={(e) => setPieces(e.target.value)}
+                  required
+                />
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setBookOpen(false)} disabled={pending}>
+                  Close
+                </Button>
+                <Button type="submit" disabled={pending}>
+                  {pending ? "Booking…" : "Book courier"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   );
 }
