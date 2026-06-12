@@ -1,6 +1,7 @@
 import { can } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
 import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -36,6 +37,11 @@ export default async function InventoryPage() {
       <PageHeader
         title="Inventory"
         description="Stock levels and low-stock alerts."
+        actions={
+          <Button asChild variant="outline">
+            <a href="/api/inventory/export">Export</a>
+          </Button>
+        }
       />
       <InventoryMatrix
         locations={(locations ?? []) as LocationRow[]}

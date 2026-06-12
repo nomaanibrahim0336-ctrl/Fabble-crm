@@ -1,6 +1,7 @@
 import { COD_RISK_SCORES, type CodRiskScore } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/server";
 
 import { CustomersTable, type CustomerRow } from "./customers-table";
@@ -52,11 +53,22 @@ export default async function CustomersPage({ searchParams = {} }: CustomersPage
   const to = from + PAGE_SIZE - 1;
   const { data, count } = await query.range(from, to);
 
+  const exportParams = new URLSearchParams();
+  if (risk) exportParams.set("risk", risk);
+  if (segment) exportParams.set("segment", segment);
+  if (q) exportParams.set("q", q);
+  const exportHref = `/api/customers/export?${exportParams.toString()}`;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Customers"
         description="CRM — customer profiles, history and segments."
+        actions={
+          <Button asChild variant="outline">
+            <a href={exportHref}>Export</a>
+          </Button>
+        }
       />
       <CustomersTable
         customers={(data ?? []) as CustomerRow[]}

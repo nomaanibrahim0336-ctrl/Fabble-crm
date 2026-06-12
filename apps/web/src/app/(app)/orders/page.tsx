@@ -58,6 +58,10 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
   kanbanParams.set("view", "kanban");
   const kanbanHref = `/orders?${kanbanParams.toString()}`;
 
+  const exportParams = new URLSearchParams(otherParams);
+  if (status) exportParams.set("status", status);
+  const exportHref = `/api/orders/export?${exportParams.toString()}`;
+
   const viewToggle = (
     <div className="flex gap-1 rounded-md border p-1">
       <Button asChild variant={view === "table" ? "default" : "ghost"} size="sm">
@@ -72,6 +76,9 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
   const actions = (
     <div className="flex items-center gap-2">
       {viewToggle}
+      <Button asChild variant="outline">
+        <a href={exportHref}>Export</a>
+      </Button>
       {canCreate && (
         <Button asChild>
           <Link href="/orders/new">New order</Link>
