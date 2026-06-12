@@ -1,0 +1,109 @@
+import { NextResponse } from "next/server";
+import { INVENTORY_MOVEMENT_REASONS, type InventoryMovementReason } from "@fabble/shared";
+
+import { apiError, requireRole } from "@/lib/api-auth";
+import { getConnectedShopifyAdminClient } from "@/lib/shopify/admin-client";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
+
+interface InventoryLevelRow {
+  id: string;
+  variant_id: string;
+  location_id: string;
+  available: number;
+  committed: number;
+}
+
+/**
+ * POST /api/inventory/adjust — manual stock adjustment (spec 6.4).
+ *
+ * Body: `{ variant_id, location_id, delta, reason }`. Applies the
+ * adjustment atomically via `adjust_inventory_level()` (records the
+ * `inventory_movements` audit row), then best-effort pushes the same delta
+ * to Shopify via `inventory_levels/adjust.json` if the variant/location are
+ * mapped and Shopify is connected — the Hub is the source of truth for
+ * manual adjustments (spec 6.4 conflict rule), so a push failure doesn't
+ * fail the request.
+ */
+export async function POST(request: Request) {
+  const check = await requireRole("inventory.adjust");
+  if (!check.ok) return check.response;
+
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body) {
+    return apiError(400, "INVALID_BODY", "Request body must be JSON.");
+  }
+
+  const { variant_id, location_id, delta, reason } = body;
+  if (typeof variant_id !== "string" || typeof location_id !== "string") {
+    return apiError(400, "INVALID_BODY", "'variant_id' and 'location_id' are required.");
+  }
+  if (typeof delta !== "number" || !Number.isInteger(delta) || delta === 0) {
+    return apiError(400, "INVALID_BODY", "'delta' must be a non-zero integer.");
+  }
+  if (typeof reason !== "string" || !INVENTORY_MOVEMENT_REASONS.includes(reason as InventoryMovementReason)) {
+    return apiError(
+      400,
+      "INVALID_BODY",
+      `'reason' must be one of: ${INVENTORY_MOVEMENT_REASONS.join(", ")}.`,
+    );
+  }
+
+  const supabase = createClient();
+  const { data: level, error } = await supabase
+    .rpc("adjust_inventory_level", {
+      p_variant_id: variant_id,
+      p_location_id: location_id,
+      p_delta: delta,
+      p_reason: reason,
+      p_reference_type: "manual",
+      p_reference_id: null,
+    })
+    .single<InventoryLevelRow>();
+
+  if (error) {
+    if (error.code === "42501") {
+      return apiError(403, "FORBIDDEN", "Only owners and managers can adjust inventory.");
+    }
+    return apiError(500, "DB_ERROR", error.message);
+  }
+
+  // Best-effort two-way push to Shopify (spec 6.4). Hub stays the source of
+  // truth even if this fails — log and continue.
+  const admin = createAdminClient();
+  const { data: variant } = await admin
+    .from("variants")
+    .select("shopify_inventory_item_id")
+    .eq("id", variant_id)
+    .maybeSingle<{ shopify_inventory_item_id: string | null }>();
+  const { data: location } = await admin
+    .from("locations")
+    .select("shopify_location_id")
+    .eq("id", location_id)
+    .maybeSingle<{ shopify_location_id: string | null }>();
+
+  if (variant?.shopify_inventory_item_id && location?.shopify_location_id) {
+    try {
+      const client = await getConnectedShopifyAdminClient(admin);
+      if (client) {
+        await client.rest("POST", "/inventory_levels/adjust.json", {
+          location_id: location.shopify_location_id,
+          inventory_item_id: variant.shopify_inventory_item_id,
+          available_adjustment: delta,
+        });
+      }
+    } catch (pushError) {
+      console.error(
+        JSON.stringify({
+          at: "api.inventory.adjust",
+          level: "error",
+          message: "Shopify inventory push failed",
+          error: pushError instanceof Error ? pushError.message : String(pushError),
+        }),
+      );
+    }
+  }
+
+  return NextResponse.json({ inventory_level: level });
+}

@@ -3,6 +3,7 @@ export * from "./crypto";
 export * from "./customers";
 export * from "./identity";
 export * from "./integrations";
+export * from "./inventory";
 export * from "./jobs";
 export * from "./orders";
 export * from "./phone";
