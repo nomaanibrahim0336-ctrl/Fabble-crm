@@ -13,6 +13,7 @@ import {
   insertAuditLog,
   toByteaLiteral,
 } from "@/lib/integrations";
+import { WhatsAppClient } from "@/lib/whatsapp/client";
 import {
   buildAuthorizeUrl,
   createStateCookie,
@@ -95,6 +96,29 @@ export async function POST(request: Request, { params }: RouteContext) {
     return apiError(400, "VALIDATION_ERROR", message);
   }
 
+  // WhatsApp (spec 5.3 Path B): validate token + phone number id against the
+  // Graph API before saving — `external_account_id` becomes the verified
+  // display phone number rather than the raw WABA id.
+  let whatsappDisplayNumber: string | null = null;
+  if (provider === "whatsapp") {
+    try {
+      const client = new WhatsAppClient(
+        parsed.data.credentials["token"]!,
+        parsed.data.credentials["phone_number_id"]!,
+      );
+      const info = await client.getPhoneNumberInfo();
+      whatsappDisplayNumber = info.display_phone_number || null;
+    } catch (error) {
+      return apiError(
+        400,
+        "VALIDATION_ERROR",
+        error instanceof Error
+          ? `Could not verify WhatsApp credentials: ${error.message}`
+          : "Could not verify WhatsApp credentials.",
+      );
+    }
+  }
+
   let key: Buffer;
   try {
     key = getEncryptionKeyFromEnv();
@@ -107,9 +131,11 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
   const envelope = encryptCredentials(parsed.data.credentials, key);
 
-  // WhatsApp's WABA id doubles as the external account id when none is given.
+  // WhatsApp's verified display number, else its WABA id, doubles as the
+  // external account id when none is given.
   const externalAccountId =
     parsed.data.external_account_id ??
+    whatsappDisplayNumber ??
     parsed.data.credentials["waba_id"] ??
     null;
 

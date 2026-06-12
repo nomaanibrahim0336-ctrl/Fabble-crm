@@ -10,3 +10,4 @@ export * from "./phone";
 export * from "./rbac";
 export * from "./shipments";
 export * from "./shopify";
+export * from "./whatsapp";
