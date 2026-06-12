@@ -22,6 +22,9 @@ export default function SettingsPage() {
         <Button variant="outline" asChild>
           <Link href="/settings/templates">Templates</Link>
         </Button>
+        <Button variant="outline" asChild>
+          <Link href="/settings/system-health">System Health</Link>
+        </Button>
       </div>
     </div>
   );
