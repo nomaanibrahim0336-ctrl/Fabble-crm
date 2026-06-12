@@ -1,6 +1,9 @@
-import { ORDER_CHANNELS, ORDER_STATUSES, type OrderChannel, type OrderStatus } from "@fabble/shared";
+import Link from "next/link";
+import { can, ORDER_CHANNELS, ORDER_STATUSES, type OrderChannel, type OrderStatus } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
+import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 import { OrdersTable, type OrderRow } from "./orders-table";
@@ -34,6 +37,9 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
   const q = searchParams.q?.trim() || undefined;
   const page = Math.max(1, Number(searchParams.page ?? "1") || 1);
 
+  const auth = await getCurrentProfile();
+  const canCreate = !!auth && can(auth.profile.role, "orders.write");
+
   const supabase = createClient();
   let query = supabase
     .from("orders")
@@ -61,6 +67,13 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
       <PageHeader
         title="Orders"
         description="Manage and confirm incoming orders."
+        actions={
+          canCreate ? (
+            <Button asChild>
+              <Link href="/orders/new">New order</Link>
+            </Button>
+          ) : undefined
+        }
       />
       <OrdersTable
         orders={(data ?? []) as OrderRow[]}
