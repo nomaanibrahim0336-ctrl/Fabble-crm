@@ -1,0 +1,15 @@
+# fly.toml - Fabble CRM background worker
+# Deploy with: fly deploy --config apps/worker/fly.toml --dockerfile apps/worker/Dockerfile
+app = "fabble-crm-worker"
+primary_region = "sin"
+
+[build]
+  dockerfile = "apps/worker/Dockerfile"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
+
+# No public HTTP service - this is a background job processor only.
+[processes]
+  app = "node apps/worker/dist/index.js"

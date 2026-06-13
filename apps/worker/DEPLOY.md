@@ -21,6 +21,27 @@ docker run --env-file .env fabble-worker
 - `META_APP_ID`
 - `META_APP_SECRET`
 
+## Fly.io + Upstash (recommended for free-tier hosting)
+
+1. Create a free Redis database on [Upstash](https://upstash.com) and copy
+   its `rediss://` connection string (TLS). `ioredis` enables TLS
+   automatically for `rediss://` URLs, so no extra config is needed.
+2. From the repo root, run `fly launch --no-deploy` (or reuse the included
+   `apps/worker/fly.toml`).
+3. Set secrets:
+   ```
+   fly secrets set -c apps/worker/fly.toml \
+     REDIS_URL="rediss://..." \
+     SUPABASE_URL="..." \
+     SUPABASE_SERVICE_ROLE_KEY="..." \
+     META_APP_ID="..." \
+     META_APP_SECRET="..."
+   ```
+4. Deploy from the repo root (build context must be the repo root):
+   ```
+   fly deploy --config apps/worker/fly.toml --dockerfile apps/worker/Dockerfile
+   ```
+
 ## Railway
 
 1. Create a new service from this repo, set the Dockerfile path to
