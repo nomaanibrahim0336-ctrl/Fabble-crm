@@ -194,3 +194,7 @@ npm run typecheck      # typecheck all workspaces
 ## Environment variables
 
 See [.env.example](.env.example) for the full list: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `REDIS_URL`, `CREDENTIALS_ENC_KEY`, `APP_URL`, `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`, `META_APP_ID`, `META_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `HUB_INBOUND_SECRET`.
+
+## Database migrations
+
+All schema changes live in [`supabase/migrations`](supabase/migrations) and are applied to production automatically by the Supabase GitHub integration on push to this branch.
