@@ -197,4 +197,4 @@ See [.env.example](.env.example) for the full list: `DATABASE_URL`, `SUPABASE_UR
 
 ## Database migrations
 
-All schema changes live in [`supabase/migrations`](supabase/migrations) and are applied to production automatically by the Supabase GitHub integration on push to this branch.
+All schema changes live in [`supabase/migrations`](supabase/migrations) and are applied to production automatically by the Supabase GitHub integration on push to this branch (project ref `xkxvmfhicojwjgyrfxpb`).
