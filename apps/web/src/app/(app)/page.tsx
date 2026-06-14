@@ -141,7 +141,7 @@ export default async function DashboardPage({ searchParams = {} }: DashboardPage
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="animate-fade-in space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <PageHeader title="Dashboard" description="Overview of orders, revenue, ads and fulfilment." />
         <DashboardRangeSelector range={range} from={fromDate} to={toDate} />
@@ -149,17 +149,19 @@ export default async function DashboardPage({ searchParams = {} }: DashboardPage
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {kpis.map((kpi) => (
-          <Card key={kpi.label}>
+          <Card key={kpi.label} className="stat-card">
             <CardHeader className="pb-2">
-              <CardDescription>{kpi.label}</CardDescription>
-              <CardTitle>{kpi.value}</CardTitle>
+              <CardDescription className="text-xs font-medium uppercase tracking-wide">
+                {kpi.label}
+              </CardDescription>
+              <CardTitle className="text-2xl text-foreground">{kpi.value}</CardTitle>
             </CardHeader>
           </Card>
         ))}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card>
+        <Card className="hover-lift">
           <CardHeader>
             <CardTitle className="text-base">Orders & revenue by day</CardTitle>
           </CardHeader>
@@ -167,7 +169,7 @@ export default async function DashboardPage({ searchParams = {} }: DashboardPage
             <OrdersRevenueChart data={dailySeries} />
           </CardContent>
         </Card>
-        <Card>
+        <Card className="hover-lift">
           <CardHeader>
             <CardTitle className="text-base">Order status funnel</CardTitle>
           </CardHeader>
@@ -175,7 +177,7 @@ export default async function DashboardPage({ searchParams = {} }: DashboardPage
             <StatusFunnelChart data={funnel} />
           </CardContent>
         </Card>
-        <Card>
+        <Card className="hover-lift">
           <CardHeader>
             <CardTitle className="text-base">Spend vs delivered revenue</CardTitle>
           </CardHeader>
@@ -263,7 +265,7 @@ function ActionListCard({ title, emptyLabel, children }: { title: string; emptyL
   const items = Array.isArray(children) ? children : [children];
   const isEmpty = items.flat().filter(Boolean).length === 0;
   return (
-    <Card>
+    <Card className="hover-lift">
       <CardHeader>
         <CardTitle className="text-base">{title}</CardTitle>
       </CardHeader>
@@ -289,7 +291,7 @@ function ActionListItem({
     <li>
       <Link
         href={href}
-        className="flex items-center justify-between gap-2 rounded-md border p-2 text-sm transition-colors hover:bg-muted"
+        className="flex items-center justify-between gap-2 rounded-md border p-2 text-sm transition-all hover:translate-x-0.5 hover:border-primary hover:bg-accent hover:shadow-[0_4px_12px_rgba(37,99,235,0.12)]"
       >
         <div className="min-w-0">
           <p className="truncate font-medium">{primary}</p>

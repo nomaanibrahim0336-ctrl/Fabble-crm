@@ -2,28 +2,41 @@
 @tailwind components;
 @tailwind utilities;
 
+/* =============================================================================
+ * Theme: light interface with vibrant blue accents (blue / light-grey system).
+ * Design tokens below map the shadcn semantic variables onto the palette:
+ *   Blue        #2563EB  221 83% 53%   Blue Dark   #1D4ED8  224 76% 48%
+ *   Blue Light  #3B82F6  217 91% 60%   Grey Bg     #E2E8F0  214 32% 91%
+ *   Grey Card   #F1F5F9  210 40% 96%   Grey Surface#E8EDF3  214 31% 93%
+ *   Grey Border #CBD5E1  213 27% 84%   Text        #1E293B  217 33% 18%
+ * ========================================================================== */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --background: 214 32% 91%; /* Grey Bg */
+    --foreground: 217 33% 18%; /* Text Primary */
+    --card: 210 40% 96%; /* Grey Card */
+    --card-foreground: 217 33% 18%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
-    --radius: 0.5rem;
+    --popover-foreground: 217 33% 18%;
+    --primary: 221 83% 53%; /* Blue */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 214 31% 93%; /* Grey Surface */
+    --secondary-foreground: 217 33% 18%;
+    --muted: 214 31% 93%; /* Grey Surface */
+    --muted-foreground: 215 16% 47%; /* Text Muted */
+    --accent: 214 100% 97%; /* blue-50 — nav/ghost hover wash */
+    --accent-foreground: 224 76% 48%; /* Blue Dark */
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 213 27% 84%; /* Grey Border */
+    --input: 213 27% 84%;
+    --ring: 221 83% 53%; /* Blue focus ring */
+    --radius: 0.75rem; /* 12px — buttons, inputs, nav, tags */
+
+    /* Brand accents used by gradients/shadows (raw hex for rgba mixing). */
+    --brand-blue: #2563eb;
+    --brand-blue-dark: #1d4ed8;
+    --brand-blue-light: #3b82f6;
   }
 
   .dark {
@@ -55,5 +68,99 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Two low-opacity radial blue overlays for a soft, dynamic glow. */
+    background-image:
+      radial-gradient(60% 50% at 0% 0%, rgba(37, 99, 235, 0.07), transparent 60%),
+      radial-gradient(60% 50% at 100% 0%, rgba(59, 130, 246, 0.06), transparent 60%);
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+  }
+}
+
+/* =============================================================================
+ * Bespoke effect classes (gradients, elevation, micro-interactions). Kept as
+ * plain CSS (outside @layer) so they are never tree-shaken and reliably win
+ * source-order ties against utilities.
+ * ========================================================================== */
+
+/* Stat cards: white→slate gradient, 3px blue left border, lift on hover. */
+.stat-card {
+  border-left: 3px solid var(--brand-blue);
+  background-image: linear-gradient(180deg, #ffffff, #f8fafc);
+  box-shadow: 0 2px 8px rgba(30, 41, 59, 0.04);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
+}
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px rgba(37, 99, 235, 0.12);
+}
+
+/* Generic interactive card/list lift (charts, kanban, action lists). */
+.hover-lift {
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
+}
+.hover-lift:hover {
+  transform: translateY(-2px);
+  border-color: var(--brand-blue);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.16);
+}
+
+/* Sidebar nav links: slide on hover, blue gradient when active. */
+.nav-link {
+  transition: all 0.15s ease;
+}
+.nav-link:hover {
+  background-color: #eff6ff;
+  color: var(--brand-blue-dark);
+  transform: translateX(2px);
+}
+.nav-link-active {
+  background-image: linear-gradient(
+    135deg,
+    var(--brand-blue-light),
+    var(--brand-blue-dark)
+  );
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+}
+.nav-link-active:hover {
+  transform: none;
+  color: #ffffff;
+}
+
+/* Primary buttons: 135deg blue gradient, colored shadow, lift on hover. */
+.btn-gradient {
+  background-image: linear-gradient(
+    135deg,
+    var(--brand-blue-light),
+    var(--brand-blue-dark)
+  );
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+  transition: all 0.15s ease;
+}
+.btn-gradient:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
+}
+
+/* Page/section entrance: fade in while rising 8px. */
+.animate-fade-in {
+  animation: fade-in-up 0.25s ease both;
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
