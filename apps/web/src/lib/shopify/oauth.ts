@@ -182,42 +182,6 @@ export function verifyStateCookie(
 }
 
 /**
- * Diagnostic twin of {@link verifyStateCookie} that returns a short reason
- * code instead of a boolean, for tracing which specific check fails.
- * Temporary — remove once the OAuth state-check bug is root-caused.
- */
-export function debugVerifyStateCookie(
-  cookieValue: string | undefined,
-  state: string,
-  shopDomain: string,
-  secret: string,
-): string {
-  if (!cookieValue) return "noCookie";
-  if (!state) return "noState";
-  const dot = cookieValue.lastIndexOf(".");
-  if (dot <= 0) return "noDot";
-  const encoded = cookieValue.slice(0, dot);
-  const signature = cookieValue.slice(dot + 1);
-  const expected = signPayload(encoded, secret);
-  const a = Buffer.from(signature);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) return `sigLen${a.length}v${b.length}`;
-  if (!timingSafeEqual(a, b)) return "sigBad";
-  let payload: StatePayload;
-  try {
-    payload = JSON.parse(
-      Buffer.from(encoded, "base64url").toString("utf8"),
-    ) as StatePayload;
-  } catch {
-    return "parseFail";
-  }
-  if (payload.nonce !== state) return "nonceBad";
-  if (payload.shop !== shopDomain) return "shopBad";
-  if (!(payload.exp > Date.now())) return "expired";
-  return "ok";
-}
-
-/**
  * Verifies the `hmac` query parameter on the OAuth callback (spec 9.2):
  * HMAC-SHA256 (hex) over the remaining query parameters sorted
  * lexicographically and joined as `key=value&key=value`, keyed with

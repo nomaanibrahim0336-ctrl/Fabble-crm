@@ -17,7 +17,6 @@ import {
 import { getSyncJobsQueue } from "@/lib/queue";
 import { ShopifyAdminClient } from "@/lib/shopify/client";
 import {
-  debugVerifyStateCookie,
   exchangeCodeForToken,
   getShopifyEnv,
   normalizeShopDomain,
@@ -81,29 +80,12 @@ export async function GET(request: NextRequest) {
   }
 
   // (1) CSRF: state nonce must match the signed httpOnly cookie we set when
-  // the flow started, for this exact shop, within the 10-minute TTL.
+  // the flow started, within the 10-minute TTL.
   const stateCookie = request.cookies.get(SHOPIFY_STATE_COOKIE)?.value;
   if (!verifyStateCookie(stateCookie, state, shopDomain, env.apiSecret)) {
-    // TEMP DIAGNOSTIC: surface the exact failing check + host info directly in
-    // the error so we can root-cause without relying on the log viewer.
-    const reason = debugVerifyStateCookie(
-      stateCookie,
-      state,
-      shopDomain,
-      env.apiSecret,
-    );
-    const appHost = (() => {
-      try {
-        return new URL(env.appUrl).host;
-      } catch {
-        return env.appUrl;
-      }
-    })();
-    const reqHost = request.headers.get("host") ?? request.nextUrl.host;
-    const cookieNames = request.cookies.getAll().map((c) => c.name).join("|") || "none";
     return redirectBack(
       env.appUrl,
-      `OAuth state check failed [reason=${reason}] [appHost=${appHost}] [reqHost=${reqHost}] [cookies=${cookieNames}] — please start the Shopify connect again.`,
+      "OAuth state check failed — please start the Shopify connect again.",
     );
   }
 
