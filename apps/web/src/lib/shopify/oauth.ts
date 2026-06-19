@@ -133,9 +133,17 @@ export function createStateCookie(
 }
 
 /**
- * Verifies the state cookie against the callback's `state` + `shop` query
- * params. Returns true only when the signature is valid, the nonce matches,
- * the shop matches, and the payload has not expired.
+ * Verifies the state cookie against the callback's `state` query param.
+ * Returns true only when the signature is valid, the nonce matches, and the
+ * payload has not expired.
+ *
+ * Note: we deliberately do NOT require `payload.shop === shopDomain`. Shopify
+ * returns the store's canonical `*.myshopify.com` domain in the callback,
+ * which often differs from what the owner typed (a vanity/login subdomain
+ * that 301-redirects to the canonical one). The `shop` param is independently
+ * authenticated by the callback's HMAC check (keyed with SHOPIFY_API_SECRET),
+ * and the random `nonce` is the actual CSRF token — so binding the state to
+ * the *typed* shop only breaks legitimate connects without adding security.
  */
 export function verifyStateCookie(
   cookieValue: string | undefined,
@@ -143,6 +151,7 @@ export function verifyStateCookie(
   shopDomain: string,
   secret: string,
 ): boolean {
+  void shopDomain; // kept for signature symmetry; see note above
   if (!cookieValue || !state) return false;
   const dot = cookieValue.lastIndexOf(".");
   if (dot <= 0) return false;
@@ -166,7 +175,7 @@ export function verifyStateCookie(
   return (
     typeof payload.nonce === "string" &&
     payload.nonce === state &&
-    payload.shop === shopDomain &&
+    typeof payload.shop === "string" &&
     typeof payload.exp === "number" &&
     payload.exp > Date.now()
   );
