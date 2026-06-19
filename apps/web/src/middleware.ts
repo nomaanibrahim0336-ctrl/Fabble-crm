@@ -14,11 +14,13 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 
 const AUTH_PAGES = ["/login", "/signup"];
+const PUBLIC_PAGES = ["/privacy"];
 const PUBLIC_API_PREFIXES = ["/api/webhooks/", "/api/inbound/"];
 
 function isPublicPath(pathname: string): boolean {
   return (
     AUTH_PAGES.includes(pathname) ||
+    PUBLIC_PAGES.includes(pathname) ||
     PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))
   );
 }
