@@ -10,15 +10,19 @@ export const META_GRAPH_API_VERSION = "v21.0";
 
 const META_GRAPH_BASE_URL = `https://graph.facebook.com/${META_GRAPH_API_VERSION}`;
 
-/** Scopes requested during Facebook Login OAuth (spec 5.2). */
+/**
+ * Scopes requested during Facebook Login OAuth (spec 5.2). Limited to what
+ * `MetaAdsClient` actually calls — ad account listing, campaign read/write,
+ * and ads insights. Page/Messenger scopes (`pages_show_list`,
+ * `pages_manage_metadata`, `pages_messaging`, `read_insights`) are unused by
+ * this integration (those belong to the separate WhatsApp/Messenger app) and
+ * Facebook rejects them as invalid unless the app has the matching products
+ * configured.
+ */
 export const META_OAUTH_SCOPES = [
   "ads_read",
   "ads_management",
   "business_management",
-  "pages_show_list",
-  "pages_manage_metadata",
-  "pages_messaging",
-  "read_insights",
 ] as const;
 
 export interface MetaTokenResult {
