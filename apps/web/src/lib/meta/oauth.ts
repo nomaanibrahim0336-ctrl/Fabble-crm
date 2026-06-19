@@ -23,16 +23,25 @@ export interface MetaEnv {
   appUrl: string;
 }
 
-/** Reads META_APP_ID / META_APP_SECRET / APP_URL (spec 12) or throws. */
+/**
+ * Reads Meta environment variables (spec 12) or throws.
+ * For Meta Ads, reads META_ADS_APP_ID / META_ADS_APP_SECRET (preferred).
+ * For WhatsApp, reads META_APP_ID / META_APP_SECRET (legacy).
+ * Always reads APP_URL.
+ */
 export function getMetaEnv(
   env: Record<string, string | undefined> = process.env,
+  provider: "meta_ads" | "whatsapp" = "whatsapp",
 ): MetaEnv {
-  const appId = env.META_APP_ID;
-  const appSecret = env.META_APP_SECRET;
+  const appIdKey = provider === "meta_ads" ? "META_ADS_APP_ID" : "META_APP_ID";
+  const appSecretKey = provider === "meta_ads" ? "META_ADS_APP_SECRET" : "META_APP_SECRET";
+
+  const appId = env[appIdKey];
+  const appSecret = env[appSecretKey];
   const appUrl = env.APP_URL;
   const missing = [
-    !appId && "META_APP_ID",
-    !appSecret && "META_APP_SECRET",
+    !appId && appIdKey,
+    !appSecret && appSecretKey,
     !appUrl && "APP_URL",
   ].filter(Boolean);
   if (missing.length > 0) {

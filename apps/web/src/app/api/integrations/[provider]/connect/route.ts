@@ -310,7 +310,7 @@ async function startShopifyOAuth(request: Request): Promise<NextResponse> {
 async function startMetaOAuth(): Promise<NextResponse> {
   let env;
   try {
-    env = getMetaEnv();
+    env = getMetaEnv(undefined, "meta_ads");
   } catch (error) {
     return apiError(
       500,
