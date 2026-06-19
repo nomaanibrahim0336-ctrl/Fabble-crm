@@ -82,6 +82,14 @@ export async function GET(request: NextRequest) {
   // (1) CSRF: state nonce must match the signed httpOnly cookie we set when
   // the flow started, for this exact shop, within the 10-minute TTL.
   const stateCookie = request.cookies.get(SHOPIFY_STATE_COOKIE)?.value;
+  console.log("shopify callback debug:", {
+    hasCookie: Boolean(stateCookie),
+    cookieLen: stateCookie?.length ?? 0,
+    state,
+    shopDomain,
+    cookieHeaderPresent: request.headers.has("cookie"),
+    allCookieNames: request.cookies.getAll().map((c) => c.name),
+  });
   if (!verifyStateCookie(stateCookie, state, shopDomain, env.apiSecret)) {
     return redirectBack(
       env.appUrl,
