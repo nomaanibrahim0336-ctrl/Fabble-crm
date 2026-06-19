@@ -17,6 +17,7 @@ import {
 import { getSyncJobsQueue } from "@/lib/queue";
 import { ShopifyAdminClient } from "@/lib/shopify/client";
 import {
+  debugVerifyStateCookie,
   exchangeCodeForToken,
   getShopifyEnv,
   normalizeShopDomain,
@@ -82,13 +83,7 @@ export async function GET(request: NextRequest) {
   // (1) CSRF: state nonce must match the signed httpOnly cookie we set when
   // the flow started, for this exact shop, within the 10-minute TTL.
   const stateCookie = request.cookies.get(SHOPIFY_STATE_COOKIE)?.value;
-  const allNames = request.cookies.getAll().map((c) => c.name);
-  console.log(`SHOPIFY_DBG_CB hasCookie=${Boolean(stateCookie)}`);
-  console.log(`SHOPIFY_DBG_CB len=${stateCookie?.length ?? 0}`);
-  console.log(`SHOPIFY_DBG_CB state=${state}`);
-  console.log(`SHOPIFY_DBG_CB shop=${shopDomain}`);
-  console.log(`SHOPIFY_DBG_CB hdr=${request.headers.has("cookie")}`);
-  console.log(`SHOPIFY_DBG_CB names=${allNames.join(",")}`);
+  console.log(`SDB=${debugVerifyStateCookie(stateCookie, state, shopDomain, env.apiSecret)}`);
   if (!verifyStateCookie(stateCookie, state, shopDomain, env.apiSecret)) {
     return redirectBack(
       env.appUrl,
