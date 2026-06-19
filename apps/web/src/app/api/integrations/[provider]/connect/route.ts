@@ -290,13 +290,10 @@ async function startShopifyOAuth(request: Request): Promise<NextResponse> {
   const response = NextResponse.json({
     redirect_url: buildAuthorizeUrl(shopDomain, nonce, env),
   });
-  console.log("shopify connect debug:", {
-    shopDomain,
-    nonce,
-    cookieLen: cookieValue.length,
-    appUrl: env.appUrl,
-    secure: env.appUrl.startsWith("https://"),
-  });
+  console.log(`SHOPIFY_DBG_CONNECT nonce=${nonce}`);
+  console.log(`SHOPIFY_DBG_CONNECT len=${cookieValue.length}`);
+  console.log(`SHOPIFY_DBG_CONNECT secure=${env.appUrl.startsWith("https://")}`);
+  console.log(`SHOPIFY_DBG_CONNECT shop=${shopDomain}`);
   response.cookies.set(SHOPIFY_STATE_COOKIE, cookieValue, {
     httpOnly: true,
     secure: env.appUrl.startsWith("https://"),
