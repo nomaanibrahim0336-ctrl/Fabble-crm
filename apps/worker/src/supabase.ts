@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import WebSocket from "ws";
 
 /**
  * Service-role Supabase client for the worker. RLS is bypassed (spec 9.4) —
@@ -20,6 +21,9 @@ export function getServiceClient(): SupabaseClient {
     }
     client = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
+      // Node's native WebSocket only ships in v22+; supply `ws` explicitly
+      // so the realtime client works on our Node 20 runtime.
+      realtime: { transport: WebSocket as never },
     });
   }
   return client;
