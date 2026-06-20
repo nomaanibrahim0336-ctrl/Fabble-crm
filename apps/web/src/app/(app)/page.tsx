@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -20,7 +20,7 @@ import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
-import { OrdersRevenueChart, SpendRevenueChart, StatusFunnelChart } from "./dashboard-charts";
+import { KpiSparkline, OrdersRevenueChart, SpendRevenueChart, StatusFunnelChart } from "./dashboard-charts";
 import { buildDailySeries, buildFunnel, buildSpendRevenue, formatCurrency, resolveDateRange } from "./dashboard-data";
 import { DashboardRangeSelector, type DashboardRange } from "./dashboard-range";
 import { STATUS_BADGE_CLASS } from "./orders/orders-table";
@@ -36,8 +36,20 @@ interface DashboardPageProps {
   searchParams?: { range?: string; from?: string; to?: string };
 }
 
-/** Single-screen business pulse (spec 6.1). */
-export default async function DashboardPage({ searchParams = {} }: DashboardPageProps) {
+/**
+ * Single-screen business pulse (spec 6.1). The page shell renders instantly
+ * and streams in a skeleton while the (data-heavy) body resolves; keying the
+ * boundary on the search params re-shows the skeleton when the range changes.
+ */
+export default function DashboardPage({ searchParams = {} }: DashboardPageProps) {
+  return (
+    <Suspense key={JSON.stringify(searchParams)} fallback={<DashboardSkeleton />}>
+      <DashboardData searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   const range: DashboardRange =
     searchParams.range === "today" || searchParams.range === "30d" || searchParams.range === "custom"
       ? searchParams.range
@@ -185,48 +197,70 @@ export default async function DashboardPage({ searchParams = {} }: DashboardPage
   }
 
   const kpis: Kpi[] = [
+    // Sales (blue)
     {
       label: "Revenue (delivered)",
       value: formatCurrency(revenueDelivered),
       Icon: Wallet,
+      href: "/orders?status=delivered",
+      accent: "blue",
       trend: computeTrend(revenueDelivered, prevRevenue, { goodWhenUp: true }),
+      spark: spendRevenue.map((point) => point.revenue),
     },
     {
       label: "Orders",
       value: totalOrders.toLocaleString("en-PK"),
       Icon: ShoppingCart,
+      href: "/orders",
+      accent: "blue",
       trend: computeTrend(totalOrders, prevTotalOrders, { goodWhenUp: true }),
+      spark: dailySeries.map((point) => point.orders),
     },
+    // Fulfilment (violet)
     {
       label: "Pending Confirmations",
       value: (pendingConfirmationCount ?? 0).toLocaleString("en-PK"),
       Icon: Clock,
+      href: "/orders?status=new",
+      accent: "violet",
     },
     {
       label: "In Transit",
       value: (inTransitCount ?? 0).toLocaleString("en-PK"),
       Icon: Truck,
+      href: "/orders?status=in_transit",
+      accent: "violet",
     },
     {
       label: "Delivered %",
       value: `${deliveredPct.toFixed(1)}%`,
       Icon: PackageCheck,
+      href: "/orders?status=delivered",
+      accent: "violet",
     },
     {
       label: "Return %",
       value: `${returnPct.toFixed(1)}%`,
       Icon: RotateCcw,
+      href: "/orders?status=returned",
+      accent: "violet",
     },
+    // Marketing (amber)
     {
       label: "Ad Spend",
       value: formatCurrency(adSpend),
       Icon: Megaphone,
+      href: "/ads",
+      accent: "amber",
       trend: computeTrend(adSpend, prevAdSpend, { neutral: true }),
+      spark: spendRevenue.map((point) => point.spend),
     },
     {
       label: "True ROAS",
       value: trueRoas === null ? "—" : trueRoas.toFixed(2),
       Icon: TrendingUp,
+      href: "/ads",
+      accent: "amber",
       trend:
         trueRoas !== null && prevTrueRoas !== null
           ? computeTrend(trueRoas, prevTrueRoas, { goodWhenUp: true })
@@ -263,25 +297,43 @@ export default async function DashboardPage({ searchParams = {} }: DashboardPage
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {kpis.map((kpi) => {
           const Icon = kpi.Icon;
+          const accent = ACCENT[kpi.accent];
+          const hasSpark = (kpi.spark?.length ?? 0) > 1;
           return (
-            <Card key={kpi.label} className="stat-card">
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-2">
-                  <CardDescription className="text-xs font-medium uppercase tracking-wide">
-                    {kpi.label}
-                  </CardDescription>
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <Icon className="h-[18px] w-[18px]" />
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
-                  <CardTitle className="text-3xl font-bold tracking-tight text-foreground">
-                    {kpi.value}
-                  </CardTitle>
-                  {kpi.trend ? <TrendPill trend={kpi.trend} /> : null}
-                </div>
-              </CardHeader>
-            </Card>
+            <Link
+              key={kpi.label}
+              href={kpi.href}
+              className="block rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              <Card className="stat-card h-full" style={{ borderLeftColor: accent.border }}>
+                <CardHeader className="pb-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <CardDescription className="text-xs font-medium uppercase tracking-wide">
+                      {kpi.label}
+                    </CardDescription>
+                    <span
+                      className={cn(
+                        "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                        accent.chip,
+                      )}
+                    >
+                      <Icon className="h-[18px] w-[18px]" />
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
+                    <CardTitle className="text-3xl font-bold tracking-tight text-foreground">
+                      {kpi.value}
+                    </CardTitle>
+                    {kpi.trend ? <TrendPill trend={kpi.trend} /> : null}
+                  </div>
+                </CardHeader>
+                {hasSpark ? (
+                  <CardContent className="pt-1">
+                    <KpiSparkline id={kpi.label} data={kpi.spark!} color={accent.spark} />
+                  </CardContent>
+                ) : null}
+              </Card>
+            </Link>
           );
         })}
       </div>
@@ -398,11 +450,39 @@ interface Trend {
   neutral?: boolean;
 }
 
+type AccentKey = "blue" | "violet" | "amber";
+
+/**
+ * KPI category accents — same colour groups adjacent cards (Sales = blue,
+ * Fulfilment = violet, Marketing = amber). `border` overrides the stat-card's
+ * default blue rule; `chip` tints the icon; `spark` colours the sparkline.
+ */
+const ACCENT: Record<AccentKey, { chip: string; border: string; spark: string }> = {
+  blue: {
+    chip: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+    border: "#2563eb",
+    spark: "#2563eb",
+  },
+  violet: {
+    chip: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
+    border: "#7c3aed",
+    spark: "#7c3aed",
+  },
+  amber: {
+    chip: "bg-amber-500/10 text-amber-600 dark:text-amber-500",
+    border: "#d97706",
+    spark: "#d97706",
+  },
+};
+
 interface Kpi {
   label: string;
   value: string;
   Icon: LucideIcon;
+  href: string;
+  accent: AccentKey;
   trend?: Trend | null;
+  spark?: number[];
 }
 
 /**
@@ -443,6 +523,33 @@ function TrendPill({ trend }: { trend: Trend }) {
       <Arrow className="h-3 w-3" />
       {Math.abs(trend.deltaPct).toFixed(0)}%
     </span>
+  );
+}
+
+/** Pulsing placeholder shown while the dashboard data resolves (spec 6.1). */
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <div className="h-8 w-64 animate-pulse rounded-md bg-muted" />
+        <div className="h-4 w-80 animate-pulse rounded bg-muted" />
+      </div>
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className="h-28 animate-pulse rounded-lg border bg-card" />
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="h-[312px] animate-pulse rounded-lg border bg-card" />
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="h-40 animate-pulse rounded-lg border bg-card" />
+        ))}
+      </div>
+    </div>
   );
 }
 

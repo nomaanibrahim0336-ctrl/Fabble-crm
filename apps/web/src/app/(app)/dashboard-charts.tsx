@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  Area,
+  AreaChart,
   Bar,
   CartesianGrid,
   Cell,
@@ -122,4 +124,36 @@ export function SpendRevenueChart({ data }: { data: SpendRevenuePoint[] }) {
 
 function EmptyChart({ label }: { label: string }) {
   return <div className="flex h-[240px] items-center justify-center text-sm text-muted-foreground">{label}</div>;
+}
+
+/**
+ * Tiny inline trend line for a KPI card (spec 6.1) — no axes, grid or tooltip,
+ * just the daily shape of the metric with a soft gradient fill. Needs at least
+ * two points to draw a line.
+ */
+export function KpiSparkline({ id, data, color }: { id: string; data: number[]; color: string }) {
+  if (data.length < 2) return null;
+  const points = data.map((value, index) => ({ index, value }));
+  const gradientId = `spark-${id.replace(/[^a-zA-Z0-9]/g, "")}`;
+  return (
+    <ResponsiveContainer width="100%" height={36}>
+      <AreaChart data={points} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity={0.35} />
+            <stop offset="100%" stopColor={color} stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <Area
+          type="monotone"
+          dataKey="value"
+          stroke={color}
+          strokeWidth={1.75}
+          fill={`url(#${gradientId})`}
+          dot={false}
+          isAnimationActive={false}
+        />
+      </AreaChart>
+    </ResponsiveContainer>
+  );
 }
