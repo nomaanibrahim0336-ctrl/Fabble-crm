@@ -27,6 +27,8 @@ export default async function AppLayout({
       role={auth.profile.role}
       appName={branding.appName}
       logoUrl={branding.logoUrl}
+      backgroundImageUrl={branding.backgroundImageUrl}
+      backgroundOpacity={branding.backgroundOpacity}
     >
       {children}
     </AppShell>

@@ -11,6 +11,8 @@ interface AppShellProps {
   role: Role;
   appName: string;
   logoUrl: string | null;
+  backgroundImageUrl: string | null;
+  backgroundOpacity: number;
   children: React.ReactNode;
 }
 
@@ -19,11 +21,32 @@ interface AppShellProps {
  * screens the sidebar is always visible. Below that, it collapses behind a
  * hamburger button in a top bar and slides in as an overlay drawer.
  */
-export function AppShell({ userName, role, appName, logoUrl, children }: AppShellProps) {
+export function AppShell({
+  userName,
+  role,
+  appName,
+  logoUrl,
+  backgroundImageUrl,
+  backgroundOpacity,
+  children,
+}: AppShellProps) {
   const [open, setOpen] = useState(false);
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
+      {backgroundImageUrl ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 -z-10"
+          style={{
+            backgroundImage: `url(${backgroundImageUrl})`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+            backgroundRepeat: "no-repeat",
+            opacity: backgroundOpacity / 100,
+          }}
+        />
+      ) : null}
       <div className="flex h-14 items-center justify-between border-b px-4 lg:hidden">
         {logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element

@@ -19,17 +19,30 @@ interface BrandingFormProps {
   initialName: string;
   initialTagline: string;
   initialLogoUrl: string | null;
+  initialBackgroundImageUrl: string | null;
+  initialBackgroundOpacity: number;
 }
 
-export function BrandingForm({ initialName, initialTagline, initialLogoUrl }: BrandingFormProps) {
+export function BrandingForm({
+  initialName,
+  initialTagline,
+  initialLogoUrl,
+  initialBackgroundImageUrl,
+  initialBackgroundOpacity,
+}: BrandingFormProps) {
   const router = useRouter();
   const [name, setName] = React.useState(initialName);
   const [tagline, setTagline] = React.useState(initialTagline);
   const [logoUrl, setLogoUrl] = React.useState(initialLogoUrl);
+  const [backgroundImageUrl, setBackgroundImageUrl] = React.useState(initialBackgroundImageUrl);
+  const [backgroundOpacity, setBackgroundOpacity] = React.useState(initialBackgroundOpacity);
   const [savingText, setSavingText] = React.useState(false);
+  const [savingOpacity, setSavingOpacity] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
+  const [bgUploading, setBgUploading] = React.useState(false);
   const [message, setMessage] = React.useState<{ type: "ok" | "err"; text: string } | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
+  const bgFileRef = React.useRef<HTMLInputElement>(null);
 
   async function saveText(event: React.FormEvent) {
     event.preventDefault();
@@ -71,6 +84,75 @@ export function BrandingForm({ initialName, initialTagline, initialLogoUrl }: Br
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  async function onBackgroundFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setBgUploading(true);
+    setMessage(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/settings/branding/background", { method: "POST", body: fd });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error?.message ?? "Upload failed.");
+      setBackgroundImageUrl(json.background_image_url as string);
+      setMessage({ type: "ok", text: "Background image uploaded." });
+      router.refresh();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "Upload failed." });
+    } finally {
+      setBgUploading(false);
+      if (bgFileRef.current) bgFileRef.current.value = "";
+    }
+  }
+
+  async function removeBackground() {
+    setBgUploading(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/settings/branding/background", { method: "DELETE" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error?.message ?? "Could not remove background image.");
+      setBackgroundImageUrl(null);
+      setMessage({ type: "ok", text: "Background image removed." });
+      router.refresh();
+    } catch (err) {
+      setMessage({
+        type: "err",
+        text: err instanceof Error ? err.message : "Could not remove background image.",
+      });
+    } finally {
+      setBgUploading(false);
+    }
+  }
+
+  const opacitySaveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function onOpacityChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const value = Number(event.target.value);
+    setBackgroundOpacity(value);
+    if (opacitySaveTimer.current) clearTimeout(opacitySaveTimer.current);
+    opacitySaveTimer.current = setTimeout(() => void saveOpacity(value), 400);
+  }
+
+  async function saveOpacity(value: number) {
+    setSavingOpacity(true);
+    try {
+      const res = await fetch("/api/settings/branding", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ app_name: name, app_tagline: tagline, background_opacity: value }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error?.message ?? "Could not save fade.");
+      router.refresh();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "Could not save fade." });
+    } finally {
+      setSavingOpacity(false);
     }
   }
 
@@ -143,6 +225,76 @@ export function BrandingForm({ initialName, initialTagline, initialLogoUrl }: Br
                 </Button>
               ) : null}
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Dashboard background</CardTitle>
+          <CardDescription>
+            An optional image shown faded behind the dashboard. PNG, JPG, WEBP or GIF, up to 5&nbsp;MB.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center gap-4">
+            <div className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted">
+              {backgroundImageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={backgroundImageUrl}
+                  alt="Current background"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <ImagePlus className="h-6 w-6 text-muted-foreground" />
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input
+                ref={bgFileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="hidden"
+                onChange={onBackgroundFileChange}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={bgUploading}
+                onClick={() => bgFileRef.current?.click()}
+              >
+                {bgUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+                {backgroundImageUrl ? "Replace image" : "Upload image"}
+              </Button>
+              {backgroundImageUrl ? (
+                <Button type="button" variant="outline" disabled={bgUploading} onClick={removeBackground}>
+                  <Trash2 className="h-4 w-4" />
+                  Remove
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="background_opacity">Fade</Label>
+              <span className="text-sm text-muted-foreground">
+                {backgroundOpacity}% {savingOpacity ? "· saving…" : ""}
+              </span>
+            </div>
+            <input
+              id="background_opacity"
+              type="range"
+              min={0}
+              max={100}
+              value={backgroundOpacity}
+              onChange={onOpacityChange}
+              disabled={!backgroundImageUrl}
+              className="w-full"
+            />
+            <p className="text-xs text-muted-foreground">
+              Lower values keep the image subtle; higher values make it more visible.
+            </p>
           </div>
         </CardContent>
       </Card>

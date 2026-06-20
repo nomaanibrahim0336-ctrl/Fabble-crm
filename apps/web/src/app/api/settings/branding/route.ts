@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 const bodySchema = z.object({
   app_name: z.string().trim().min(1, "Name is required.").max(60, "Name is too long (max 60 chars)."),
   app_tagline: z.string().trim().max(120, "Tagline is too long (max 120 chars).").optional(),
+  background_opacity: z.number().int().min(0).max(100).optional(),
 });
 
 /**
@@ -38,15 +39,17 @@ export async function PATCH(request: Request) {
   }
 
   const supabase = createAdminClient();
-  const { error } = await supabase
-    .from("app_settings")
-    .update({
-      app_name: parsed.data.app_name,
-      app_tagline: parsed.data.app_tagline || "Ecommerce Operations Hub",
-      updated_at: new Date().toISOString(),
-      updated_by: check.auth.profile.id,
-    })
-    .eq("id", true);
+  const update: Record<string, unknown> = {
+    app_name: parsed.data.app_name,
+    app_tagline: parsed.data.app_tagline || "Ecommerce Operations Hub",
+    updated_at: new Date().toISOString(),
+    updated_by: check.auth.profile.id,
+  };
+  if (parsed.data.background_opacity !== undefined) {
+    update.background_opacity = parsed.data.background_opacity;
+  }
+
+  const { error } = await supabase.from("app_settings").update(update).eq("id", true);
 
   if (error) return apiError(500, "DB_ERROR", error.message);
 
@@ -54,5 +57,6 @@ export async function PATCH(request: Request) {
     ok: true,
     app_name: parsed.data.app_name,
     app_tagline: parsed.data.app_tagline || "Ecommerce Operations Hub",
+    background_opacity: parsed.data.background_opacity,
   });
 }

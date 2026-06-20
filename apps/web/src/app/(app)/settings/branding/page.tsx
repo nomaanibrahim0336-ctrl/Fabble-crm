@@ -22,12 +22,14 @@ export default async function BrandingSettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Branding"
-        description="Customize your workspace name, tagline and logo. These appear in the sidebar and on the login screen."
+        description="Customize your workspace name, tagline, logo and dashboard background."
       />
       <BrandingForm
         initialName={branding.appName}
         initialTagline={branding.tagline}
         initialLogoUrl={branding.logoUrl}
+        initialBackgroundImageUrl={branding.backgroundImageUrl}
+        initialBackgroundOpacity={branding.backgroundOpacity}
       />
     </div>
   );
