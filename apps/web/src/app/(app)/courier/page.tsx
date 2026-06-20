@@ -21,7 +21,15 @@ interface CourierPageProps {
     courier?: string;
     tab?: string;
     page?: string;
+    from?: string;
+    to?: string;
   };
+}
+
+function parseDateParam(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : value;
 }
 
 /**
@@ -49,6 +57,8 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
     : undefined;
   const courier = COURIERS.includes(searchParams.courier as Courier) ? (searchParams.courier as Courier) : undefined;
   const page = Math.max(1, Number(searchParams.page ?? "1") || 1);
+  const dateFrom = parseDateParam(searchParams.from);
+  const dateTo = parseDateParam(searchParams.to);
 
   const supabase = createClient();
 
@@ -152,6 +162,8 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
   if (tab === "all") {
     if (status) query = query.eq("status", status);
     if (courier) query = query.eq("courier", courier);
+    if (dateFrom) query = query.gte("created_at", dateFrom);
+    if (dateTo) query = query.lte("created_at", `${dateTo}T23:59:59.999`);
   } else if (tab === "exceptions") {
     const cutoff = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
     query = query.or(
@@ -161,9 +173,9 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
     query = query.eq("status", "delivered").eq("cod_settled", false);
   }
 
-  const from = (page - 1) * PAGE_SIZE;
-  const to = from + PAGE_SIZE - 1;
-  const { data, count } = await query.range(from, to);
+  const pageFrom = (page - 1) * PAGE_SIZE;
+  const pageTo = pageFrom + PAGE_SIZE - 1;
+  const { data, count } = await query.range(pageFrom, pageTo);
 
   return (
     <div className="space-y-6">
@@ -173,7 +185,7 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
         total={count ?? 0}
         page={page}
         pageSize={PAGE_SIZE}
-        filters={{ status: status ?? "", courier: courier ?? "" }}
+        filters={{ status: status ?? "", courier: courier ?? "", from: dateFrom ?? "", to: dateTo ?? "" }}
         tab={tab}
         canSettle={can(auth.profile.role, "cod.settle")}
       />

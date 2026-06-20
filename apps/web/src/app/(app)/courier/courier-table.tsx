@@ -14,6 +14,7 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import {
   Table,
@@ -103,7 +104,7 @@ export function CourierTable({
   total: number;
   page: number;
   pageSize: number;
-  filters: { status: string; courier: string };
+  filters: { status: string; courier: string; from?: string; to?: string };
   tab: TabKey;
   canSettle: boolean;
   /** Rendered instead of the shipments table when `tab === "performance"`. */
@@ -117,6 +118,8 @@ export function CourierTable({
 
   const [status, setStatus] = React.useState(filters.status);
   const [courier, setCourier] = React.useState(filters.courier);
+  const [dateFrom, setDateFrom] = React.useState(filters.from ?? "");
+  const [dateTo, setDateTo] = React.useState(filters.to ?? "");
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [settling, setSettling] = React.useState(false);
   const [syncing, setSyncing] = React.useState(false);
@@ -312,6 +315,36 @@ export function CourierTable({
                 </option>
               ))}
             </Select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="courier-date-from">
+              Booked from
+            </label>
+            <Input
+              id="courier-date-from"
+              type="date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                updateParams({ from: e.target.value || undefined });
+              }}
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="courier-date-to">
+              Booked to
+            </label>
+            <Input
+              id="courier-date-to"
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                updateParams({ to: e.target.value || undefined });
+              }}
+            />
           </div>
         </div>
       )}
