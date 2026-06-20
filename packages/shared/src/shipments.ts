@@ -89,6 +89,36 @@ export function normalizeLeopardsStatus(rawStatus: string): ShipmentStatus {
 }
 
 /**
+ * Maps Leopards' Push API short status codes (per their "Shipment Journey"
+ * table) onto our normalized enum. Distinct from {@link LEOPARDS_STATUS_MAP},
+ * which matches the full descriptive strings used by the polling endpoints.
+ * Matching is case-insensitive; unmapped codes fall back to `in_transit` so
+ * they still surface for review.
+ */
+const LEOPARDS_PUSH_STATUS_MAP: Record<string, ShipmentStatus> = {
+  rc: "booked",
+  sp: "picked",
+  dp: "in_transit",
+  ar: "in_transit",
+  ac: "out_for_delivery",
+  dv: "delivered",
+  pn1: "failed_attempt",
+  pn2: "failed_attempt",
+  ro: "return_initiated",
+  rn1: "return_initiated",
+  rn2: "return_initiated",
+  nr: "return_initiated",
+  rw: "returned",
+  dw: "returned",
+  rs: "returned",
+  dr: "delivered",
+};
+
+export function normalizeLeopardsPushStatus(rawStatus: string): ShipmentStatus {
+  return LEOPARDS_PUSH_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
+}
+
+/**
  * Maps PostEx's raw `transactionStatusMessage` strings onto our normalized
  * enum (spec 5.5.2). Matching is case-insensitive; unmapped raw statuses
  * fall back to `in_transit` so they still surface for review.

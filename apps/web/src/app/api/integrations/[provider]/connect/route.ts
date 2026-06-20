@@ -85,12 +85,13 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   // Build the zod schema from the provider's field config: every declared
   // field is a required non-empty string, unknown keys are rejected.
-  const fieldShape: Record<string, z.ZodType<string>> = {};
+  const fieldShape: Record<string, z.ZodType<string | undefined>> = {};
   for (const field of config.fields) {
-    fieldShape[field.key] = z
+    const required = z
       .string({ error: `${field.label} is required.` })
       .trim()
       .min(1, `${field.label} is required.`);
+    fieldShape[field.key] = field.optional ? required.optional() : required;
   }
   const bodySchema = z.object({
     credentials: z.strictObject(fieldShape),

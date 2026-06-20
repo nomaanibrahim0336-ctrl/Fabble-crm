@@ -49,6 +49,8 @@ export interface CredentialField {
   placeholder?: string;
   /** Render as a password input (masked). Defaults to true for safety. */
   secret?: boolean;
+  /** When true, the Connect form's validation schema allows this field to be left blank. */
+  optional?: boolean;
 }
 
 export interface ProviderConfig {
@@ -136,6 +138,13 @@ export const PROVIDER_CONFIG: Record<Provider, ProviderConfig> = {
     fields: [
       { key: "api_key", label: "API key", secret: true },
       { key: "api_password", label: "API password", secret: true },
+      {
+        key: "webhook_secret",
+        label: "Push API webhook secret (optional)",
+        placeholder: "Shared secret — paste the same value into the Push API Header field on Leopards' portal",
+        secret: true,
+        optional: true,
+      },
     ],
   },
   tcs: {

@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto";
+
 import {
   decryptCredentials,
   getEncryptionKeyFromEnv,
@@ -11,6 +13,7 @@ const LEOPARDS_BASE_URL = "https://merchantapi.leopardscourier.com/api";
 interface LeopardsCredentials {
   api_key: string;
   api_password: string;
+  webhook_secret?: string;
 }
 
 export interface LeopardsCity {
@@ -813,4 +816,42 @@ export async function getConnectedLeopardsClient(supabase: SupabaseClient): Prom
     return null;
   }
   return new LeopardsClient(credentials.api_key, credentials.api_password);
+}
+
+/**
+ * Loads and decrypts the connected Leopards integration's credentials
+ * (including the optional Push API `webhook_secret`), or `null` if not
+ * connected. Used by the Push API webhook receiver to verify the inbound
+ * shared secret.
+ */
+export async function getConnectedLeopardsCredentials(
+  supabase: SupabaseClient,
+): Promise<LeopardsCredentials | null> {
+  const { data, error } = await supabase
+    .from("integrations")
+    .select("status, credentials_encrypted")
+    .eq("provider", "leopards")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle<{ status: string; credentials_encrypted: string }>();
+
+  if (error || !data || data.status !== "connected") {
+    return null;
+  }
+
+  const envelope = bufferFromBytea(data.credentials_encrypted);
+  const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as LeopardsCredentials;
+  if (!credentials.api_key || !credentials.api_password) {
+    return null;
+  }
+  return credentials;
+}
+
+/** Timing-safe comparison of the inbound Push API header against the stored shared secret. */
+export function verifyLeopardsPushSecret(provided: string | null, expected: string | undefined): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
 }
