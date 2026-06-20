@@ -704,7 +704,7 @@ export class LeopardsClient {
   async getShipperDetails(): Promise<LeopardsShipperDetail[]> {
     const result = await this.get<{
       status: number;
-      error?: string;
+      error?: string | Record<string, unknown>;
       data?: {
         shipment_id?: string;
         shipment_name_eng?: string;
@@ -722,7 +722,13 @@ export class LeopardsClient {
       }[];
     }>("getShipperDetails", {});
     if (!result.status) {
-      throw new Error(result.error || "Failed to load Leopards shipper details.");
+      const message =
+        typeof result.error === "string"
+          ? result.error
+          : result.error
+            ? Object.values(result.error).join(", ")
+            : "Failed to load Leopards shipper details.";
+      throw new Error(message || "Failed to load Leopards shipper details.");
     }
     return (result.data ?? []).map((d) => ({
       shipmentId: d.shipment_id ?? "",
