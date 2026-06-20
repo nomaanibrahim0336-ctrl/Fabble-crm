@@ -358,7 +358,7 @@ export function IntegrationsGrid({
                         [field.key]: e.target.value,
                       }))
                     }
-                    required
+                    required={!field.optional}
                   />
                 </div>
               ))}

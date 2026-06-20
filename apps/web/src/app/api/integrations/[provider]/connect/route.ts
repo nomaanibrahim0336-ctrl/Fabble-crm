@@ -84,14 +84,17 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
 
   // Build the zod schema from the provider's field config: every declared
-  // field is a required non-empty string, unknown keys are rejected.
+  // field is a required non-empty string unless marked `optional` (e.g. a
+  // webhook secret the form sends as "" when left blank), and unknown keys
+  // are rejected.
   const fieldShape: Record<string, z.ZodType<string | undefined>> = {};
   for (const field of config.fields) {
-    const required = z
-      .string({ error: `${field.label} is required.` })
-      .trim()
-      .min(1, `${field.label} is required.`);
-    fieldShape[field.key] = field.optional ? required.optional() : required;
+    fieldShape[field.key] = field.optional
+      ? z.string().trim().optional()
+      : z
+          .string({ error: `${field.label} is required.` })
+          .trim()
+          .min(1, `${field.label} is required.`);
   }
   const bodySchema = z.object({
     credentials: z.strictObject(fieldShape),
@@ -185,7 +188,13 @@ export async function POST(request: Request, { params }: RouteContext) {
       error instanceof Error ? error.message : "Encryption key unavailable.",
     );
   }
-  const envelope = encryptCredentials(parsed.data.credentials, key);
+  // Drop blank optional fields (e.g. an unset webhook secret) rather than
+  // storing an empty string — keeps `getConnectedLeopardsCredentials()`'s
+  // truthiness checks simple.
+  const credentialsToStore = Object.fromEntries(
+    Object.entries(parsed.data.credentials).filter(([, value]) => value !== undefined && value !== ""),
+  );
+  const envelope = encryptCredentials(credentialsToStore, key);
 
   // WhatsApp's verified display number / ManyChat's page name / Leopards'
   // shipper name & account number, else the WABA id, doubles as the
