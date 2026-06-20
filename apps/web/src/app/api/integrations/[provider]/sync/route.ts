@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isProvider, syncJobName, SYNC_JOB_OPTIONS, type SyncJob } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
 import { findIntegrationRow } from "@/lib/integrations";
 import { getSyncJobsQueue } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
@@ -59,10 +60,26 @@ export async function POST(_request: Request, { params }: RouteContext) {
   }
 
   const lastSyncAt = new Date().toISOString();
-  const { error } = await supabase
-    .from("integrations")
-    .update({ last_sync_at: lastSyncAt })
-    .eq("id", row.id);
+  const updates: Record<string, unknown> = { last_sync_at: lastSyncAt };
+
+  // Backfill the shipper account name & Leopards account/user number for
+  // integrations connected before this label existed — keeps "Account: ..."
+  // on the Integrations card accurate without requiring a reconnect.
+  if (provider === "leopards" && !row.external_account_id) {
+    try {
+      const leopards = await getConnectedLeopardsClient(supabase);
+      const [shipper] = (await leopards?.getShipperDetails()) ?? [];
+      if (shipper) {
+        updates.external_account_id = [shipper.name, shipper.shipmentId ? `#${shipper.shipmentId}` : null]
+          .filter(Boolean)
+          .join(" · ");
+      }
+    } catch {
+      // Best-effort label backfill — a failure here must not block the sync.
+    }
+  }
+
+  const { error } = await supabase.from("integrations").update(updates).eq("id", row.id);
 
   if (error) {
     return apiError(500, "DB_ERROR", error.message);

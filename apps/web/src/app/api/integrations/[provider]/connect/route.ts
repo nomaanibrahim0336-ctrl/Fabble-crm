@@ -8,6 +8,7 @@ import {
 } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { LeopardsClient } from "@/lib/couriers/leopards";
 import {
   findIntegrationRow,
   insertAuditLog,
@@ -148,6 +149,34 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
   }
 
+  // Leopards (spec 5.5.1): validate the api_key/api_password against
+  // getShipperDetails before saving — `external_account_id` becomes the
+  // registered shipper's account name and Leopards account/user number, so
+  // it's visible at a glance once the connection is confirmed valid.
+  let leopardsAccountLabel: string | null = null;
+  if (provider === "leopards") {
+    try {
+      const client = new LeopardsClient(
+        parsed.data.credentials["api_key"]!,
+        parsed.data.credentials["api_password"]!,
+      );
+      const [shipper] = await client.getShipperDetails();
+      if (shipper) {
+        leopardsAccountLabel = [shipper.name, shipper.shipmentId ? `#${shipper.shipmentId}` : null]
+          .filter(Boolean)
+          .join(" · ");
+      }
+    } catch (error) {
+      return apiError(
+        400,
+        "VALIDATION_ERROR",
+        error instanceof Error
+          ? `Could not verify the Leopards credentials: ${error.message}`
+          : "Could not verify the Leopards credentials.",
+      );
+    }
+  }
+
   let key: Buffer;
   try {
     key = getEncryptionKeyFromEnv();
@@ -160,12 +189,14 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
   const envelope = encryptCredentials(parsed.data.credentials, key);
 
-  // WhatsApp's verified display number / ManyChat's page name, else the WABA
-  // id, doubles as the external account id when none is given.
+  // WhatsApp's verified display number / ManyChat's page name / Leopards'
+  // shipper name & account number, else the WABA id, doubles as the
+  // external account id when none is given.
   const externalAccountId =
     parsed.data.external_account_id ??
     whatsappDisplayNumber ??
     manychatPageName ??
+    leopardsAccountLabel ??
     parsed.data.credentials["waba_id"] ??
     null;
 
