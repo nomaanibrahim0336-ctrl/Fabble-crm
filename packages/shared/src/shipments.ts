@@ -29,6 +29,7 @@ export const SHIPMENT_STATUSES = [
   "return_initiated",
   "returned",
   "lost",
+  "cancelled",
 ] as const;
 
 export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
@@ -43,6 +44,7 @@ export const SHIPMENT_STATUS_LABELS: Record<ShipmentStatus, string> = {
   return_initiated: "Return Initiated",
   returned: "Returned",
   lost: "Lost",
+  cancelled: "Cancelled",
 };
 
 /** Shipment statuses that should be excluded from the tracking-poll job (spec 5.5). */
@@ -50,6 +52,7 @@ export const SHIPMENT_TERMINAL_STATUSES: readonly ShipmentStatus[] = [
   "delivered",
   "returned",
   "lost",
+  "cancelled",
 ];
 
 /** Days in transit before a shipment shows up on the Exceptions tab (spec 6.7). */

@@ -41,6 +41,139 @@ export interface TrackingUpdate {
   timestamp: string;
 }
 
+export interface LeopardsLastStatus {
+  cnNumber: string;
+  status: ShipmentStatus;
+  statusRaw: string;
+  codValue: string;
+  bookingDate: string;
+  deliveryDate: string | null;
+}
+
+export interface LeopardsAdviceItem {
+  id: number;
+  cnNumber: string;
+  status: string;
+  reason: string;
+  shipperAdviceStatus: string;
+  shipperRemarks: string;
+  consigneeName: string;
+  consigneeAddress: string;
+  consigneeMobile: string;
+  product: string;
+  courDate: string;
+}
+
+export interface LeopardsPaymentDetail {
+  cnNumber: string;
+  billingMethod: string;
+  status: string;
+  invoiceChequeNo: string;
+  invoiceChequeDate: string;
+  paymentMethod: string;
+  message: string;
+  slipLink: string | null;
+}
+
+export interface LeopardsShippingCharge {
+  cnNumber: string;
+  billingMethod: string;
+  invoiceChequeNo: string;
+  invoiceChequeDate: string;
+  weightCharged: string;
+  shipmentCharges: string;
+  codHandlingCharges: string;
+}
+
+export interface LeopardsTariffInput {
+  weightGrams: number;
+  shipmentTypeId: string;
+  originCityId: string;
+  destinationCityId: string;
+  codAmount: number;
+}
+
+export interface LeopardsTariff {
+  shipmentCharges: string;
+  cashHandling: string;
+  insuranceCharges: string;
+  gstAmount: string;
+  fuelSurchargeAmount: string;
+}
+
+export interface LeopardsInvoice {
+  chequeNo: string;
+  chequeDate: string;
+  chequeHolderName: string;
+  amount: string;
+  bankName: string;
+  paymentMethodName: string;
+  payStatusName: string;
+}
+
+export interface LeopardsProofOfDelivery {
+  cnNumber: string;
+  cityName: string;
+  arrivalDate: string;
+  status: string;
+  statusDetail: string;
+  reason: string;
+  pieces: string;
+  weight: string;
+  signatureUrl: string | null;
+  activity: string;
+}
+
+export interface LeopardsActivityLogEntry {
+  id: number;
+  cnNumber: string;
+  status: string;
+  reason: string;
+  consigneeName: string;
+  shipperAdviceStatus: string;
+  shipperRemarks: string;
+  attemptCounter: number;
+  courDate: string;
+}
+
+export interface LeopardsBank {
+  bankId: number;
+  bankName: string;
+}
+
+export interface LeopardsShipperDetail {
+  shipmentId: string;
+  name: string;
+  contactPerson: string;
+  email: string;
+  phone: string;
+  address: string;
+  bankName: string;
+  bankAccountNo: string;
+  bankAccountTitle: string;
+  bankBranch: string;
+  bankAccountIban: string;
+  cnic: string;
+  returnAddress: string;
+}
+
+export interface LeopardsBatchBookingInput {
+  consigneeName: string;
+  consigneeAddress: string;
+  consigneePhone: string;
+  destinationCityId: string;
+  codAmount: number;
+  weightGrams: number;
+  pieces: number;
+  orderRef: string;
+}
+
+export interface LeopardsBatchBookingResult {
+  orderRef: string;
+  cnNumber: string;
+  labelUrl: string | null;
+}
+
 /** Decodes a PostgREST `bytea` value (`\x...` hex string) into a Buffer. */
 function bufferFromBytea(value: string): Buffer {
   const hex = value.startsWith("\\x") ? value.slice(2) : value;
@@ -68,6 +201,35 @@ export class LeopardsClient {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: body.toString(),
+    });
+    const json = (await response.json().catch(() => null)) as T | null;
+    if (!response.ok || json === null) {
+      throw new Error(`Leopards API request to ${path} failed (${response.status}).`);
+    }
+    return json;
+  }
+
+  /** GET-with-querystring variant, used by the read-only reporting/status endpoints. */
+  private async get<T>(path: string, params: Record<string, string>): Promise<T> {
+    const query = new URLSearchParams({
+      api_key: this.apiKey,
+      api_password: this.apiPassword,
+      ...params,
+    });
+    const response = await fetch(`${LEOPARDS_BASE_URL}/${path}/format/json/?${query.toString()}`);
+    const json = (await response.json().catch(() => null)) as T | null;
+    if (!response.ok || json === null) {
+      throw new Error(`Leopards API request to ${path} failed (${response.status}).`);
+    }
+    return json;
+  }
+
+  /** Raw-JSON-body variant, used by the endpoints whose payload is a nested object/array. */
+  private async postJson<T>(path: string, body: Record<string, unknown>): Promise<T> {
+    const response = await fetch(`${LEOPARDS_BASE_URL}/${path}/format/json/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ api_key: this.apiKey, api_password: this.apiPassword, ...body }),
     });
     const json = (await response.json().catch(() => null)) as T | null;
     if (!response.ok || json === null) {
@@ -174,6 +336,449 @@ export class LeopardsClient {
         timestamp,
       };
     });
+  }
+
+  /** `cancelBookedPackets/format/json/` — cancels one or more not-yet-picked packets. */
+  async cancelShipment(cnNumbers: string[]): Promise<void> {
+    const result = await this.post<{ status: number | string; error?: string | Record<string, string> }>(
+      "cancelBookedPackets",
+      { cn_numbers: cnNumbers.join(",") },
+    );
+    if (Number(result.status) !== 1) {
+      const message =
+        typeof result.error === "string" ? result.error : Object.values(result.error ?? {}).join(", ");
+      throw new Error(message || "Leopards cancel failed.");
+    }
+  }
+
+  /**
+   * `getBookedPacketLastStatus/format/json/` — bulk last-known status for
+   * every packet booked in a date range. Powers the "Sync now" bulk refresh,
+   * which is far cheaper than polling each CN individually via `track()`.
+   */
+  async getLastStatusByDateRange(fromDate: string, toDate: string): Promise<LeopardsLastStatus[]> {
+    const result = await this.get<{
+      status: number;
+      error?: string;
+      packet_list?: {
+        tracking_number: string;
+        booked_packet_status?: string;
+        cod_value?: string;
+        booking_date?: string;
+        delivery_date?: string;
+      }[];
+    }>("getBookedPacketLastStatus", { from_date: fromDate, to_date: toDate });
+    if (!result.status) {
+      throw new Error(result.error || "Failed to load Leopards status batch.");
+    }
+    return (result.packet_list ?? []).map((p) => ({
+      cnNumber: p.tracking_number,
+      status: normalizeLeopardsStatus(p.booked_packet_status ?? ""),
+      statusRaw: p.booked_packet_status ?? "",
+      codValue: p.cod_value ?? "0",
+      bookingDate: p.booking_date ?? "",
+      deliveryDate: p.delivery_date ?? null,
+    }));
+  }
+
+  /**
+   * `shipperAdviceList/format/json/` — packets currently held for shipper
+   * instruction (failed delivery attempts awaiting a decision). Each item's
+   * `id` + `cnNumber` is required by {@link updateAdvice}.
+   */
+  async getAdviceList(
+    params: { status?: string; cnNumber?: string; fromDate?: string; toDate?: string; start?: number; length?: number } = {},
+  ): Promise<LeopardsAdviceItem[]> {
+    const result = await this.postJson<{
+      status: string | number;
+      error?: string;
+      totalrecords?: number;
+      data?: {
+        id: number;
+        cn_number: string;
+        status?: string;
+        reason?: string;
+        shipper_advice_status?: string;
+        shipper_remarks?: string;
+        consignee_name?: string;
+        consignee_address?: string;
+        consignee_mobile?: string;
+        product?: string;
+        cour_date?: string;
+      }[];
+    }>("shipperAdviceList", {
+      product: "",
+      status: params.status ?? "",
+      origionID: "",
+      destinationID: "",
+      dateFrom: params.fromDate ?? "",
+      toDate: params.toDate ?? "",
+      Cn_number: params.cnNumber ?? "",
+      start: params.start ?? 0,
+      length: params.length ?? 100,
+    });
+    if (Number(result.status) !== 1) {
+      throw new Error(result.error || "Failed to load Leopards shipper advice list.");
+    }
+    return (result.data ?? []).map((item) => ({
+      id: item.id,
+      cnNumber: item.cn_number,
+      status: item.status ?? "",
+      reason: item.reason ?? "",
+      shipperAdviceStatus: item.shipper_advice_status ?? "",
+      shipperRemarks: item.shipper_remarks ?? "",
+      consigneeName: item.consignee_name ?? "",
+      consigneeAddress: item.consignee_address ?? "",
+      consigneeMobile: item.consignee_mobile ?? "",
+      product: item.product ?? "",
+      courDate: item.cour_date ?? "",
+    }));
+  }
+
+  /**
+   * `updateShipperAdvice/format/json/` — instructs Leopards to either
+   * release a held packet for re-delivery ('RA') or send it back to us
+   * ('RT'), with a remark. This is the API-native equivalent of "filing a
+   * complaint to stop a return."
+   */
+  async updateAdvice(items: { id: number; cnNumber: string; status: "RA" | "RT"; remarks: string }[]): Promise<void> {
+    const result = await this.postJson<{ status: string | number; error?: string }>("updateShipperAdvice", {
+      data: items.map((item) => ({
+        id: item.id,
+        cn_number: item.cnNumber,
+        shipper_advice_status: item.status,
+        shipper_remarks: item.remarks,
+      })),
+    });
+    if (Number(result.status) !== 1) {
+      throw new Error(result.error || "Failed to update Leopards shipper advice.");
+    }
+  }
+
+  /** `getShipmentDetailsByOrderID/format/json/` — looks up booked packets by our order ID(s). */
+  async getShipmentDetailsByOrderId(orderIds: string[]): Promise<Record<string, unknown>[]> {
+    const result = await this.postJson<{ status: number; error?: string; data?: Record<string, unknown>[] }>(
+      "getShipmentDetailsByOrderID",
+      { shipment_order_id: orderIds },
+    );
+    if (!result.status) {
+      throw new Error(result.error || "Failed to load shipment details.");
+    }
+    return result.data ?? [];
+  }
+
+  /** `getPaymentDetails/format/json/` — COD payment/settlement status per CN, for billing reconciliation. */
+  async getPaymentDetails(cnNumbers: string[]): Promise<LeopardsPaymentDetail[]> {
+    const result = await this.get<{
+      status: number;
+      error?: string;
+      payment_list?: {
+        booked_packet_cn: string | number;
+        billing_method?: string;
+        status?: string;
+        invoice_cheque_no?: string;
+        invoice_cheque_date?: string;
+        payment_method?: string;
+        message?: string;
+        slip_link?: string;
+      }[];
+    }>("getPaymentDetails", { cn_numbers: cnNumbers.join(",") });
+    if (!result.status) {
+      throw new Error(result.error || "Failed to load Leopards payment details.");
+    }
+    return (result.payment_list ?? []).map((p) => ({
+      cnNumber: String(p.booked_packet_cn),
+      billingMethod: p.billing_method ?? "",
+      status: p.status ?? "",
+      invoiceChequeNo: p.invoice_cheque_no ?? "",
+      invoiceChequeDate: p.invoice_cheque_date ?? "",
+      paymentMethod: p.payment_method ?? "",
+      message: p.message ?? "",
+      slipLink: p.slip_link ?? null,
+    }));
+  }
+
+  /** `getShippingCharges/format/json/` — per-CN freight/handling charges, for billing reconciliation. */
+  async getShippingCharges(cnNumbers: string[]): Promise<LeopardsShippingCharge[]> {
+    const result = await this.get<{
+      status: number;
+      error?: string;
+      data?: {
+        cn_number: string;
+        billing_method?: string;
+        invoice_cheque_no?: string;
+        invoice_cheque_date?: string;
+        weight_charged?: string;
+        shipment_charges?: string;
+        cash_handling_charges?: string;
+      }[];
+    }>("getShippingCharges", { cn_numbers: cnNumbers.join(",") });
+    if (!result.status) {
+      throw new Error(result.error || "Failed to load Leopards shipping charges.");
+    }
+    return (result.data ?? []).map((d) => ({
+      cnNumber: d.cn_number,
+      billingMethod: d.billing_method ?? "",
+      invoiceChequeNo: d.invoice_cheque_no ?? "",
+      invoiceChequeDate: d.invoice_cheque_date ?? "",
+      weightCharged: d.weight_charged ?? "",
+      shipmentCharges: d.shipment_charges ?? "",
+      codHandlingCharges: d.cash_handling_charges ?? "",
+    }));
+  }
+
+  /** `getTariffDetails/format/json/` — quotes freight charges for a hypothetical shipment (rate calculator). */
+  async getTariffDetails(input: LeopardsTariffInput): Promise<LeopardsTariff> {
+    const result = await this.get<{
+      status: number;
+      error?: string;
+      packet_charges?: {
+        shipment_charges?: string;
+        cash_handling?: string;
+        insurance_charges?: string;
+        gst_amount?: string;
+        fuel_surcharge_amount?: string;
+      };
+    }>("getTariffDetails", {
+      packet_weight: String(input.weightGrams),
+      shipment_type: input.shipmentTypeId,
+      origin_city: input.originCityId,
+      destination_city: input.destinationCityId,
+      cod_amount: input.codAmount.toFixed(2),
+    });
+    if (!result.status) {
+      throw new Error(result.error || "Failed to load Leopards tariff.");
+    }
+    const c = result.packet_charges ?? {};
+    return {
+      shipmentCharges: c.shipment_charges ?? "0",
+      cashHandling: c.cash_handling ?? "0",
+      insuranceCharges: c.insurance_charges ?? "0",
+      gstAmount: c.gst_amount ?? "0",
+      fuelSurchargeAmount: c.fuel_surcharge_amount ?? "0",
+    };
+  }
+
+  /** `getInvoices/format/json/` — list of payment cheques/transfers issued to us by Leopards. */
+  async getInvoices(): Promise<LeopardsInvoice[]> {
+    const result = await this.get<{
+      status: number;
+      error?: string;
+      data?: {
+        invoice_cheque_no?: string;
+        invoice_cheque_date?: string;
+        invoice_cheque_holder_name?: string;
+        invoice_cheque_amount?: string;
+        bank_name?: string;
+        payment_method_name?: string;
+        pay_status_name?: string;
+      }[];
+    }>("getInvoices", {});
+    if (!result.status) {
+      throw new Error(result.error || "Failed to load Leopards invoices.");
+    }
+    return (result.data ?? []).map((d) => ({
+      chequeNo: d.invoice_cheque_no ?? "",
+      chequeDate: d.invoice_cheque_date ?? "",
+      chequeHolderName: d.invoice_cheque_holder_name ?? "",
+      amount: d.invoice_cheque_amount ?? "0",
+      bankName: d.bank_name ?? "",
+      paymentMethodName: d.payment_method_name ?? "",
+      payStatusName: d.pay_status_name ?? "",
+    }));
+  }
+
+  /** `getElectronicProofOfDelivery/format/json/` — delivery proof (signature, GPS, timestamp) for a single CN. */
+  async getElectronicProofOfDelivery(cnNumber: string): Promise<LeopardsProofOfDelivery | null> {
+    const result = await this.get<{
+      status: number;
+      error?: string;
+      data?: Record<string, Record<string, unknown>>;
+    }>("getElectronicProofOfDelivery", { cn_number: cnNumber });
+    if (!result.status) {
+      throw new Error(result.error || "Failed to load proof of delivery.");
+    }
+    const entry = result.data?.[cnNumber];
+    if (!entry) return null;
+    return {
+      cnNumber: String(entry.CN_Number ?? cnNumber),
+      cityName: String(entry.City_Name ?? ""),
+      arrivalDate: String(entry.Arrival_Date ?? ""),
+      status: String(entry.Status ?? ""),
+      statusDetail: String(entry.Status_Detail ?? ""),
+      reason: String(entry.Reason ?? ""),
+      pieces: String(entry.Pcs ?? ""),
+      weight: String(entry.Weight ?? ""),
+      signatureUrl: (entry.Sig_Url as string) ?? null,
+      activity: String(entry.Activity ?? ""),
+    };
+  }
+
+  /** `activityLog/format/json/` — full per-packet activity/audit trail (status changes, advices, attempts). */
+  async getActivityLog(
+    params: { cnNumber?: string; status?: string; start?: number; length?: number } = {},
+  ): Promise<LeopardsActivityLogEntry[]> {
+    const result = await this.postJson<{
+      status: string | number;
+      error?: string;
+      data?: {
+        id: number;
+        cn_number: string;
+        status?: string;
+        reason?: string;
+        consignee_name?: string;
+        shipper_advice_status?: string;
+        shipper_remarks?: string;
+        attempt_counter?: number;
+        cour_date?: string;
+      }[];
+    }>("activityLog", {
+      product: "",
+      status: params.status ?? "",
+      Cn_number: params.cnNumber ?? "",
+      start: params.start ?? 0,
+      length: params.length ?? 100,
+    });
+    if (Number(result.status) !== 1) {
+      throw new Error(result.error || "Failed to load Leopards activity log.");
+    }
+    return (result.data ?? []).map((d) => ({
+      id: d.id,
+      cnNumber: d.cn_number,
+      status: d.status ?? "",
+      reason: d.reason ?? "",
+      consigneeName: d.consignee_name ?? "",
+      shipperAdviceStatus: d.shipper_advice_status ?? "",
+      shipperRemarks: d.shipper_remarks ?? "",
+      attemptCounter: d.attempt_counter ?? 0,
+      courDate: d.cour_date ?? "",
+    }));
+  }
+
+  /** `generateLoadSheet/format/json/` — bundles CNs into a courier load sheet, returns its ID for printing. */
+  async generateLoadSheet(cnNumbers: string[], courierName: string, courierCode: string): Promise<string> {
+    const result = await this.postJson<{
+      status: string | number;
+      error?: string | Record<string, string>;
+      load_sheet_id?: string;
+    }>("generateLoadSheet", { cn_numbers: cnNumbers, courier_name: courierName, courier_code: courierCode });
+    if (Number(result.status) !== 1 || !result.load_sheet_id) {
+      const message = typeof result.error === "string" ? result.error : "Failed to generate Leopards load sheet.";
+      throw new Error(message);
+    }
+    return result.load_sheet_id;
+  }
+
+  /** `downloadLoadSheet/` (PDF response) — fetches the printable load sheet for a previously generated sheet ID. */
+  async downloadLoadSheetPdf(loadSheetId: string): Promise<ArrayBuffer> {
+    const response = await fetch(`${LEOPARDS_BASE_URL}/downloadLoadSheet/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        api_key: this.apiKey,
+        api_password: this.apiPassword,
+        load_sheet_id: Number(loadSheetId),
+        response_type: "PDF",
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`Leopards load sheet download failed (${response.status}).`);
+    }
+    return response.arrayBuffer();
+  }
+
+  /** `getBankList/format/json/` — banks Leopards can settle COD payments to (for account reference, read-only). */
+  async getBankList(): Promise<LeopardsBank[]> {
+    const result = await this.postJson<{
+      status: number;
+      error?: string;
+      bank_list?: { bank_id: number; bank_name_eng: string }[];
+    }>("getBankList", {});
+    if (!result.status) {
+      throw new Error(result.error || "Failed to load Leopards bank list.");
+    }
+    return (result.bank_list ?? []).map((b) => ({ bankId: b.bank_id, bankName: b.bank_name_eng }));
+  }
+
+  /** `getShipperDetails/format/json/` — our own registered shipper/account & settlement bank details. */
+  async getShipperDetails(): Promise<LeopardsShipperDetail[]> {
+    const result = await this.get<{
+      status: number;
+      error?: string;
+      data?: {
+        shipment_id?: string;
+        shipment_name_eng?: string;
+        shipment_contact_person?: string;
+        shipment_email?: string;
+        shipment_phone?: string;
+        shipment_address?: string;
+        bank_name_eng?: string;
+        bank_account_no?: string;
+        bank_account_title?: string;
+        bank_branch?: string;
+        bank_account_iban_no?: string;
+        cnic?: string;
+        return_address?: string;
+      }[];
+    }>("getShipperDetails", {});
+    if (!result.status) {
+      throw new Error(result.error || "Failed to load Leopards shipper details.");
+    }
+    return (result.data ?? []).map((d) => ({
+      shipmentId: d.shipment_id ?? "",
+      name: d.shipment_name_eng ?? "",
+      contactPerson: d.shipment_contact_person ?? "",
+      email: d.shipment_email ?? "",
+      phone: d.shipment_phone ?? "",
+      address: d.shipment_address ?? "",
+      bankName: d.bank_name_eng ?? "",
+      bankAccountNo: d.bank_account_no ?? "",
+      bankAccountTitle: d.bank_account_title ?? "",
+      bankBranch: d.bank_branch ?? "",
+      bankAccountIban: d.bank_account_iban_no ?? "",
+      cnic: d.cnic ?? "",
+      returnAddress: d.return_address ?? "",
+    }));
+  }
+
+  /**
+   * `batchBookPacketsv2/format/json/` — books many packets in a single API
+   * call instead of looping `bookShipment()` once per order; used by the
+   * Orders bulk-booking action to cut request volume for large batches.
+   */
+  async batchBookPackets(inputs: LeopardsBatchBookingInput[]): Promise<LeopardsBatchBookingResult[]> {
+    const result = await this.postJson<{
+      status: number | string;
+      error?: string | Record<string, unknown>;
+      data?: { track_number?: string; booked_packet_order_id?: string; slip_link?: string }[];
+    }>("batchBookPacketsv2", {
+      packets: inputs.map((input) => ({
+        booked_packet_weight: Math.max(1, Math.round(input.weightGrams / 1000)),
+        booked_packet_no_piece: input.pieces,
+        booked_packet_collect_amount: Math.round(input.codAmount),
+        booked_packet_order_id: input.orderRef,
+        origin_city: "self",
+        destination_city: input.destinationCityId,
+        shipment_id: "self",
+        shipment_name_eng: "self",
+        shipment_email: "self",
+        shipment_phone: "self",
+        shipment_address: "self",
+        consignment_name_eng: input.consigneeName,
+        consignment_phone: input.consigneePhone,
+        consignment_address: input.consigneeAddress,
+        special_instructions: "N/A",
+      })),
+    });
+    if (Number(result.status) !== 1) {
+      const message = typeof result.error === "string" ? result.error : "Leopards batch booking failed.";
+      throw new Error(message);
+    }
+    return (result.data ?? []).map((d) => ({
+      orderRef: d.booked_packet_order_id ?? "",
+      cnNumber: d.track_number ?? "",
+      labelUrl: d.slip_link ?? null,
+    }));
   }
 }
 

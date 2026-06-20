@@ -36,6 +36,7 @@ const STATUS_BADGE_CLASS: Record<ShipmentStatus, string> = {
   return_initiated: "border-transparent bg-orange-100 text-orange-800",
   returned: "border-transparent bg-red-100 text-red-800",
   lost: "border-transparent bg-red-200 text-red-900",
+  cancelled: "border-transparent bg-gray-200 text-gray-800",
 };
 
 function formatCurrency(value: number | string | null): string {
@@ -44,10 +45,18 @@ function formatCurrency(value: number | string | null): string {
   return Number.isNaN(num) ? "—" : `Rs ${num.toLocaleString("en-PK", { minimumFractionDigits: 0 })}`;
 }
 
+interface PanelEntry {
+  loading: boolean;
+  error: string | null;
+  rows: { label: string; value: string }[] | null;
+}
+
 export function ShipmentCard({ shipments, canRefresh }: { shipments: ShipmentSummary[]; canRefresh: boolean }) {
   const router = useRouter();
   const [pendingId, setPendingId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [openPanel, setOpenPanel] = React.useState<{ shipmentId: string; kind: "pod" | "activity" } | null>(null);
+  const [panels, setPanels] = React.useState<Record<string, PanelEntry>>({});
 
   if (shipments.length === 0) return null;
 
@@ -66,6 +75,40 @@ export function ShipmentCard({ shipments, canRefresh }: { shipments: ShipmentSum
       setError("Network error — please try again.");
     } finally {
       setPendingId(null);
+    }
+  }
+
+  async function togglePanel(shipmentId: string, kind: "pod" | "activity") {
+    const key = `${shipmentId}:${kind}`;
+    if (openPanel?.shipmentId === shipmentId && openPanel.kind === kind) {
+      setOpenPanel(null);
+      return;
+    }
+    setOpenPanel({ shipmentId, kind });
+    if (panels[key]) return;
+
+    setPanels((prev) => ({ ...prev, [key]: { loading: true, error: null, rows: null } }));
+    try {
+      const response = await fetch(`/api/shipments/${shipmentId}/${kind}`);
+      const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!response.ok) {
+        const message = (payload?.error as { message?: string } | undefined)?.message ?? `Request failed (${response.status}).`;
+        setPanels((prev) => ({ ...prev, [key]: { loading: false, error: message, rows: null } }));
+        return;
+      }
+      const rows: { label: string; value: string }[] =
+        kind === "pod"
+          ? Object.entries((payload?.pod as Record<string, unknown>) ?? {}).map(([label, value]) => ({
+              label,
+              value: String(value ?? "—"),
+            }))
+          : ((payload?.entries as Record<string, unknown>[]) ?? []).map((entry, i) => ({
+              label: `Entry ${i + 1}`,
+              value: `${entry.status ?? ""} — ${entry.shipperRemarks || entry.reason || ""} (${entry.courDate ?? ""})`,
+            }));
+      setPanels((prev) => ({ ...prev, [key]: { loading: false, error: null, rows } }));
+    } catch {
+      setPanels((prev) => ({ ...prev, [key]: { loading: false, error: "Network error — please try again.", rows: null } }));
     }
   }
 
@@ -131,7 +174,41 @@ export function ShipmentCard({ shipments, canRefresh }: { shipments: ShipmentSum
                   {pendingId === shipment.id ? "Refreshing…" : "Refresh tracking"}
                 </Button>
               )}
+              {shipment.courier === "leopards" && shipment.cn_number && (
+                <>
+                  <Button size="sm" variant="outline" onClick={() => togglePanel(shipment.id, "activity")}>
+                    Activity log
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => togglePanel(shipment.id, "pod")}>
+                    Proof of delivery
+                  </Button>
+                </>
+              )}
             </div>
+            {openPanel?.shipmentId === shipment.id &&
+              (() => {
+                const entry = panels[`${shipment.id}:${openPanel.kind}`];
+                return (
+                  <div className="rounded-md border p-3 text-xs sm:col-span-2">
+                    {!entry || entry.loading ? (
+                      <p className="text-muted-foreground">Loading…</p>
+                    ) : entry.error ? (
+                      <p className="text-destructive">{entry.error}</p>
+                    ) : !entry.rows || entry.rows.length === 0 ? (
+                      <p className="text-muted-foreground">No data available.</p>
+                    ) : (
+                      <dl className="space-y-1">
+                        {entry.rows.map((row) => (
+                          <div key={row.label} className="flex justify-between gap-4">
+                            <dt className="text-muted-foreground">{row.label}</dt>
+                            <dd className="text-right">{row.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                  </div>
+                );
+              })()}
           </div>
         ))}
       </CardContent>

@@ -24,6 +24,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+import { BillingPanel } from "./billing-panel";
+import { LoadsheetPanel } from "./loadsheet-panel";
+import { RateCalculatorPanel } from "./rate-calculator-panel";
+
 export interface ShipmentRow {
   id: string;
   order_id: string;
@@ -52,13 +56,18 @@ const STATUS_BADGE_CLASS: Record<ShipmentStatus, string> = {
   return_initiated: "border-transparent bg-orange-100 text-orange-800",
   returned: "border-transparent bg-red-100 text-red-800",
   lost: "border-transparent bg-red-200 text-red-900",
+  cancelled: "border-transparent bg-gray-200 text-gray-800",
 };
 
 const TABS = [
   { key: "all", label: "All shipments" },
   { key: "exceptions", label: "Exceptions" },
+  { key: "action-required", label: "Action Required" },
   { key: "cod", label: "COD Reconciliation" },
   { key: "performance", label: "Performance" },
+  { key: "billing", label: "Billing" },
+  { key: "rate-calculator", label: "Rate Calculator" },
+  { key: "loadsheets", label: "Load Sheets" },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
@@ -88,6 +97,7 @@ export function CourierTable({
   tab,
   canSettle,
   performance,
+  actionRequired,
 }: {
   shipments: ShipmentRow[];
   total: number;
@@ -98,6 +108,8 @@ export function CourierTable({
   canSettle: boolean;
   /** Rendered instead of the shipments table when `tab === "performance"`. */
   performance?: React.ReactNode;
+  /** Rendered instead of the shipments table when `tab === "action-required"`. */
+  actionRequired?: React.ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -107,6 +119,8 @@ export function CourierTable({
   const [courier, setCourier] = React.useState(filters.courier);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [settling, setSettling] = React.useState(false);
+  const [syncing, setSyncing] = React.useState(false);
+  const [cancellingId, setCancellingId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -168,6 +182,42 @@ export function CourierTable({
     }
   }
 
+  async function syncNow() {
+    setError(null);
+    setSyncing(true);
+    try {
+      const response = await fetch("/api/shipments/sync", { method: "POST" });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+        setError(payload?.error?.message ?? `Request failed (${response.status}).`);
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("Network error — please try again.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  async function cancelShipment(id: string) {
+    setError(null);
+    setCancellingId(id);
+    try {
+      const response = await fetch(`/api/shipments/${id}/cancel`, { method: "POST" });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+        setError(payload?.error?.message ?? `Request failed (${response.status}).`);
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("Network error — please try again.");
+    } finally {
+      setCancellingId(null);
+    }
+  }
+
   const showCheckboxes = tab === "cod" && canSettle;
   const unsettled = shipments.filter((s) => s.status === "delivered" && !s.cod_settled);
   const expectedTotal = unsettled.reduce((sum, s) => sum + (Number(s.cod_amount) || 0), 0);
@@ -196,8 +246,24 @@ export function CourierTable({
           </p>
           {performance}
         </>
+      ) : tab === "action-required" ? (
+        actionRequired
+      ) : tab === "billing" ? (
+        <BillingPanel />
+      ) : tab === "rate-calculator" ? (
+        <RateCalculatorPanel />
+      ) : tab === "loadsheets" ? (
+        <LoadsheetPanel />
       ) : (
         <>
+      {tab === "all" && (
+        <div className="flex justify-end">
+          <Button type="button" size="sm" variant="outline" disabled={syncing} onClick={syncNow}>
+            {syncing ? "Syncing…" : "Sync now"}
+          </Button>
+        </div>
+      )}
+
       {tab === "cod" && (
         <p className="text-sm text-muted-foreground">
           {unsettled.length} unsettled delivered shipment{unsettled.length === 1 ? "" : "s"} on this page —
@@ -277,18 +343,22 @@ export function CourierTable({
               <TableHead className="text-right">COD amount</TableHead>
               <TableHead className="text-right">Days</TableHead>
               <TableHead>Booked</TableHead>
+              <TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
             {shipments.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={showCheckboxes ? 9 : 8} className="text-center text-sm text-muted-foreground">
+                <TableCell colSpan={showCheckboxes ? 10 : 9} className="text-center text-sm text-muted-foreground">
                   No shipments found.
                 </TableCell>
               </TableRow>
             ) : (
               shipments.map((shipment) => {
                 const isUnsettled = shipment.status === "delivered" && !shipment.cod_settled;
+                const canCancel =
+                  shipment.courier === "leopards" &&
+                  (shipment.status === "booked" || shipment.status === "picked");
                 return (
                   <TableRow key={shipment.id}>
                     {showCheckboxes && (
@@ -328,6 +398,19 @@ export function CourierTable({
                       {daysSince(shipment.created_at)}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">{formatDate(shipment.created_at)}</TableCell>
+                    <TableCell className="text-right">
+                      {canCancel && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={cancellingId === shipment.id}
+                          onClick={() => cancelShipment(shipment.id)}
+                        >
+                          {cancellingId === shipment.id ? "Cancelling…" : "Cancel"}
+                        </Button>
+                      )}
+                    </TableCell>
                   </TableRow>
                 );
               })

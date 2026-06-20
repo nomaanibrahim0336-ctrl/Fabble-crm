@@ -2,9 +2,11 @@ import { can, COURIERS, SHIPMENT_STATUSES, type Courier, type ShipmentStatus } f
 
 import { PageHeader } from "@/components/layout/page-header";
 import { getCurrentProfile } from "@/lib/auth";
+import { getConnectedLeopardsClient, type LeopardsAdviceItem } from "@/lib/couriers/leopards";
 import { createClient } from "@/lib/supabase/server";
 
 import { buildCourierPerformance, type CourierShipmentRow } from "./courier-data";
+import { AdviceTable } from "./advice-table";
 import { CourierPerformanceTable } from "./courier-performance-table";
 import { CourierTable, type ShipmentRow } from "./courier-table";
 
@@ -33,7 +35,13 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
   if (!auth) return null;
 
   const tab =
-    searchParams.tab === "exceptions" || searchParams.tab === "cod" || searchParams.tab === "performance"
+    searchParams.tab === "exceptions" ||
+    searchParams.tab === "cod" ||
+    searchParams.tab === "performance" ||
+    searchParams.tab === "action-required" ||
+    searchParams.tab === "billing" ||
+    searchParams.tab === "rate-calculator" ||
+    searchParams.tab === "loadsheets"
       ? searchParams.tab
       : "all";
   const status = SHIPMENT_STATUSES.includes(searchParams.status as ShipmentStatus)
@@ -43,6 +51,60 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
   const page = Math.max(1, Number(searchParams.page ?? "1") || 1);
 
   const supabase = createClient();
+
+  if (tab === "action-required") {
+    let adviceItems: LeopardsAdviceItem[] = [];
+    let adviceError: string | null = null;
+    const leopards = await getConnectedLeopardsClient(supabase);
+    if (!leopards) {
+      adviceError = "Leopards is not connected. Connect it in Settings → Integrations.";
+    } else {
+      try {
+        adviceItems = await leopards.getAdviceList();
+      } catch (err) {
+        adviceError = err instanceof Error ? err.message : "Failed to load the advice list.";
+      }
+    }
+
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Courier" description="Bookings, tracking and delivery performance." />
+        <CourierTable
+          shipments={[]}
+          total={0}
+          page={1}
+          pageSize={PAGE_SIZE}
+          filters={{ status: "", courier: "" }}
+          tab={tab}
+          canSettle={can(auth.profile.role, "cod.settle")}
+          actionRequired={
+            adviceError ? (
+              <p className="text-sm text-destructive">{adviceError}</p>
+            ) : (
+              <AdviceTable items={adviceItems} />
+            )
+          }
+        />
+      </div>
+    );
+  }
+
+  if (tab === "billing" || tab === "rate-calculator" || tab === "loadsheets") {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Courier" description="Bookings, tracking and delivery performance." />
+        <CourierTable
+          shipments={[]}
+          total={0}
+          page={1}
+          pageSize={PAGE_SIZE}
+          filters={{ status: "", courier: "" }}
+          tab={tab}
+          canSettle={can(auth.profile.role, "cod.settle")}
+        />
+      </div>
+    );
+  }
 
   if (tab === "performance") {
     const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();

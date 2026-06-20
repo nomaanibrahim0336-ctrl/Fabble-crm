@@ -1,0 +1,134 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+import type { LeopardsAdviceItem } from "@/lib/couriers/leopards";
+
+/**
+ * "Action Required" tab (Leopards `shipperAdviceList`): packets the courier
+ * is holding for our instruction, usually after a failed delivery attempt.
+ * For each one we can submit 'RA' (try delivery again) or 'RT' (return to
+ * shipper now) with a remark — the API-native equivalent of filing a
+ * complaint to stop an unwanted return.
+ */
+export function AdviceTable({ items }: { items: LeopardsAdviceItem[] }) {
+  const router = useRouter();
+  const [remarks, setRemarks] = React.useState<Record<number, string>>({});
+  const [submittingId, setSubmittingId] = React.useState<number | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+
+  async function submit(item: LeopardsAdviceItem, status: "RA" | "RT") {
+    const remark = remarks[item.id]?.trim();
+    if (!remark) {
+      setError("Add a remark before submitting an instruction.");
+      return;
+    }
+    setError(null);
+    setSubmittingId(item.id);
+    try {
+      const response = await fetch("/api/courier/advice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: [{ id: item.id, cn_number: item.cnNumber, status, remarks: remark }] }),
+      });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+        setError(payload?.error?.message ?? `Request failed (${response.status}).`);
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("Network error — please try again.");
+    } finally {
+      setSubmittingId(null);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Packets Leopards is holding for instruction (usually after a failed delivery attempt). Choose{" "}
+        <span className="font-medium text-foreground">Retry delivery</span> to attempt delivery again, or{" "}
+        <span className="font-medium text-foreground">Return to us</span> to stop it short of a full return cycle.
+      </p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="rounded-md border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>CN #</TableHead>
+              <TableHead>Consignee</TableHead>
+              <TableHead>Reason</TableHead>
+              <TableHead>Remark</TableHead>
+              <TableHead className="text-right">Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
+                  Nothing requires action right now.
+                </TableCell>
+              </TableRow>
+            ) : (
+              items.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell className="font-medium">{item.cnNumber}</TableCell>
+                  <TableCell>
+                    <div>{item.consigneeName}</div>
+                    <div className="text-xs text-muted-foreground">{item.consigneeMobile}</div>
+                  </TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{item.reason || item.status}</TableCell>
+                  <TableCell>
+                    <Input
+                      placeholder="Reason for this instruction"
+                      value={remarks[item.id] ?? ""}
+                      onChange={(e) => setRemarks((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                    />
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={submittingId === item.id}
+                        onClick={() => submit(item, "RA")}
+                      >
+                        Retry delivery
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={submittingId === item.id}
+                        onClick={() => submit(item, "RT")}
+                      >
+                        Return to us
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
