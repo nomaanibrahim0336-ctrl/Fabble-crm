@@ -12,7 +12,10 @@ export default function SettingsPage() {
         title="Settings"
         description="Workspace configuration and preferences."
       />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" asChild>
+          <Link href="/settings/branding">Branding</Link>
+        </Button>
         <Button variant="outline" asChild>
           <Link href="/settings/integrations">Integrations</Link>
         </Button>

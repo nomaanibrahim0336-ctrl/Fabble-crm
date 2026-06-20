@@ -9,6 +9,8 @@ import { Sidebar } from "@/components/layout/sidebar";
 interface AppShellProps {
   userName: string;
   role: Role;
+  appName: string;
+  logoUrl: string | null;
   children: React.ReactNode;
 }
 
@@ -17,13 +19,18 @@ interface AppShellProps {
  * screens the sidebar is always visible. Below that, it collapses behind a
  * hamburger button in a top bar and slides in as an overlay drawer.
  */
-export function AppShell({ userName, role, children }: AppShellProps) {
+export function AppShell({ userName, role, appName, logoUrl, children }: AppShellProps) {
   const [open, setOpen] = useState(false);
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
       <div className="flex h-14 items-center justify-between border-b px-4 lg:hidden">
-        <span className="text-lg font-semibold tracking-tight">Fabble CRM</span>
+        {logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={logoUrl} alt={appName} className="h-8 w-auto max-w-[160px] object-contain" />
+        ) : (
+          <span className="truncate text-lg font-semibold tracking-tight">{appName}</span>
+        )}
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -44,13 +51,21 @@ export function AppShell({ userName, role, children }: AppShellProps) {
           <Sidebar
             userName={userName}
             role={role}
+            appName={appName}
+            logoUrl={logoUrl}
             className="absolute inset-y-0 left-0 z-50"
             onNavigate={() => setOpen(false)}
           />
         </div>
       ) : null}
 
-      <Sidebar userName={userName} role={role} className="hidden lg:flex" />
+      <Sidebar
+        userName={userName}
+        role={role}
+        appName={appName}
+        logoUrl={logoUrl}
+        className="hidden lg:flex"
+      />
 
       <main className="flex-1 overflow-y-auto p-4 lg:p-6">{children}</main>
     </div>

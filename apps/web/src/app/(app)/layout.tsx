@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { getCurrentProfile } from "@/lib/auth";
+import { getBranding } from "@/lib/branding";
 
 /**
  * Protected shell for all module pages. The middleware already redirects
@@ -18,10 +19,14 @@ export default async function AppLayout({
     redirect("/login");
   }
 
+  const branding = await getBranding();
+
   return (
     <AppShell
       userName={auth.profile.full_name ?? auth.user.email ?? "Unknown user"}
       role={auth.profile.role}
+      appName={branding.appName}
+      logoUrl={branding.logoUrl}
     >
       {children}
     </AppShell>

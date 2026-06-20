@@ -50,12 +50,14 @@ const navItems: NavItem[] = [
 interface SidebarProps {
   userName: string;
   role: Role;
+  appName: string;
+  logoUrl: string | null;
   className?: string;
   /** Called when a nav link is clicked — used to close the mobile drawer. */
   onNavigate?: () => void;
 }
 
-export function Sidebar({ userName, role, className, onNavigate }: SidebarProps) {
+export function Sidebar({ userName, role, appName, logoUrl, className, onNavigate }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -69,8 +71,13 @@ export function Sidebar({ userName, role, className, onNavigate }: SidebarProps)
   return (
     <aside className={cn("flex h-screen w-60 shrink-0 flex-col border-r bg-card", className)}>
       <div className="flex h-14 items-center border-b px-4">
-        <Link href="/" className="text-lg font-semibold tracking-tight">
-          Fabble CRM
+        <Link href="/" className="flex items-center gap-2 overflow-hidden">
+          {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logoUrl} alt={appName} className="h-8 w-auto max-w-[180px] object-contain" />
+          ) : (
+            <span className="truncate text-lg font-semibold tracking-tight">{appName}</span>
+          )}
         </Link>
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto p-2">
