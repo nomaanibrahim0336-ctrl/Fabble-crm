@@ -49,35 +49,90 @@ const FUNNEL_COLORS: Record<string, string> = {
   delivered: "#22c55e",
 };
 
-/** Orders & revenue by day (spec 6.1 Row 2). */
-export function OrdersRevenueChart({ data }: { data: DailySeriesPoint[] }) {
+/**
+ * Shared single-series area chart backing the daily Orders / Revenue trend
+ * boxes. A soft gradient fill keeps even a single day legible (a dot is shown
+ * when there are ≤2 points, where a bare line would not draw).
+ */
+function TrendAreaChart({
+  data,
+  dataKey,
+  name,
+  color,
+  emptyLabel,
+  valueFormatter,
+  yTickFormatter,
+}: {
+  data: DailySeriesPoint[];
+  dataKey: "orders" | "revenue";
+  name: string;
+  color: string;
+  emptyLabel: string;
+  valueFormatter?: (value: number) => string;
+  yTickFormatter?: (value: number) => string;
+}) {
   if (data.length === 0) {
-    return <EmptyChart label="No orders in this range." />;
+    return <EmptyChart label={emptyLabel} />;
   }
+  const gradientId = `area-${dataKey}`;
   return (
     <ResponsiveContainer width="100%" height={240}>
-      <ComposedChart data={data}>
+      <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity={0.3} />
+            <stop offset="100%" stopColor={color} stopOpacity={0} />
+          </linearGradient>
+        </defs>
         <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
         <XAxis dataKey="date" {...AXIS_PROPS} className="text-muted-foreground" />
-        <YAxis yAxisId="left" {...AXIS_PROPS} className="text-muted-foreground" />
-        <YAxis yAxisId="right" orientation="right" {...AXIS_PROPS} className="text-muted-foreground" />
-        <Tooltip
-          formatter={(value: number, name: string) =>
-            name === "Revenue" ? [`Rs ${value.toLocaleString("en-PK")}`, name] : [value, name]
-          }
+        <YAxis
+          {...AXIS_PROPS}
+          className="text-muted-foreground"
+          allowDecimals={false}
+          width={48}
+          tickFormatter={yTickFormatter}
         />
-        <Line yAxisId="left" type="monotone" dataKey="orders" name="Orders" stroke="#6366f1" strokeWidth={2} dot={false} />
-        <Line
-          yAxisId="right"
+        <Tooltip formatter={(value: number) => [valueFormatter ? valueFormatter(value) : value, name]} />
+        <Area
           type="monotone"
-          dataKey="revenue"
-          name="Revenue"
-          stroke="#22c55e"
+          dataKey={dataKey}
+          name={name}
+          stroke={color}
           strokeWidth={2}
-          dot={false}
+          fill={`url(#${gradientId})`}
+          dot={data.length <= 2}
         />
-      </ComposedChart>
+      </AreaChart>
     </ResponsiveContainer>
+  );
+}
+
+/** Orders by day (spec 6.1 Row 2). */
+export function OrdersChart({ data }: { data: DailySeriesPoint[] }) {
+  return (
+    <TrendAreaChart
+      data={data}
+      dataKey="orders"
+      name="Orders"
+      color="#2563eb"
+      emptyLabel="No orders in this range."
+    />
+  );
+}
+
+/** Revenue (order value) by day (spec 6.1 Row 2). */
+export function RevenueChart({ data }: { data: DailySeriesPoint[] }) {
+  return (
+    <TrendAreaChart
+      data={data}
+      dataKey="revenue"
+      name="Revenue"
+      color="#16a34a"
+      emptyLabel="No revenue in this range."
+      valueFormatter={(value) => `Rs ${value.toLocaleString("en-PK")}`}
+      yTickFormatter={(value) => (value >= 1000 ? `${Math.round(value / 1000)}k` : `${value}`)}
+    />
   );
 }
 

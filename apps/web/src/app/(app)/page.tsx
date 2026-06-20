@@ -21,7 +21,7 @@ import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
-import { KpiSparkline, OrdersRevenueChart, SpendRevenueChart, StatusFunnelChart } from "./dashboard-charts";
+import { KpiSparkline, OrdersChart, RevenueChart, SpendRevenueChart, StatusFunnelChart } from "./dashboard-charts";
 import { buildDailySeries, buildFunnel, buildSpendRevenue, formatCurrency, resolveDateRange } from "./dashboard-data";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
 import { DashboardRangeSelector, type DashboardRange } from "./dashboard-range";
@@ -307,13 +307,21 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
 
       <CustomizableKpiGrid cards={kpiCards} />
 
-      <div className="dash-item grid gap-4 lg:grid-cols-3" style={{ animationDelay: "260ms" }}>
+      <div className="dash-item grid gap-4 lg:grid-cols-2" style={{ animationDelay: "260ms" }}>
         <Card className="hover-lift">
           <CardHeader>
-            <CardTitle className="text-base">Orders & revenue by day</CardTitle>
+            <CardTitle className="text-base">Orders by day</CardTitle>
           </CardHeader>
           <CardContent>
-            <OrdersRevenueChart data={dailySeries} />
+            <OrdersChart data={dailySeries} />
+          </CardContent>
+        </Card>
+        <Card className="hover-lift">
+          <CardHeader>
+            <CardTitle className="text-base">Revenue by day</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <RevenueChart data={dailySeries} />
           </CardContent>
         </Card>
         <Card className="hover-lift">
