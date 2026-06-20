@@ -1,10 +1,24 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Clock,
+  Megaphone,
+  PackageCheck,
+  RotateCcw,
+  ShoppingCart,
+  TrendingUp,
+  Truck,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 
-import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { cn } from "@/lib/utils";
 
 import { OrdersRevenueChart, SpendRevenueChart, StatusFunnelChart } from "./dashboard-charts";
 import { buildDailySeries, buildFunnel, buildSpendRevenue, formatCurrency, resolveDateRange } from "./dashboard-data";
@@ -30,10 +44,23 @@ export default async function DashboardPage({ searchParams = {} }: DashboardPage
       : "7d";
   const { fromISO, toISO, fromDate, toDate } = resolveDateRange(range, searchParams.from, searchParams.to);
 
+  // Previous equal-length window, immediately preceding the selected one, used
+  // for the KPI trend pills (e.g. "↑ 12% vs the prior period").
+  const dayMs = 24 * 60 * 60 * 1000;
+  const spanMs = new Date(toISO).getTime() - new Date(fromISO).getTime();
+  const prevFromISO = new Date(new Date(fromISO).getTime() - spanMs).toISOString();
+  const prevToISO = fromISO;
+  const fromDateMs = new Date(`${fromDate}T00:00:00.000Z`).getTime();
+  const toDateMs = new Date(`${toDate}T00:00:00.000Z`).getTime();
+  const spanDays = Math.max(1, Math.round((toDateMs - fromDateMs) / dayMs) + 1);
+  const prevToDate = new Date(fromDateMs - dayMs).toISOString().slice(0, 10);
+  const prevFromDate = new Date(fromDateMs - spanDays * dayMs).toISOString().slice(0, 10);
+
   const supabase = createClient();
   const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
 
   const [
+    auth,
     { data: rangeOrders },
     { data: deliveredShipments },
     { data: adInsights },
@@ -46,7 +73,11 @@ export default async function DashboardPage({ searchParams = {} }: DashboardPage
     { data: products },
     { data: unreadConversations },
     { data: unsettledShipments },
+    { data: prevOrders },
+    { data: prevDeliveredShipments },
+    { data: prevAdInsights },
   ] = await Promise.all([
+    getCurrentProfile(),
     supabase
       .from("orders")
       .select("id, status, total, created_at")
@@ -89,6 +120,23 @@ export default async function DashboardPage({ searchParams = {} }: DashboardPage
       .order("last_message_at", { ascending: false })
       .limit(10),
     supabase.from("shipments").select("courier, cod_amount").eq("status", "delivered").eq("cod_settled", false),
+    supabase
+      .from("orders")
+      .select("id, status, total, created_at")
+      .gte("created_at", prevFromISO)
+      .lt("created_at", prevToISO),
+    supabase
+      .from("shipments")
+      .select("cod_amount")
+      .eq("status", "delivered")
+      .gte("delivered_at", prevFromISO)
+      .lt("delivered_at", prevToISO),
+    supabase
+      .from("ad_insights_daily")
+      .select("spend")
+      .eq("level", "campaign")
+      .gte("date", prevFromDate)
+      .lte("date", prevToDate),
   ]);
 
   const orders = rangeOrders ?? [];
@@ -101,6 +149,13 @@ export default async function DashboardPage({ searchParams = {} }: DashboardPage
   const revenueDelivered = (deliveredShipments ?? []).reduce((sum, s) => sum + (s.cod_amount ?? 0), 0);
   const adSpend = (adInsights ?? []).reduce((sum, row) => sum + (row.spend ?? 0), 0);
   const trueRoas = adSpend > 0 ? revenueDelivered / adSpend : null;
+
+  // Previous-period equivalents for the trend pills.
+  const prevOrdersArr = prevOrders ?? [];
+  const prevTotalOrders = prevOrdersArr.length;
+  const prevRevenue = (prevDeliveredShipments ?? []).reduce((sum, s) => sum + (s.cod_amount ?? 0), 0);
+  const prevAdSpend = (prevAdInsights ?? []).reduce((sum, row) => sum + (row.spend ?? 0), 0);
+  const prevTrueRoas = prevAdSpend > 0 ? prevRevenue / prevAdSpend : null;
 
   const dailySeries = buildDailySeries(orders);
   const funnel = buildFunnel(orders);
@@ -129,35 +184,106 @@ export default async function DashboardPage({ searchParams = {} }: DashboardPage
     unsettledByCourier.set(shipment.courier, (unsettledByCourier.get(shipment.courier) ?? 0) + (shipment.cod_amount ?? 0));
   }
 
-  const kpis: { label: string; value: string }[] = [
-    { label: "Revenue (delivered)", value: formatCurrency(revenueDelivered) },
-    { label: "Orders", value: totalOrders.toLocaleString("en-PK") },
-    { label: "Pending Confirmations", value: (pendingConfirmationCount ?? 0).toLocaleString("en-PK") },
-    { label: "In Transit", value: (inTransitCount ?? 0).toLocaleString("en-PK") },
-    { label: "Delivered %", value: `${deliveredPct.toFixed(1)}%` },
-    { label: "Return %", value: `${returnPct.toFixed(1)}%` },
-    { label: "Ad Spend", value: formatCurrency(adSpend) },
-    { label: "True ROAS", value: trueRoas === null ? "—" : trueRoas.toFixed(2) },
+  const kpis: Kpi[] = [
+    {
+      label: "Revenue (delivered)",
+      value: formatCurrency(revenueDelivered),
+      Icon: Wallet,
+      trend: computeTrend(revenueDelivered, prevRevenue, { goodWhenUp: true }),
+    },
+    {
+      label: "Orders",
+      value: totalOrders.toLocaleString("en-PK"),
+      Icon: ShoppingCart,
+      trend: computeTrend(totalOrders, prevTotalOrders, { goodWhenUp: true }),
+    },
+    {
+      label: "Pending Confirmations",
+      value: (pendingConfirmationCount ?? 0).toLocaleString("en-PK"),
+      Icon: Clock,
+    },
+    {
+      label: "In Transit",
+      value: (inTransitCount ?? 0).toLocaleString("en-PK"),
+      Icon: Truck,
+    },
+    {
+      label: "Delivered %",
+      value: `${deliveredPct.toFixed(1)}%`,
+      Icon: PackageCheck,
+    },
+    {
+      label: "Return %",
+      value: `${returnPct.toFixed(1)}%`,
+      Icon: RotateCcw,
+    },
+    {
+      label: "Ad Spend",
+      value: formatCurrency(adSpend),
+      Icon: Megaphone,
+      trend: computeTrend(adSpend, prevAdSpend, { neutral: true }),
+    },
+    {
+      label: "True ROAS",
+      value: trueRoas === null ? "—" : trueRoas.toFixed(2),
+      Icon: TrendingUp,
+      trend:
+        trueRoas !== null && prevTrueRoas !== null
+          ? computeTrend(trueRoas, prevTrueRoas, { goodWhenUp: true })
+          : null,
+    },
   ];
+
+  const firstName = auth?.profile.full_name?.trim().split(/\s+/)[0] ?? "there";
+  const pktHour = (new Date().getUTCHours() + 5) % 24;
+  const greeting =
+    pktHour < 5 ? "Good evening" : pktHour < 12 ? "Good morning" : pktHour < 17 ? "Good afternoon" : "Good evening";
+  const todayLabel = new Date().toLocaleDateString("en-PK", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Karachi",
+  });
 
   return (
     <div className="animate-fade-in space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <PageHeader title="Dashboard" description="Overview of orders, revenue, ads and fulfilment." />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            {greeting}, {firstName} <span aria-hidden="true">👋</span>
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {todayLabel} · Here&apos;s how your store is doing.
+          </p>
+        </div>
         <DashboardRangeSelector range={range} from={fromDate} to={toDate} />
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {kpis.map((kpi) => (
-          <Card key={kpi.label} className="stat-card">
-            <CardHeader className="pb-2">
-              <CardDescription className="text-xs font-medium uppercase tracking-wide">
-                {kpi.label}
-              </CardDescription>
-              <CardTitle className="text-2xl text-foreground">{kpi.value}</CardTitle>
-            </CardHeader>
-          </Card>
-        ))}
+        {kpis.map((kpi) => {
+          const Icon = kpi.Icon;
+          return (
+            <Card key={kpi.label} className="stat-card">
+              <CardHeader className="pb-2">
+                <div className="flex items-start justify-between gap-2">
+                  <CardDescription className="text-xs font-medium uppercase tracking-wide">
+                    {kpi.label}
+                  </CardDescription>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <Icon className="h-[18px] w-[18px]" />
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
+                  <CardTitle className="text-3xl font-bold tracking-tight text-foreground">
+                    {kpi.value}
+                  </CardTitle>
+                  {kpi.trend ? <TrendPill trend={kpi.trend} /> : null}
+                </div>
+              </CardHeader>
+            </Card>
+          );
+        })}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -259,6 +385,65 @@ export default async function DashboardPage({ searchParams = {} }: DashboardPage
 function ORDER_AGE_LABEL(createdAt: string): string {
   const hours = Math.floor((Date.now() - new Date(createdAt).getTime()) / (60 * 60 * 1000));
   return `${hours}h`;
+}
+
+interface Trend {
+  /** Signed percentage change vs. the previous period. */
+  deltaPct: number;
+  /** True when the change is an increase. */
+  up: boolean;
+  /** True when the change is a *good* thing (drives green vs. red). */
+  good: boolean;
+  /** When set, the metric is direction-neutral (e.g. ad spend) — rendered grey. */
+  neutral?: boolean;
+}
+
+interface Kpi {
+  label: string;
+  value: string;
+  Icon: LucideIcon;
+  trend?: Trend | null;
+}
+
+/**
+ * Computes the period-over-period change for a KPI. Returns null when there is
+ * no comparable previous value (avoids "∞%") or when the change is negligible.
+ */
+function computeTrend(
+  current: number,
+  previous: number,
+  opts: { goodWhenUp?: boolean; neutral?: boolean },
+): Trend | null {
+  if (!Number.isFinite(current) || !Number.isFinite(previous) || previous === 0) return null;
+  const deltaPct = ((current - previous) / previous) * 100;
+  if (Math.abs(deltaPct) < 0.5) return null;
+  return {
+    deltaPct,
+    up: deltaPct > 0,
+    good: opts.neutral ? false : deltaPct > 0 === (opts.goodWhenUp ?? true),
+    neutral: opts.neutral,
+  };
+}
+
+/** Small coloured pill showing a KPI's change vs. the previous period. */
+function TrendPill({ trend }: { trend: Trend }) {
+  const Arrow = trend.up ? ArrowUpRight : ArrowDownRight;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold",
+        trend.neutral
+          ? "bg-muted text-muted-foreground"
+          : trend.good
+            ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400"
+            : "bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400",
+      )}
+      title="vs. previous period"
+    >
+      <Arrow className="h-3 w-3" />
+      {Math.abs(trend.deltaPct).toFixed(0)}%
+    </span>
+  );
 }
 
 function ActionListCard({ title, emptyLabel, children }: { title: string; emptyLabel: string; children: ReactNode }) {

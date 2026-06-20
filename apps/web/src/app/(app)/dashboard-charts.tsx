@@ -3,6 +3,7 @@
 import {
   Bar,
   CartesianGrid,
+  Cell,
   ComposedChart,
   Line,
   ResponsiveContainer,
@@ -30,6 +31,21 @@ export interface FunnelPoint {
 }
 
 const AXIS_PROPS = { tick: { fontSize: 12 }, stroke: "currentColor" };
+
+/**
+ * Per-status bar colours for the order funnel: grey (early/unconfirmed) →
+ * blue/indigo (in-progress) → amber/orange (shipping) → green (delivered).
+ * Reading the funnel top-to-bottom tells the fulfilment story at a glance.
+ */
+const FUNNEL_COLORS: Record<string, string> = {
+  new: "#94a3b8",
+  confirming: "#64748b",
+  confirmed: "#3b82f6",
+  packed: "#6366f1",
+  booked: "#f59e0b",
+  in_transit: "#f97316",
+  delivered: "#22c55e",
+};
 
 /** Orders & revenue by day (spec 6.1 Row 2). */
 export function OrdersRevenueChart({ data }: { data: DailySeriesPoint[] }) {
@@ -75,7 +91,11 @@ export function StatusFunnelChart({ data }: { data: FunnelPoint[] }) {
         <XAxis type="number" allowDecimals={false} {...AXIS_PROPS} className="text-muted-foreground" />
         <YAxis type="category" dataKey="label" width={110} {...AXIS_PROPS} className="text-muted-foreground" />
         <Tooltip />
-        <Bar dataKey="count" name="Orders" fill="#6366f1" radius={[0, 4, 4, 0]} />
+        <Bar dataKey="count" name="Orders" radius={[0, 4, 4, 0]}>
+          {data.map((entry) => (
+            <Cell key={entry.status} fill={FUNNEL_COLORS[entry.status] ?? "#6366f1"} />
+          ))}
+        </Bar>
       </ComposedChart>
     </ResponsiveContainer>
   );
