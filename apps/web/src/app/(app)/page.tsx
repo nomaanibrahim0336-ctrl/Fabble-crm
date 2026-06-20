@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
+  CheckCircle2,
   Clock,
   Megaphone,
   PackageCheck,
@@ -22,6 +23,7 @@ import { cn } from "@/lib/utils";
 
 import { KpiSparkline, OrdersRevenueChart, SpendRevenueChart, StatusFunnelChart } from "./dashboard-charts";
 import { buildDailySeries, buildFunnel, buildSpendRevenue, formatCurrency, resolveDateRange } from "./dashboard-data";
+import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
 import { DashboardRangeSelector, type DashboardRange } from "./dashboard-range";
 import { STATUS_BADGE_CLASS } from "./orders/orders-table";
 
@@ -268,6 +270,12 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     },
   ];
 
+  const kpiCards: KpiCardEntry[] = kpis.map((kpi) => ({
+    id: kpi.label,
+    label: kpi.label,
+    node: <KpiCard kpi={kpi} />,
+  }));
+
   const firstName = auth?.profile.full_name?.trim().split(/\s+/)[0] ?? "there";
   const pktHour = (new Date().getUTCHours() + 5) % 24;
   const greeting =
@@ -281,8 +289,11 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   });
 
   return (
-    <div className="animate-fade-in space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-6">
+      <div
+        className="dash-item flex flex-wrap items-end justify-between gap-4"
+        style={{ animationDelay: "0ms" }}
+      >
         <div className="space-y-1">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
             {greeting}, {firstName} <span aria-hidden="true">👋</span>
@@ -294,51 +305,9 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
         <DashboardRangeSelector range={range} from={fromDate} to={toDate} />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {kpis.map((kpi) => {
-          const Icon = kpi.Icon;
-          const accent = ACCENT[kpi.accent];
-          const hasSpark = (kpi.spark?.length ?? 0) > 1;
-          return (
-            <Link
-              key={kpi.label}
-              href={kpi.href}
-              className="block rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-            >
-              <Card className="stat-card h-full" style={{ borderLeftColor: accent.border }}>
-                <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <CardDescription className="text-xs font-medium uppercase tracking-wide">
-                      {kpi.label}
-                    </CardDescription>
-                    <span
-                      className={cn(
-                        "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-                        accent.chip,
-                      )}
-                    >
-                      <Icon className="h-[18px] w-[18px]" />
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
-                    <CardTitle className="text-3xl font-bold tracking-tight text-foreground">
-                      {kpi.value}
-                    </CardTitle>
-                    {kpi.trend ? <TrendPill trend={kpi.trend} /> : null}
-                  </div>
-                </CardHeader>
-                {hasSpark ? (
-                  <CardContent className="pt-1">
-                    <KpiSparkline id={kpi.label} data={kpi.spark!} color={accent.spark} />
-                  </CardContent>
-                ) : null}
-              </Card>
-            </Link>
-          );
-        })}
-      </div>
+      <CustomizableKpiGrid cards={kpiCards} />
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="dash-item grid gap-4 lg:grid-cols-3" style={{ animationDelay: "260ms" }}>
         <Card className="hover-lift">
           <CardHeader>
             <CardTitle className="text-base">Orders & revenue by day</CardTitle>
@@ -365,7 +334,10 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+      <div
+        className="dash-item grid gap-4 lg:grid-cols-2 xl:grid-cols-3"
+        style={{ animationDelay: "340ms" }}
+      >
         <ActionListCard title="Awaiting confirmation > 12h" emptyLabel="Nothing overdue.">
           {(staleOrders ?? []).map((order) => (
             <ActionListItem
@@ -485,6 +457,48 @@ interface Kpi {
   spark?: number[];
 }
 
+/** A single KPI card: tinted icon chip, large value, optional trend + sparkline. */
+function KpiCard({ kpi }: { kpi: Kpi }) {
+  const Icon = kpi.Icon;
+  const accent = ACCENT[kpi.accent];
+  const hasSpark = (kpi.spark?.length ?? 0) > 1;
+  return (
+    <Link
+      href={kpi.href}
+      className="block h-full rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+    >
+      <Card className="stat-card h-full" style={{ borderLeftColor: accent.border }}>
+        <CardHeader className="pb-2">
+          <div className="flex items-start justify-between gap-2">
+            <CardDescription className="text-xs font-medium uppercase tracking-wide">
+              {kpi.label}
+            </CardDescription>
+            <span
+              className={cn(
+                "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                accent.chip,
+              )}
+            >
+              <Icon className="h-[18px] w-[18px]" />
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
+            <CardTitle className="text-3xl font-bold tracking-tight text-foreground">
+              {kpi.value}
+            </CardTitle>
+            {kpi.trend ? <TrendPill trend={kpi.trend} /> : null}
+          </div>
+        </CardHeader>
+        {hasSpark ? (
+          <CardContent className="pt-1">
+            <KpiSparkline id={kpi.label} data={kpi.spark!} color={accent.spark} />
+          </CardContent>
+        ) : null}
+      </Card>
+    </Link>
+  );
+}
+
 /**
  * Computes the period-over-period change for a KPI. Returns null when there is
  * no comparable previous value (avoids "∞%") or when the change is negligible.
@@ -562,7 +576,16 @@ function ActionListCard({ title, emptyLabel, children }: { title: string; emptyL
         <CardTitle className="text-base">{title}</CardTitle>
       </CardHeader>
       <CardContent>
-        {isEmpty ? <p className="text-sm text-muted-foreground">{emptyLabel}</p> : <ul className="space-y-2">{children}</ul>}
+        {isEmpty ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-6 text-center">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-500 dark:bg-emerald-950 dark:text-emerald-400">
+              <CheckCircle2 className="h-5 w-5" />
+            </span>
+            <p className="text-sm text-muted-foreground">{emptyLabel}</p>
+          </div>
+        ) : (
+          <ul className="space-y-2">{children}</ul>
+        )}
       </CardContent>
     </Card>
   );

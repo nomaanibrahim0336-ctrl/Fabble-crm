@@ -68,12 +68,17 @@
   }
   body {
     @apply bg-background text-foreground;
-    /* Two low-opacity radial blue overlays for a soft, dynamic glow. */
+    /* Two soft radial blue glows + a faint dot grid for subtle depth. */
     background-image:
       radial-gradient(60% 50% at 0% 0%, rgba(37, 99, 235, 0.07), transparent 60%),
-      radial-gradient(60% 50% at 100% 0%, rgba(59, 130, 246, 0.06), transparent 60%);
+      radial-gradient(60% 50% at 100% 0%, rgba(59, 130, 246, 0.06), transparent 60%),
+      radial-gradient(circle, rgba(37, 99, 235, 0.06) 1px, transparent 1.5px);
+    background-size:
+      auto,
+      auto,
+      22px 22px;
     background-attachment: fixed;
-    background-repeat: no-repeat;
+    background-repeat: no-repeat, no-repeat, repeat;
   }
 }
 
@@ -152,6 +157,11 @@
 /* Page/section entrance: fade in while rising 8px. */
 .animate-fade-in {
   animation: fade-in-up 0.25s ease both;
+}
+
+/* Staggered entrance for dashboard sections/cards (delay set inline by index). */
+.dash-item {
+  animation: fade-in-up 0.35s ease both;
 }
 
 @keyframes fade-in-up {
