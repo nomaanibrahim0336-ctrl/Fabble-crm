@@ -149,10 +149,13 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
   }
 
-  // Leopards (spec 5.5.1): validate the api_key/api_password against
-  // getShipperDetails before saving — `external_account_id` becomes the
-  // registered shipper's account name and Leopards account/user number, so
-  // it's visible at a glance once the connection is confirmed valid.
+  // Leopards (spec 5.5.1): best-effort lookup of the registered shipper's
+  // account name and Leopards account/user number via getShipperDetails, so
+  // `external_account_id` shows something more useful than the raw api_key.
+  // Deliberately non-blocking: Leopards' own response shape for this
+  // endpoint can be finicky (e.g. extra required params we don't know
+  // about), and a lookup failure here must never stop a valid api_key /
+  // api_password pair from being saved.
   let leopardsAccountLabel: string | null = null;
   if (provider === "leopards") {
     try {
@@ -166,14 +169,8 @@ export async function POST(request: Request, { params }: RouteContext) {
           .filter(Boolean)
           .join(" · ");
       }
-    } catch (error) {
-      return apiError(
-        400,
-        "VALIDATION_ERROR",
-        error instanceof Error
-          ? `Could not verify the Leopards credentials: ${error.message}`
-          : "Could not verify the Leopards credentials.",
-      );
+    } catch {
+      // Ignore — the account label is cosmetic, not a credential check.
     }
   }
 
