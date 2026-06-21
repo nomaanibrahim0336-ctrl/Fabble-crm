@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import {
   INVENTORY_MOVEMENT_REASON_LABELS,
   INVENTORY_MOVEMENT_REASONS,
@@ -38,34 +39,42 @@ export interface LocationRow {
   is_default: boolean;
 }
 
-export interface InventoryItemRow {
+export interface SizeLeaf {
   variantId: string;
-  productId: string | null;
-  productTitle: string | null;
-  productStatus: string | null;
-  productType: string | null;
-  vendor: string | null;
-  imageUrl: string | null;
+  sizeLabel: string;
   sku: string | null;
-  option1: string | null;
-  option2: string | null;
   price: number;
   cost: number | null;
   available: number;
   committed: number;
   reorderPoint: number;
-  locationsCount: number;
+}
+
+export interface ColorGroup {
+  color: string;
+  sizes: SizeLeaf[];
+  available: number;
+  committed: number;
+  urgency: number;
+}
+
+export interface ProductGroup {
+  productId: string;
+  productTitle: string;
+  imageUrl: string | null;
+  vendor: string | null;
+  colors: ColorGroup[];
+  skuCount: number;
+  available: number;
+  committed: number;
+  urgency: number;
 }
 
 type StockFilter = "all" | "low" | "out";
+type ExpandMode = "auto" | "manual";
 
 function formatCurrency(value: number): string {
   return `Rs ${value.toLocaleString("en-PK", { minimumFractionDigits: 0 })}`;
-}
-
-function variantLabel(row: InventoryItemRow): string {
-  const parts = [row.option1, row.option2].filter(Boolean);
-  return parts.length > 0 ? parts.join(" / ") : row.sku ?? "Default";
 }
 
 async function postJson(
@@ -109,8 +118,15 @@ const EMPTY_FORM: ItemFormState = {
   available: "0",
 };
 
-export function InventoryTable({
-  rows,
+interface EditTarget {
+  variantId: string;
+  productTitle: string;
+  color: string;
+  size: string;
+}
+
+export function InventoryTree({
+  groups,
   total,
   page,
   pageSize,
@@ -121,7 +137,7 @@ export function InventoryTable({
   canWrite,
   canDelete,
 }: {
-  rows: InventoryItemRow[];
+  groups: ProductGroup[];
   total: number;
   page: number;
   pageSize: number;
@@ -136,6 +152,23 @@ export function InventoryTable({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [search, setSearch] = React.useState(filters.q);
+  const [expandMode, setExpandMode] = React.useState<ExpandMode>("auto");
+  const [overrides, setOverrides] = React.useState<Record<string, boolean>>({});
+
+  const filtersActive = filters.q !== "" || filters.stock !== "all";
+
+  React.useEffect(() => {
+    setOverrides({});
+  }, [filters.q, filters.stock]);
+
+  function isOpen(key: string): boolean {
+    if (key in overrides) return overrides[key]!;
+    return expandMode === "auto" && filtersActive;
+  }
+
+  function toggle(key: string) {
+    setOverrides((prev) => ({ ...prev, [key]: !isOpen(key) }));
+  }
 
   const [reorderEdits, setReorderEdits] = React.useState<Record<string, string>>({});
   const [savingReorder, setSavingReorder] = React.useState<string | null>(null);
@@ -143,12 +176,12 @@ export function InventoryTable({
   const [addOpen, setAddOpen] = React.useState(false);
   const [addForm, setAddForm] = React.useState<ItemFormState>(EMPTY_FORM);
 
-  const [editTarget, setEditTarget] = React.useState<InventoryItemRow | null>(null);
+  const [editTarget, setEditTarget] = React.useState<EditTarget | null>(null);
   const [editForm, setEditForm] = React.useState<ItemFormState>(EMPTY_FORM);
 
-  const [deleteTarget, setDeleteTarget] = React.useState<InventoryItemRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<EditTarget | null>(null);
 
-  const [adjustTarget, setAdjustTarget] = React.useState<InventoryItemRow | null>(null);
+  const [adjustTarget, setAdjustTarget] = React.useState<EditTarget | null>(null);
   const [locationId, setLocationId] = React.useState("");
   const [delta, setDelta] = React.useState("");
   const [reason, setReason] = React.useState<InventoryMovementReason>("correction");
@@ -180,45 +213,45 @@ export function InventoryTable({
     updateParams({ q: search.trim() || undefined });
   }
 
-  async function saveReorderPoint(row: InventoryItemRow) {
-    const raw = reorderEdits[row.variantId];
+  async function saveReorderPoint(leaf: SizeLeaf) {
+    const raw = reorderEdits[leaf.variantId];
     if (raw === undefined) return;
     const value = Number(raw);
     if (!Number.isInteger(value) || value < 0) return;
-    if (value === row.reorderPoint) {
+    if (value === leaf.reorderPoint) {
       setReorderEdits((prev) => {
         const next = { ...prev };
-        delete next[row.variantId];
+        delete next[leaf.variantId];
         return next;
       });
       return;
     }
-    setSavingReorder(row.variantId);
-    const result = await postJson(`/api/inventory/items/${row.variantId}`, "PATCH", { reorder_point: value });
+    setSavingReorder(leaf.variantId);
+    const result = await postJson(`/api/inventory/items/${leaf.variantId}`, "PATCH", { reorder_point: value });
     setSavingReorder(null);
     if (result.ok) {
       setReorderEdits((prev) => {
         const next = { ...prev };
-        delete next[row.variantId];
+        delete next[leaf.variantId];
         return next;
       });
       router.refresh();
     }
   }
 
-  function openEdit(row: InventoryItemRow) {
+  function openEdit(product: ProductGroup, color: ColorGroup, leaf: SizeLeaf) {
     setFormError(null);
     setEditForm({
-      title: row.productTitle ?? "",
-      sku: row.sku ?? "",
-      option1: row.option1 ?? "",
-      option2: row.option2 ?? "",
-      price: String(row.price),
-      cost: row.cost === null ? "" : String(row.cost),
-      reorderPoint: String(row.reorderPoint),
+      title: product.productTitle,
+      sku: leaf.sku ?? "",
+      option1: color.color === "Default" ? "" : color.color,
+      option2: leaf.sizeLabel === "Default" || leaf.sizeLabel === leaf.sku ? "" : leaf.sizeLabel,
+      price: String(leaf.price),
+      cost: leaf.cost === null ? "" : String(leaf.cost),
+      reorderPoint: String(leaf.reorderPoint),
       available: "",
     });
-    setEditTarget(row);
+    setEditTarget({ variantId: leaf.variantId, productTitle: product.productTitle, color: color.color, size: leaf.sizeLabel });
   }
 
   function validateForm(form: ItemFormState, requireTitle: boolean): string | null {
@@ -305,8 +338,8 @@ export function InventoryTable({
     router.refresh();
   }
 
-  function openAdjust(row: InventoryItemRow) {
-    setAdjustTarget(row);
+  function openAdjust(target: EditTarget) {
+    setAdjustTarget(target);
     setLocationId(locations.find((l) => l.is_default)?.id ?? locations[0]?.id ?? "");
     setDelta("");
     setReason("correction");
@@ -380,7 +413,7 @@ export function InventoryTable({
               </label>
               <Input
                 id="inventory-search"
-                placeholder="Product, SKU or variant"
+                placeholder="Product, SKU, color or size"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-56"
@@ -403,6 +436,34 @@ export function InventoryTable({
                 {option === "all" ? "All" : option === "low" ? "Low stock" : "Out of stock"}
               </Button>
             ))}
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">Expand</label>
+            <div className="flex gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant={expandMode === "auto" ? "default" : "outline"}
+                onClick={() => {
+                  setExpandMode("auto");
+                  setOverrides({});
+                }}
+              >
+                Auto
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={expandMode === "manual" ? "default" : "outline"}
+                onClick={() => {
+                  setExpandMode("manual");
+                  setOverrides({});
+                }}
+              >
+                Manual
+              </Button>
+            </div>
           </div>
 
           {(filters.q || filters.stock !== "all") && (
@@ -435,115 +496,191 @@ export function InventoryTable({
         )}
       </div>
 
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader className="sticky top-0 bg-card">
-            <TableRow>
-              <TableHead>Item</TableHead>
-              <TableHead>SKU</TableHead>
-              <TableHead className="text-right">Price</TableHead>
-              <TableHead className="text-right">Available</TableHead>
-              <TableHead className="text-right">Committed</TableHead>
-              <TableHead className="text-right">Reorder point</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={7} className="text-center text-sm text-muted-foreground">
-                  No items found.
-                </TableCell>
-              </TableRow>
-            ) : (
-              rows.map((row) => {
-                const low = row.available > 0 && row.available <= row.reorderPoint;
-                const out = row.available <= 0;
-                return (
-                  <TableRow key={row.variantId}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        {row.imageUrl ? (
-                          <img
-                            src={row.imageUrl}
-                            alt=""
-                            className="h-10 w-10 rounded-md border object-cover"
-                          />
-                        ) : (
-                          <div className="h-10 w-10 rounded-md border bg-muted" />
-                        )}
-                        <div>
-                          <Link href={`/inventory/${row.variantId}`} className="font-medium hover:underline">
-                            {row.productTitle ?? "Untitled product"}
-                          </Link>
-                          <div className="text-xs text-muted-foreground">{variantLabel(row)}</div>
-                        </div>
-                        {out && <Badge className="border-transparent bg-red-100 text-red-800">Out</Badge>}
-                        {!out && low && <Badge className="border-transparent bg-amber-100 text-amber-800">Low</Badge>}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">{row.sku ?? "—"}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(row.price)}</TableCell>
-                    <TableCell className="text-right">
-                      <span className={low || out ? "font-semibold text-amber-700" : ""}>{row.available}</span>
-                    </TableCell>
-                    <TableCell className="text-right text-muted-foreground">{row.committed}</TableCell>
-                    <TableCell className="text-right">
-                      {canWrite ? (
-                        <Input
-                          type="number"
-                          min="0"
-                          step="1"
-                          className="ml-auto w-20 text-right"
-                          value={reorderEdits[row.variantId] ?? String(row.reorderPoint)}
-                          disabled={savingReorder === row.variantId}
-                          onChange={(e) =>
-                            setReorderEdits((prev) => ({ ...prev, [row.variantId]: e.target.value }))
-                          }
-                          onBlur={() => saveReorderPoint(row)}
-                        />
-                      ) : (
-                        row.reorderPoint
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
-                        {canAdjust && (
-                          <Button type="button" size="sm" variant="outline" onClick={() => openAdjust(row)}>
-                            Adjust
-                          </Button>
-                        )}
-                        {canWrite && (
-                          <Button type="button" size="sm" variant="outline" onClick={() => openEdit(row)}>
-                            Edit
-                          </Button>
-                        )}
-                        {canDelete && (
-                          <Button
+      <div className="space-y-2">
+        {groups.length === 0 ? (
+          <p className="rounded-md border p-4 text-center text-sm text-muted-foreground">No products found.</p>
+        ) : (
+          groups.map((product) => {
+            const productKey = `p:${product.productId}`;
+            const hasOut = product.colors.some((c) => c.sizes.some((s) => s.available <= 0));
+            const hasLow = product.colors.some((c) => c.sizes.some((s) => s.available > 0 && s.available <= s.reorderPoint));
+            const productOpen = isOpen(productKey);
+            return (
+              <div key={product.productId} className="rounded-md border">
+                <button
+                  type="button"
+                  onClick={() => toggle(productKey)}
+                  className="flex w-full items-center gap-3 p-3 text-left hover:bg-muted/40"
+                >
+                  {productOpen ? (
+                    <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  )}
+                  {product.imageUrl ? (
+                    <img src={product.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-md border object-cover" />
+                  ) : (
+                    <div className="h-10 w-10 shrink-0 rounded-md border bg-muted" />
+                  )}
+                  <div className="flex-1">
+                    <div className="font-medium">{product.productTitle}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {product.colors.length} color{product.colors.length === 1 ? "" : "s"} · {product.skuCount} size
+                      {product.skuCount === 1 ? "" : "s"}
+                      {product.vendor ? ` · ${product.vendor}` : ""}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {hasOut && <Badge className="border-transparent bg-red-100 text-red-800">Out</Badge>}
+                    {!hasOut && hasLow && <Badge className="border-transparent bg-amber-100 text-amber-800">Low</Badge>}
+                    <div className="text-right text-sm">
+                      <div className="font-medium">{product.available} available</div>
+                      <div className="text-xs text-muted-foreground">{product.committed} committed</div>
+                    </div>
+                  </div>
+                </button>
+
+                {productOpen && (
+                  <div className="divide-y border-t">
+                    {product.colors.map((color) => {
+                      const colorKey = `c:${product.productId}:${color.color}`;
+                      const colorOpen = isOpen(colorKey);
+                      const colorOut = color.sizes.some((s) => s.available <= 0);
+                      const colorLow = color.sizes.some((s) => s.available > 0 && s.available <= s.reorderPoint);
+                      return (
+                        <div key={color.color}>
+                          <button
                             type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setFormError(null);
-                              setDeleteTarget(row);
-                            }}
+                            onClick={() => toggle(colorKey)}
+                            className="flex w-full items-center gap-3 bg-muted/20 py-2 pl-9 pr-3 text-left hover:bg-muted/40"
                           >
-                            Delete
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
+                            {colorOpen ? (
+                              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            )}
+                            <div className="flex-1 text-sm font-medium">{color.color}</div>
+                            <div className="flex items-center gap-2">
+                              {colorOut && <Badge className="border-transparent bg-red-100 text-red-800">Out</Badge>}
+                              {!colorOut && colorLow && (
+                                <Badge className="border-transparent bg-amber-100 text-amber-800">Low</Badge>
+                              )}
+                              <div className="text-right text-xs text-muted-foreground">
+                                {color.available} available · {color.committed} committed
+                              </div>
+                            </div>
+                          </button>
+
+                          {colorOpen && (
+                            <div className="border-t pl-9">
+                              <Table>
+                                <TableHeader>
+                                  <TableRow>
+                                    <TableHead>Size</TableHead>
+                                    <TableHead>SKU</TableHead>
+                                    <TableHead className="text-right">Price</TableHead>
+                                    <TableHead className="text-right">Available</TableHead>
+                                    <TableHead className="text-right">Committed</TableHead>
+                                    <TableHead className="text-right">Reorder point</TableHead>
+                                    <TableHead className="text-right">Actions</TableHead>
+                                  </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                  {color.sizes.map((leaf) => {
+                                    const low = leaf.available > 0 && leaf.available <= leaf.reorderPoint;
+                                    const out = leaf.available <= 0;
+                                    const target: EditTarget = {
+                                      variantId: leaf.variantId,
+                                      productTitle: product.productTitle,
+                                      color: color.color,
+                                      size: leaf.sizeLabel,
+                                    };
+                                    return (
+                                      <TableRow key={leaf.variantId}>
+                                        <TableCell className="font-medium">
+                                          <Link href={`/inventory/${leaf.variantId}`} className="hover:underline">
+                                            {leaf.sizeLabel}
+                                          </Link>
+                                        </TableCell>
+                                        <TableCell className="text-muted-foreground">{leaf.sku ?? "—"}</TableCell>
+                                        <TableCell className="text-right">{formatCurrency(leaf.price)}</TableCell>
+                                        <TableCell className="text-right">
+                                          <span className={low || out ? "font-semibold text-amber-700" : ""}>
+                                            {leaf.available}
+                                          </span>
+                                        </TableCell>
+                                        <TableCell className="text-right text-muted-foreground">{leaf.committed}</TableCell>
+                                        <TableCell className="text-right">
+                                          {canWrite ? (
+                                            <Input
+                                              type="number"
+                                              min="0"
+                                              step="1"
+                                              className="ml-auto w-20 text-right"
+                                              value={reorderEdits[leaf.variantId] ?? String(leaf.reorderPoint)}
+                                              disabled={savingReorder === leaf.variantId}
+                                              onChange={(e) =>
+                                                setReorderEdits((prev) => ({ ...prev, [leaf.variantId]: e.target.value }))
+                                              }
+                                              onBlur={() => saveReorderPoint(leaf)}
+                                            />
+                                          ) : (
+                                            leaf.reorderPoint
+                                          )}
+                                        </TableCell>
+                                        <TableCell className="text-right">
+                                          <div className="flex justify-end gap-1">
+                                            {canAdjust && (
+                                              <Button type="button" size="sm" variant="outline" onClick={() => openAdjust(target)}>
+                                                Adjust
+                                              </Button>
+                                            )}
+                                            {canWrite && (
+                                              <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => openEdit(product, color, leaf)}
+                                              >
+                                                Edit
+                                              </Button>
+                                            )}
+                                            {canDelete && (
+                                              <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() => {
+                                                  setFormError(null);
+                                                  setDeleteTarget(target);
+                                                }}
+                                              >
+                                                Delete
+                                              </Button>
+                                            )}
+                                          </div>
+                                        </TableCell>
+                                      </TableRow>
+                                    );
+                                  })}
+                                </TableBody>
+                              </Table>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
       </div>
 
       <div className="flex items-center justify-between text-sm text-muted-foreground">
         <span>
-          {total === 0 ? "0 items" : `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} of ${total}`}
+          {total === 0 ? "0 products" : `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} of ${total} products`}
         </span>
         <div className="flex gap-2">
           <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => goToPage(page - 1)}>
@@ -560,7 +697,7 @@ export function InventoryTable({
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Add item</DialogTitle>
-              <DialogDescription>Creates a new product and variant, managed in the Hub.</DialogDescription>
+              <DialogDescription>Creates a new product, color and size, managed in the Hub.</DialogDescription>
             </DialogHeader>
             <form onSubmit={submitAdd} className="space-y-4">
               <ItemFormFields form={addForm} setForm={setAddForm} showAvailable />
@@ -583,7 +720,9 @@ export function InventoryTable({
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Edit item</DialogTitle>
-              <DialogDescription>{variantLabel(editTarget)}</DialogDescription>
+              <DialogDescription>
+                {editTarget.productTitle} — {editTarget.color} / {editTarget.size}
+              </DialogDescription>
             </DialogHeader>
             <form onSubmit={submitEdit} className="space-y-4">
               <ItemFormFields form={editForm} setForm={setEditForm} showAvailable={false} />
@@ -607,7 +746,7 @@ export function InventoryTable({
             <DialogHeader>
               <DialogTitle>Delete item</DialogTitle>
               <DialogDescription>
-                Remove "{deleteTarget.productTitle ?? "this item"}" ({variantLabel(deleteTarget)}) from the Inventory
+                Remove "{deleteTarget.productTitle}" ({deleteTarget.color} / {deleteTarget.size}) from the Inventory
                 list? Stock and movement history are kept for records.
               </DialogDescription>
             </DialogHeader>
@@ -630,8 +769,7 @@ export function InventoryTable({
             <DialogHeader>
               <DialogTitle>Adjust stock</DialogTitle>
               <DialogDescription>
-                {adjustTarget.productTitle ? `${adjustTarget.productTitle} — ` : ""}
-                {variantLabel(adjustTarget)}
+                {adjustTarget.productTitle} — {adjustTarget.color} / {adjustTarget.size}
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={submitAdjust} className="space-y-4">
@@ -703,11 +841,11 @@ function ItemFormFields({
         <Input id="item-sku" value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="item-option1">Variant (e.g. color)</Label>
+        <Label htmlFor="item-option1">Color</Label>
         <Input id="item-option1" value={form.option1} onChange={(e) => setForm({ ...form, option1: e.target.value })} />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="item-option2">Variant (e.g. size)</Label>
+        <Label htmlFor="item-option2">Size</Label>
         <Input id="item-option2" value={form.option2} onChange={(e) => setForm({ ...form, option2: e.target.value })} />
       </div>
       <div className="space-y-2">
