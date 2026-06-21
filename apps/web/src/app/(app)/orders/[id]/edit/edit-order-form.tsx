@@ -23,6 +23,7 @@ interface ItemRow {
   key: string;
   variantId: string;
   quantity: string;
+  unitPrice: string;
 }
 
 function formatCurrency(value: number): string {
@@ -55,7 +56,7 @@ export function EditOrderForm({
 }: {
   orderId: string;
   variants: VariantOption[];
-  initialItems: { variantId: string; quantity: string }[];
+  initialItems: { variantId: string; quantity: string; unitPrice: string }[];
   initialShippingName: string | null;
   initialShippingPhone: string | null;
   initialShippingAddress: string | null;
@@ -75,8 +76,8 @@ export function EditOrderForm({
   const [discount, setDiscount] = React.useState(String(initialDiscount));
   const [items, setItems] = React.useState<ItemRow[]>(
     initialItems.length > 0
-      ? initialItems.map((i) => ({ key: nextKey(), variantId: i.variantId, quantity: i.quantity }))
-      : [{ key: nextKey(), variantId: "", quantity: "1" }],
+      ? initialItems.map((i) => ({ key: nextKey(), variantId: i.variantId, quantity: i.quantity, unitPrice: i.unitPrice }))
+      : [{ key: nextKey(), variantId: "", quantity: "1", unitPrice: "" }],
   );
 
   const [error, setError] = React.useState<string | null>(null);
@@ -87,13 +88,14 @@ export function EditOrderForm({
   const subtotal = items.reduce((sum, item) => {
     const variant = variantById.get(item.variantId);
     const qty = Number(item.quantity);
-    if (!variant || !Number.isFinite(qty) || qty <= 0) return sum;
-    return sum + variant.price * qty;
+    const price = item.unitPrice !== "" ? Number(item.unitPrice) : variant?.price;
+    if (!variant || !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price)) return sum;
+    return sum + (price as number) * qty;
   }, 0);
   const total = subtotal + (Number(shippingFee) || 0) - (Number(discount) || 0);
 
   function addItem() {
-    setItems((prev) => [...prev, { key: nextKey(), variantId: "", quantity: "1" }]);
+    setItems((prev) => [...prev, { key: nextKey(), variantId: "", quantity: "1", unitPrice: "" }]);
   }
 
   function removeItem(key: string) {
@@ -109,7 +111,11 @@ export function EditOrderForm({
 
     const normalizedItems = items
       .filter((i) => i.variantId)
-      .map((i) => ({ variant_id: i.variantId, quantity: Number(i.quantity) }));
+      .map((i) => ({
+        variant_id: i.variantId,
+        quantity: Number(i.quantity),
+        unit_price: i.unitPrice !== "" ? Number(i.unitPrice) : undefined,
+      }));
 
     if (normalizedItems.length === 0) {
       setError("Add at least one item.");
@@ -118,6 +124,10 @@ export function EditOrderForm({
     for (const item of normalizedItems) {
       if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
         setError("Quantities must be positive whole numbers.");
+        return;
+      }
+      if (item.unit_price !== undefined && (!Number.isFinite(item.unit_price) || item.unit_price < 0)) {
+        setError("Prices must be non-negative numbers.");
         return;
       }
     }
@@ -188,11 +198,21 @@ export function EditOrderForm({
             {items.map((item) => {
               const variant = variantById.get(item.variantId);
               const qty = Number(item.quantity) || 0;
+              const price = item.unitPrice !== "" ? Number(item.unitPrice) : variant?.price ?? 0;
               return (
                 <div key={item.key} className="flex items-end gap-2">
                   <div className="flex-1 space-y-2">
                     <Label>Variant</Label>
-                    <Select value={item.variantId} onChange={(e) => updateItem(item.key, { variantId: e.target.value })}>
+                    <Select
+                      value={item.variantId}
+                      onChange={(e) => {
+                        const nextVariant = variantById.get(e.target.value);
+                        updateItem(item.key, {
+                          variantId: e.target.value,
+                          unitPrice: nextVariant ? String(nextVariant.price) : "",
+                        });
+                      }}
+                    >
                       <option value="">Select a product…</option>
                       {variants.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -211,8 +231,19 @@ export function EditOrderForm({
                       onChange={(e) => updateItem(item.key, { quantity: e.target.value })}
                     />
                   </div>
+                  <div className="w-28 space-y-2">
+                    <Label>Price</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={item.unitPrice}
+                      placeholder={variant ? String(variant.price) : "0"}
+                      onChange={(e) => updateItem(item.key, { unitPrice: e.target.value })}
+                    />
+                  </div>
                   <div className="w-28 pb-2 text-right text-sm text-muted-foreground">
-                    {variant ? formatCurrency(variant.price * qty) : "—"}
+                    {variant ? formatCurrency(price * qty) : "—"}
                   </div>
                   <Button
                     type="button"

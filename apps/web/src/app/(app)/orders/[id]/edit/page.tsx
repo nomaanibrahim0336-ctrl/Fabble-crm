@@ -29,7 +29,7 @@ export default async function EditOrderPage({ params }: { params: { id: string }
 
   const { data: existingItems } = await supabase
     .from("order_items")
-    .select("variant_id, quantity")
+    .select("variant_id, quantity, unit_price")
     .eq("order_id", order.id);
 
   const { data: defaultLocation } = await supabase
@@ -75,7 +75,11 @@ export default async function EditOrderPage({ params }: { params: { id: string }
         variants={variantOptions}
         initialItems={(existingItems ?? [])
           .filter((i) => i.variant_id)
-          .map((i) => ({ variantId: i.variant_id as string, quantity: String(i.quantity) }))}
+          .map((i) => ({
+            variantId: i.variant_id as string,
+            quantity: String(i.quantity),
+            unitPrice: String(Number(i.unit_price ?? 0)),
+          }))}
         initialShippingName={order.shipping_name}
         initialShippingPhone={order.shipping_phone}
         initialShippingAddress={order.shipping_address}

@@ -17,6 +17,7 @@ const EDITABLE_STATUSES = new Set(["new", "confirming", "confirmed", "packed"]);
 interface ItemInput {
   variant_id: string;
   quantity: number;
+  unit_price?: number;
 }
 
 /**
@@ -147,15 +148,19 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     }
     itemInputs = [];
     for (const item of items as unknown[]) {
+      const record = item as Record<string, unknown>;
       if (
         !item ||
         typeof item !== "object" ||
-        typeof (item as Record<string, unknown>).variant_id !== "string" ||
-        typeof (item as Record<string, unknown>).quantity !== "number" ||
-        !Number.isInteger((item as Record<string, unknown>).quantity as number) ||
-        ((item as Record<string, unknown>).quantity as number) <= 0
+        typeof record.variant_id !== "string" ||
+        typeof record.quantity !== "number" ||
+        !Number.isInteger(record.quantity as number) ||
+        (record.quantity as number) <= 0
       ) {
         return apiError(400, "INVALID_BODY", "Each item needs a 'variant_id' and a positive integer 'quantity'.");
+      }
+      if ("unit_price" in record && (typeof record.unit_price !== "number" || record.unit_price < 0)) {
+        return apiError(400, "INVALID_BODY", "'unit_price' must be a non-negative number.");
       }
       itemInputs.push(item as unknown as ItemInput);
     }
@@ -170,8 +175,12 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   if (itemInputs) {
     // Aggregate by variant in case the same variant appears in multiple rows.
     const quantityByVariant = new Map<string, number>();
+    const priceOverrideByVariant = new Map<string, number>();
     for (const item of itemInputs) {
       quantityByVariant.set(item.variant_id, (quantityByVariant.get(item.variant_id) ?? 0) + item.quantity);
+      if (typeof item.unit_price === "number") {
+        priceOverrideByVariant.set(item.variant_id, item.unit_price);
+      }
     }
 
     const { data: variants, error: variantError } = await admin
@@ -228,7 +237,8 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 
     const orderItems = Array.from(quantityByVariant.entries()).map(([variantId, quantity]) => {
       const variant = variantById.get(variantId)!;
-      const unitPrice = typeof variant.price === "number" ? variant.price : Number(variant.price ?? 0);
+      const catalogPrice = typeof variant.price === "number" ? variant.price : Number(variant.price ?? 0);
+      const unitPrice = priceOverrideByVariant.get(variantId) ?? catalogPrice;
       const product = variant.products as { title: string | null } | null;
       const parts = [variant.option1, variant.option2].filter(Boolean);
       const title = [product?.title, parts.length > 0 ? parts.join(" / ") : null].filter(Boolean).join(" — ");
