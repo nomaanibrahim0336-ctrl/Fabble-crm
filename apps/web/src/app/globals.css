@@ -174,3 +174,52 @@
     transform: translateY(0);
   }
 }
+
+/* Sliding tab indicator: gradient pill that glides between tabs. */
+.tab-indicator {
+  background-image: linear-gradient(135deg, var(--brand-blue-light), var(--brand-blue-dark));
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+  transition:
+    left 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    top 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Thunder loader: a bolt that flickers and pulses like it's charging. */
+.thunder-loader {
+  animation: thunder-flash 0.9s ease-in-out infinite;
+}
+.thunder-loader-glow {
+  filter: drop-shadow(0 0 5px rgba(59, 130, 246, 0.85));
+}
+@keyframes thunder-flash {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  45% {
+    opacity: 0.4;
+    transform: scale(0.9) rotate(-3deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.08) rotate(2deg);
+  }
+}
+
+/* Respect users who prefer less motion: neutralise the heavier effects. */
+@media (prefers-reduced-motion: reduce) {
+  .thunder-loader,
+  .tab-indicator,
+  .animate-fade-in,
+  .dash-item,
+  .stat-card,
+  .hover-lift,
+  .nav-link,
+  .btn-gradient {
+    animation: none !important;
+    transition: none !important;
+  }
+}

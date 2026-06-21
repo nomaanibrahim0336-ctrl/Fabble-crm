@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { COD_RISK_SCORE_LABELS, COD_RISK_SCORES, type CodRiskScore } from "@fabble/shared";
 
@@ -12,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { ThunderLoader } from "@/components/ui/thunder-loader";
 
 async function patchJson(
   url: string,
@@ -148,7 +148,7 @@ export function CustomerProfile({
       )}
       {saved && !error && <p className="text-sm text-emerald-700">Saved.</p>}
       <Button size="sm" onClick={save} disabled={saving}>
-        {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+        {saving ? <ThunderLoader className="mr-2 h-4 w-4" /> : null}
         {saving ? "Saving…" : "Save"}
       </Button>
     </div>

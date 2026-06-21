@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 
 import { OrdersKanban, type KanbanColumn } from "./orders-kanban";
 import { OrdersTable, type OrderRow } from "./orders-table";
+import { OrdersViewToggle } from "./orders-view-toggle";
 
 export const metadata = { title: "Orders" };
 export const dynamic = "force-dynamic";
@@ -64,14 +65,7 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
   const exportHref = `/api/orders/export?${exportParams.toString()}`;
 
   const viewToggle = (
-    <div className="flex gap-1 rounded-md border p-1">
-      <Button asChild variant={view === "table" ? "default" : "ghost"} size="sm">
-        <Link href={tableHref}>Table</Link>
-      </Button>
-      <Button asChild variant={view === "kanban" ? "default" : "ghost"} size="sm">
-        <Link href={kanbanHref}>Kanban</Link>
-      </Button>
-    </div>
+    <OrdersViewToggle view={view === "kanban" ? "kanban" : "table"} tableHref={tableHref} kanbanHref={kanbanHref} />
   );
 
   const actions = (

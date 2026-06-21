@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { ImagePlus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ThunderLoader } from "@/components/ui/thunder-loader";
 
 interface BrandingFormProps {
   initialName: string;
@@ -215,7 +216,7 @@ export function BrandingForm({
                 disabled={uploading}
                 onClick={() => fileRef.current?.click()}
               >
-                {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+                {uploading ? <ThunderLoader className="h-4 w-4" /> : <ImagePlus className="h-4 w-4" />}
                 {logoUrl ? "Replace logo" : "Upload logo"}
               </Button>
               {logoUrl ? (
@@ -264,7 +265,7 @@ export function BrandingForm({
                 disabled={bgUploading}
                 onClick={() => bgFileRef.current?.click()}
               >
-                {bgUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+                {bgUploading ? <ThunderLoader className="h-4 w-4" /> : <ImagePlus className="h-4 w-4" />}
                 {backgroundImageUrl ? "Replace image" : "Upload image"}
               </Button>
               {backgroundImageUrl ? (
@@ -329,7 +330,7 @@ export function BrandingForm({
               />
             </div>
             <Button type="submit" disabled={savingText} className="gap-2">
-              {savingText ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {savingText ? <ThunderLoader className="h-4 w-4" /> : null}
               Save changes
             </Button>
           </form>

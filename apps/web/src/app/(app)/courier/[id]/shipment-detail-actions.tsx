@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   COURIER_LABELS,
@@ -26,6 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { ThunderLoader } from "@/components/ui/thunder-loader";
 
 async function postJson(
   url: string,
@@ -255,7 +255,7 @@ export function ShipmentDetailActions({
         <div className="flex flex-wrap gap-2">
           {canRefresh && cnNumber && (
             <Button type="button" size="sm" variant="outline" disabled={pending} onClick={refreshTracking}>
-              {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {pending ? <ThunderLoader className="mr-2 h-4 w-4" /> : null}
               {pending ? "Refreshing…" : "Refresh tracking"}
             </Button>
           )}
@@ -462,7 +462,7 @@ export function ShipmentDetailActions({
                   Cancel
                 </Button>
                 <Button type="submit" disabled={pending}>
-                  {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {pending ? <ThunderLoader className="mr-2 h-4 w-4" /> : null}
                   {pending ? "Saving…" : "Save changes"}
                 </Button>
               </DialogFooter>

@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { FileText, Loader2 } from "lucide-react";
+import { FileText } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ThunderLoader } from "@/components/ui/thunder-loader";
 import {
   Table,
   TableBody,
@@ -72,7 +73,7 @@ export function TemplatesTable({ templates, canEdit }: TemplatesTableProps) {
       {canEdit && (
         <div className="flex items-center gap-3">
           <Button onClick={handleSync} disabled={syncing}>
-            {syncing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {syncing ? <ThunderLoader className="mr-2 h-4 w-4" /> : null}
             {syncing ? "Syncing…" : "Sync from WhatsApp"}
           </Button>
           {error && (

@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ThunderLoader } from "@/components/ui/thunder-loader";
 import {
   Table,
   TableBody,
@@ -243,7 +243,7 @@ export function AdsTable({
                 Cancel
               </Button>
               <Button onClick={confirmStatusToggle} disabled={busyId === statusTarget.id}>
-                {busyId === statusTarget.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                {busyId === statusTarget.id ? <ThunderLoader className="mr-2 h-4 w-4" /> : null}
                 {busyId === statusTarget.id ? "Saving…" : "Confirm"}
               </Button>
             </DialogFooter>
@@ -359,7 +359,7 @@ function BudgetDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {saving ? <ThunderLoader className="mr-2 h-4 w-4" /> : null}
               {saving ? "Saving…" : "Save"}
             </Button>
           </DialogFooter>

@@ -3,7 +3,6 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   COURIER_LABELS,
@@ -27,7 +26,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import type { BookableCourier } from "@/lib/couriers";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import {
   Table,
   TableBody,
@@ -36,6 +35,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ThunderLoader } from "@/components/ui/thunder-loader";
+import type { BookableCourier } from "@/lib/couriers";
 
 async function postJson(
   url: string,
@@ -446,20 +447,9 @@ export function CourierTable({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
-          <Button
-            key={t.key}
-            type="button"
-            size="sm"
-            variant={tab === t.key ? "default" : "outline"}
-            onClick={() => goToTab(t.key)}
-          >
-            {t.label}
-          </Button>
-        ))}
-      </div>
+      <SlidingTabs tabs={TABS} active={tab} onSelect={goToTab} />
 
+      <div key={tab} className="animate-fade-in space-y-4">
       {tab === "performance" ? (
         <>
           <p className="text-sm text-muted-foreground">
@@ -481,6 +471,7 @@ export function CourierTable({
       {tab === "all" && (
         <div className="flex justify-end gap-2">
           <Button type="button" size="sm" variant="outline" disabled={syncing} onClick={syncNow}>
+            {syncing ? <ThunderLoader className="mr-2 h-4 w-4" /> : null}
             {syncing ? "Syncing…" : "Sync now"}
           </Button>
           {canWrite && (
@@ -849,7 +840,7 @@ export function CourierTable({
                   Cancel
                 </Button>
                 <Button type="submit" disabled={pending}>
-                  {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {pending ? <ThunderLoader className="mr-2 h-4 w-4" /> : null}
                   {pending ? "Saving…" : "Add shipment"}
                 </Button>
               </DialogFooter>
@@ -991,7 +982,7 @@ export function CourierTable({
                   Cancel
                 </Button>
                 <Button type="submit" disabled={pending}>
-                  {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {pending ? <ThunderLoader className="mr-2 h-4 w-4" /> : null}
                   {pending ? "Saving…" : "Save changes"}
                 </Button>
               </DialogFooter>
@@ -1024,6 +1015,7 @@ export function CourierTable({
       </Dialog>
         </>
       )}
+      </div>
     </div>
   );
 }
