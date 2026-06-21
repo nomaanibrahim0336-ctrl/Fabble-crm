@@ -254,6 +254,11 @@ export class LeopardsClient {
     return (result.city_list ?? []).map((c) => ({ id: c.city_id, name: c.city_name ?? "" }));
   }
 
+  /** TEMP debug helper — returns the raw, unmapped `getAllCities` payload so the real field names can be inspected. */
+  async getRawCities(): Promise<unknown> {
+    return this.post("getAllCities", {});
+  }
+
   /** Best-effort fuzzy match of a free-text city name against the Leopards city list. */
   async findCityId(cityName: string): Promise<string | null> {
     const cities = await this.getCities();
