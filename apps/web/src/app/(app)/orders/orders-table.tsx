@@ -439,9 +439,13 @@ export function OrdersTable({
               </TableRow>
             ) : (
               orders.map((order) => (
-                <TableRow key={order.id}>
+                <TableRow
+                  key={order.id}
+                  className="cursor-pointer"
+                  onClick={() => router.push(`/orders/${order.id}`)}
+                >
                   {canManage && (
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
                         aria-label={`Select order ${order.order_number ?? order.id}`}
@@ -451,7 +455,11 @@ export function OrdersTable({
                     </TableCell>
                   )}
                   <TableCell className="font-medium">
-                    <Link href={`/orders/${order.id}`} className="hover:underline">
+                    <Link
+                      href={`/orders/${order.id}`}
+                      className="hover:underline"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       {order.order_number ?? order.id.slice(0, 8)}
                     </Link>
                   </TableCell>
