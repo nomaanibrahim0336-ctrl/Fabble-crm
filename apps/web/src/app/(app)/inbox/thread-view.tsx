@@ -145,8 +145,14 @@ export function ThreadView({
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${conversation.id}` },
-        (payload) => {
+        async (payload) => {
           const row = payload.new as Message;
+          if (row.media_url) {
+            const { data: signed } = await supabase.storage
+              .from("whatsapp-media")
+              .createSignedUrl(row.media_url, 3600);
+            row.media_url = signed?.signedUrl ?? null;
+          }
           setMessages((prev) => (prev.some((m) => m.id === row.id) ? prev : [...prev, row]));
         },
       )
@@ -313,12 +319,22 @@ export function ThreadView({
                   >
                     {message.type === "template" ? (
                       <p className="text-xs italic opacity-80">Template: {message.body}</p>
+                    ) : message.media_url && (message.type === "image" || message.type === "sticker") ? (
+                      <a href={message.media_url} target="_blank" rel="noreferrer">
+                        <img
+                          src={message.media_url}
+                          alt={message.type}
+                          className="max-h-48 max-w-full rounded-md object-contain"
+                        />
+                      </a>
                     ) : message.media_url ? (
                       <a href={message.media_url} target="_blank" rel="noreferrer" className="underline">
                         {message.body || "View attachment"}
                       </a>
-                    ) : (
+                    ) : message.body ? (
                       <p className="whitespace-pre-wrap">{message.body}</p>
+                    ) : (
+                      <p className="italic opacity-70">{message.type ? `[${message.type}]` : "[empty message]"}</p>
                     )}
                     <div className="mt-1 flex items-center justify-end gap-1 text-[10px] opacity-70">
                       <span>{formatTime(message.sent_at ?? message.created_at)}</span>

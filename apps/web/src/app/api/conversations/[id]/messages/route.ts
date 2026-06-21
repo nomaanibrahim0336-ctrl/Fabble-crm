@@ -49,6 +49,16 @@ export async function GET(_request: Request, { params }: RouteContext) {
     return apiError(500, "DB_ERROR", error.message);
   }
 
+  const signedMessages = await Promise.all(
+    (messages ?? []).map(async (message) => {
+      if (!message.media_url) return message;
+      const { data: signed } = await supabase.storage
+        .from("whatsapp-media")
+        .createSignedUrl(message.media_url, 3600);
+      return { ...message, media_url: signed?.signedUrl ?? null };
+    }),
+  );
+
   let recentOrders: unknown[] = [];
   if (conversation.customer_id) {
     const { data: orders } = await supabase
@@ -68,7 +78,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
 
   return NextResponse.json({
     conversation,
-    messages: messages ?? [],
+    messages: signedMessages,
     recent_orders: recentOrders,
     within_whatsapp_window: isWithinWhatsAppWindow(conversation.last_inbound_at),
   });
