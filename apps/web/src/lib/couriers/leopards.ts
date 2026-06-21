@@ -251,7 +251,7 @@ export class LeopardsClient {
     if (!result.status) {
       throw new Error(result.error || "Failed to load Leopards city list.");
     }
-    return (result.city_list ?? []).map((c) => ({ id: c.city_id, name: c.city_name }));
+    return (result.city_list ?? []).map((c) => ({ id: c.city_id, name: c.city_name ?? "" }));
   }
 
   /** Best-effort fuzzy match of a free-text city name against the Leopards city list. */
