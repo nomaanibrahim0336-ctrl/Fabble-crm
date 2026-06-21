@@ -246,17 +246,12 @@ export class LeopardsClient {
     const result = await this.post<{
       status: number;
       error?: string;
-      city_list?: { city_id: string; city_name: string }[];
+      city_list?: { id: number; name: string }[];
     }>("getAllCities", {});
     if (!result.status) {
       throw new Error(result.error || "Failed to load Leopards city list.");
     }
-    return (result.city_list ?? []).map((c) => ({ id: c.city_id, name: c.city_name ?? "" }));
-  }
-
-  /** TEMP debug helper — returns the raw, unmapped `getAllCities` payload so the real field names can be inspected. */
-  async getRawCities(): Promise<unknown> {
-    return this.post("getAllCities", {});
+    return (result.city_list ?? []).map((c) => ({ id: String(c.id), name: c.name ?? "" }));
   }
 
   /** Best-effort fuzzy match of a free-text city name against the Leopards city list. */
