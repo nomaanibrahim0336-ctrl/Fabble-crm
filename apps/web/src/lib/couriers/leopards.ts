@@ -194,6 +194,25 @@ export class LeopardsClient {
     private readonly apiPassword: string,
   ) {}
 
+  /** Parses a Leopards response, raising an error that includes the response body when the request failed. */
+  private async parseResponse<T>(path: string, response: Response): Promise<T> {
+    const text = await response.text();
+    const json = (() => {
+      try {
+        return JSON.parse(text) as T;
+      } catch {
+        return null;
+      }
+    })();
+    if (!response.ok || json === null) {
+      const detail = text.trim().slice(0, 500);
+      throw new Error(
+        `Leopards API request to ${path} failed (${response.status}).${detail ? ` ${detail}` : ""}`,
+      );
+    }
+    return json;
+  }
+
   private async post<T>(path: string, params: Record<string, string>): Promise<T> {
     const body = new URLSearchParams({
       api_key: this.apiKey,
@@ -205,11 +224,7 @@ export class LeopardsClient {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: body.toString(),
     });
-    const json = (await response.json().catch(() => null)) as T | null;
-    if (!response.ok || json === null) {
-      throw new Error(`Leopards API request to ${path} failed (${response.status}).`);
-    }
-    return json;
+    return this.parseResponse<T>(path, response);
   }
 
   /** GET-with-querystring variant, used by the read-only reporting/status endpoints. */
@@ -220,11 +235,7 @@ export class LeopardsClient {
       ...params,
     });
     const response = await fetch(`${LEOPARDS_BASE_URL}/${path}/format/json/?${query.toString()}`);
-    const json = (await response.json().catch(() => null)) as T | null;
-    if (!response.ok || json === null) {
-      throw new Error(`Leopards API request to ${path} failed (${response.status}).`);
-    }
-    return json;
+    return this.parseResponse<T>(path, response);
   }
 
   /** Raw-JSON-body variant, used by the endpoints whose payload is a nested object/array. */
@@ -234,11 +245,7 @@ export class LeopardsClient {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ api_key: this.apiKey, api_password: this.apiPassword, ...body }),
     });
-    const json = (await response.json().catch(() => null)) as T | null;
-    if (!response.ok || json === null) {
-      throw new Error(`Leopards API request to ${path} failed (${response.status}).`);
-    }
-    return json;
+    return this.parseResponse<T>(path, response);
   }
 
   /** `getAllCities/format/json/` — used to map our free-text city to a Leopards city ID. */
