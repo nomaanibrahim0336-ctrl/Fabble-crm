@@ -723,7 +723,9 @@ export function CourierTable({
             <DialogHeader>
               <DialogTitle>Add shipment</DialogTitle>
               <DialogDescription>
-                Manually record a courier booking against an existing order (e.g. an offline booking).
+                Manually push a booking to the courier&apos;s portal for an existing order. Leave CN number blank to
+                book live with the courier using the details below; fill it in instead to just record a booking
+                that was already made elsewhere.
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={submitAdd} className="space-y-4">
@@ -752,7 +754,15 @@ export function CourierTable({
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="add-status">Status</Label>
+                  <Label htmlFor="add-cn">CN number (leave blank to book live)</Label>
+                  <Input
+                    id="add-cn"
+                    value={addForm.cn_number}
+                    onChange={(e) => setAddForm({ ...addForm, cn_number: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="add-status">Status (ignored if booking live)</Label>
                   <Select
                     id="add-status"
                     value={addForm.status}
@@ -765,14 +775,6 @@ export function CourierTable({
                       </option>
                     ))}
                   </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="add-cn">CN number</Label>
-                  <Input
-                    id="add-cn"
-                    value={addForm.cn_number}
-                    onChange={(e) => setAddForm({ ...addForm, cn_number: e.target.value })}
-                  />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="add-cod">COD amount</Label>

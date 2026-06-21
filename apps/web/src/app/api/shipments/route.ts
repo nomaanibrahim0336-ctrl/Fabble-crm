@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
-import { COURIERS, SHIPMENT_STATUSES, type Courier, type ShipmentStatus } from "@fabble/shared";
+import { canTransitionOrderStatus, COURIERS, SHIPMENT_STATUSES, type Courier, type ShipmentStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import {
+  bookCourierShipment,
+  CourierUnavailableError,
+  UnknownCityError,
+  type BookableCourier,
+  type CourierBookingResult,
+} from "@/lib/couriers";
 import { createClient } from "@/lib/supabase/server";
+
+const BOOKABLE_COURIERS: BookableCourier[] = ["leopards", "postex", "tcs", "trax"];
 
 export const dynamic = "force-dynamic";
 
@@ -66,11 +75,20 @@ export async function GET(request: Request) {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * POST /api/shipments — manually record a shipment against an order (e.g. an
- * offline courier booking entered after the fact). Most shipments are
- * created via `/api/orders/:id/book-courier`; this covers the manual path.
+ * POST /api/shipments — create a shipment for an order from the Courier
+ * module's "Add shipment" dialog. This is the manual path to push a booking
+ * to the courier's portal when it wasn't booked through the normal
+ * packed→booked order flow (e.g. the order's own shipping address is
+ * incomplete, or the booking needs different consignee details).
  *
- * Body: `{ order_ref: string, courier: Courier, cn_number?, cod_amount?, status?, weight_grams?, pieces? }`.
+ * If no `cn_number` is supplied and the courier is one we can book live
+ * (Leopards/PostEx/TCS/Trax), this calls the courier's booking API using the
+ * entered customer fields (falling back to the order's shipping_* columns)
+ * and stores the CN number / label URL it returns. If `cn_number` is
+ * supplied, the shipment is recorded as-is without calling the courier (e.g.
+ * a booking already made outside the CRM).
+ *
+ * Body: `{ order_ref, courier, cn_number?, cod_amount?, status?, weight_grams?, pieces?, customer_address?, customer_phone?, customer_city?, shipper_name?, shipper_phone?, shipper_address?, shipper_city? }`.
  * `order_ref` may be an order id (uuid) or an order number.
  */
 export async function POST(request: Request) {
@@ -113,36 +131,91 @@ export async function POST(request: Request) {
     stringFields[field] = typeof value === "string" && value.trim() ? value.trim() : null;
   }
 
+  const courier = body!.courier as Courier;
+  const manualCnNumber = typeof body?.cn_number === "string" && body.cn_number.trim() ? body.cn_number.trim() : null;
+
   const supabase = createClient();
   const { data: order, error: orderError } = await supabase
     .from("orders")
-    .select("id, order_number")
+    .select("id, order_number, status, total, shipping_name, shipping_phone, shipping_address, shipping_city")
     .eq(UUID_RE.test(orderRef) ? "id" : "order_number", orderRef)
     .maybeSingle();
   if (orderError) return apiError(500, "DB_ERROR", orderError.message);
   if (!order) return apiError(404, "NOT_FOUND", "No order matches that order number or id.");
 
+  let cnNumber = manualCnNumber;
+  let labelUrl: string | null = null;
+  let finalStatus = status ?? null;
+  let finalCodAmount = codAmount ?? null;
+  let timelineEvent = "shipment_added";
+
+  if (!manualCnNumber && BOOKABLE_COURIERS.includes(courier as BookableCourier)) {
+    const consigneeName = order.shipping_name;
+    const consigneePhone = stringFields.customer_phone || order.shipping_phone;
+    const consigneeAddress = stringFields.customer_address || order.shipping_address;
+    const shippingCity = stringFields.customer_city || order.shipping_city;
+    if (!consigneeName || !consigneePhone || !consigneeAddress || !shippingCity) {
+      return apiError(
+        400,
+        "INCOMPLETE_SHIPPING",
+        "Customer name, contact, address and city are required to book with the courier (fill in the customer fields, or complete the order's shipping address).",
+      );
+    }
+    if (!weightGrams) {
+      return apiError(400, "INVALID_BODY", "'weight_grams' is required to book with the courier.");
+    }
+
+    let booking: CourierBookingResult;
+    try {
+      booking = await bookCourierShipment(supabase, courier as BookableCourier, {
+        consigneeName,
+        consigneePhone,
+        consigneeAddress,
+        shippingCity,
+        codAmount: finalCodAmount ?? Number(order.total ?? 0),
+        weightGrams,
+        pieces,
+        orderRef: order.order_number ?? order.id,
+      });
+    } catch (err) {
+      if (err instanceof CourierUnavailableError) return apiError(503, "COURIER_UNAVAILABLE", err.message);
+      if (err instanceof UnknownCityError) return apiError(400, "UNKNOWN_CITY", err.message);
+      return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Courier booking failed.");
+    }
+
+    cnNumber = booking.cnNumber;
+    labelUrl = booking.labelUrl;
+    finalStatus = "booked";
+    finalCodAmount = finalCodAmount ?? Number(order.total ?? 0);
+    timelineEvent = "shipment_booked";
+  }
+
   const { data: shipment, error: insertError } = await supabase
     .from("shipments")
     .insert({
       order_id: order.id,
-      courier: body!.courier,
-      cn_number: typeof body?.cn_number === "string" && body.cn_number.trim() ? body.cn_number.trim() : null,
-      cod_amount: codAmount ?? null,
+      courier,
+      cn_number: cnNumber,
+      label_url: labelUrl,
+      cod_amount: finalCodAmount,
       weight_grams: weightGrams ?? null,
       pieces,
-      status: status ?? null,
-      status_raw: status ? String(status) : null,
+      status: finalStatus,
+      status_raw: finalStatus ? String(finalStatus) : null,
       ...stringFields,
     })
     .select("*")
     .single();
   if (insertError) return apiError(500, "DB_ERROR", insertError.message);
 
+  if (timelineEvent === "shipment_booked" && canTransitionOrderStatus(order.status, "booked")) {
+    await supabase.from("orders").update({ status: "booked" }).eq("id", order.id);
+  }
+
   await supabase.from("order_timeline").insert({
     order_id: order.id,
-    event: "shipment_added",
-    detail: { courier: body!.courier, cn_number: shipment.cn_number },
+    event: timelineEvent,
+    detail: { courier, cn_number: shipment.cn_number },
     actor: `user:${check.auth.user.id}`,
   });
 
