@@ -87,6 +87,8 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
           filters={{ status: "", courier: "" }}
           tab={tab}
           canSettle={can(auth.profile.role, "cod.settle")}
+          canWrite={can(auth.profile.role, "orders.write")}
+          canDelete={can(auth.profile.role, "orders.delete")}
           actionRequired={
             adviceError ? (
               <p className="text-sm text-destructive">{adviceError}</p>
@@ -111,6 +113,8 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
           filters={{ status: "", courier: "" }}
           tab={tab}
           canSettle={can(auth.profile.role, "cod.settle")}
+          canWrite={can(auth.profile.role, "orders.write")}
+          canDelete={can(auth.profile.role, "orders.delete")}
         />
       </div>
     );
@@ -145,6 +149,8 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
           filters={{ status: "", courier: "" }}
           tab={tab}
           canSettle={can(auth.profile.role, "cod.settle")}
+          canWrite={can(auth.profile.role, "orders.write")}
+          canDelete={can(auth.profile.role, "orders.delete")}
           performance={<CourierPerformanceTable rows={performanceRows} />}
         />
       </div>
@@ -188,6 +194,8 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
         filters={{ status: status ?? "", courier: courier ?? "", from: dateFrom ?? "", to: dateTo ?? "" }}
         tab={tab}
         canSettle={can(auth.profile.role, "cod.settle")}
+        canWrite={can(auth.profile.role, "orders.write")}
+        canDelete={can(auth.profile.role, "orders.delete")}
       />
     </div>
   );

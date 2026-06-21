@@ -14,7 +14,16 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import {
   Table,
@@ -24,6 +33,48 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+
+async function postJson(
+  url: string,
+  method: "POST" | "PATCH" | "DELETE",
+  body?: unknown,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const response = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (response.ok) return { ok: true };
+    const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+    return { ok: false, error: payload?.error?.message ?? `Request failed (${response.status}).` };
+  } catch {
+    return { ok: false, error: "Network error — please try again." };
+  }
+}
+
+interface AddShipmentForm {
+  order_ref: string;
+  courier: Courier;
+  cn_number: string;
+  status: ShipmentStatus | "";
+  cod_amount: string;
+}
+
+const EMPTY_ADD_FORM: AddShipmentForm = {
+  order_ref: "",
+  courier: "leopards",
+  cn_number: "",
+  status: "",
+  cod_amount: "",
+};
+
+interface EditShipmentForm {
+  courier: Courier;
+  cn_number: string;
+  status: ShipmentStatus | "";
+  cod_amount: string;
+}
 
 import { BillingPanel } from "./billing-panel";
 import { LoadsheetPanel } from "./loadsheet-panel";
@@ -97,6 +148,8 @@ export function CourierTable({
   filters,
   tab,
   canSettle,
+  canWrite,
+  canDelete,
   performance,
   actionRequired,
 }: {
@@ -107,6 +160,8 @@ export function CourierTable({
   filters: { status: string; courier: string; from?: string; to?: string };
   tab: TabKey;
   canSettle: boolean;
+  canWrite: boolean;
+  canDelete: boolean;
   /** Rendered instead of the shipments table when `tab === "performance"`. */
   performance?: React.ReactNode;
   /** Rendered instead of the shipments table when `tab === "action-required"`. */
@@ -125,6 +180,92 @@ export function CourierTable({
   const [syncing, setSyncing] = React.useState(false);
   const [cancellingId, setCancellingId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+
+  const [addOpen, setAddOpen] = React.useState(false);
+  const [addForm, setAddForm] = React.useState<AddShipmentForm>(EMPTY_ADD_FORM);
+
+  const [editTarget, setEditTarget] = React.useState<ShipmentRow | null>(null);
+  const [editForm, setEditForm] = React.useState<EditShipmentForm>({
+    courier: "leopards",
+    cn_number: "",
+    status: "",
+    cod_amount: "",
+  });
+
+  const [deleteTarget, setDeleteTarget] = React.useState<ShipmentRow | null>(null);
+
+  const [pending, setPending] = React.useState(false);
+  const [formError, setFormError] = React.useState<string | null>(null);
+
+  function openEdit(shipment: ShipmentRow) {
+    setFormError(null);
+    setEditForm({
+      courier: shipment.courier,
+      cn_number: shipment.cn_number ?? "",
+      status: shipment.status ?? "",
+      cod_amount: shipment.cod_amount === null ? "" : String(shipment.cod_amount),
+    });
+    setEditTarget(shipment);
+  }
+
+  async function submitAdd(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!addForm.order_ref.trim()) {
+      setFormError("Order number or id is required.");
+      return;
+    }
+    setFormError(null);
+    setPending(true);
+    const result = await postJson("/api/shipments", "POST", {
+      order_ref: addForm.order_ref.trim(),
+      courier: addForm.courier,
+      cn_number: addForm.cn_number.trim() || null,
+      status: addForm.status || null,
+      ...(addForm.cod_amount !== "" ? { cod_amount: Number(addForm.cod_amount) } : {}),
+    });
+    setPending(false);
+    if (!result.ok) {
+      setFormError(result.error ?? "Something went wrong.");
+      return;
+    }
+    setAddOpen(false);
+    setAddForm(EMPTY_ADD_FORM);
+    router.refresh();
+  }
+
+  async function submitEdit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editTarget) return;
+    setFormError(null);
+    setPending(true);
+    const result = await postJson(`/api/shipments/${editTarget.id}`, "PATCH", {
+      courier: editForm.courier,
+      cn_number: editForm.cn_number.trim() || null,
+      status: editForm.status || null,
+      ...(editForm.cod_amount !== "" ? { cod_amount: Number(editForm.cod_amount) } : {}),
+    });
+    setPending(false);
+    if (!result.ok) {
+      setFormError(result.error ?? "Something went wrong.");
+      return;
+    }
+    setEditTarget(null);
+    router.refresh();
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setPending(true);
+    setFormError(null);
+    const result = await postJson(`/api/shipments/${deleteTarget.id}`, "DELETE");
+    setPending(false);
+    if (!result.ok) {
+      setFormError(result.error ?? "Something went wrong.");
+      return;
+    }
+    setDeleteTarget(null);
+    router.refresh();
+  }
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -260,10 +401,23 @@ export function CourierTable({
       ) : (
         <>
       {tab === "all" && (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
           <Button type="button" size="sm" variant="outline" disabled={syncing} onClick={syncNow}>
             {syncing ? "Syncing…" : "Sync now"}
           </Button>
+          {canWrite && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setFormError(null);
+                setAddForm(EMPTY_ADD_FORM);
+                setAddOpen(true);
+              }}
+            >
+              Add shipment
+            </Button>
+          )}
         </div>
       )}
 
@@ -432,17 +586,40 @@ export function CourierTable({
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">{formatDate(shipment.created_at)}</TableCell>
                     <TableCell className="text-right">
-                      {canCancel && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={cancellingId === shipment.id}
-                          onClick={() => cancelShipment(shipment.id)}
-                        >
-                          {cancellingId === shipment.id ? "Cancelling…" : "Cancel"}
+                      <div className="flex justify-end gap-1">
+                        <Button asChild type="button" size="sm" variant="outline">
+                          <Link href={`/courier/${shipment.id}`}>View</Link>
                         </Button>
-                      )}
+                        {canCancel && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={cancellingId === shipment.id}
+                            onClick={() => cancelShipment(shipment.id)}
+                          >
+                            {cancellingId === shipment.id ? "Cancelling…" : "Cancel"}
+                          </Button>
+                        )}
+                        {canWrite && (
+                          <Button type="button" size="sm" variant="outline" onClick={() => openEdit(shipment)}>
+                            Edit
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setFormError(null);
+                              setDeleteTarget(shipment);
+                            }}
+                          >
+                            Delete
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 );
@@ -473,6 +650,186 @@ export function CourierTable({
           </Button>
         </div>
       </div>
+
+      <Dialog open={addOpen} onOpenChange={(open) => !pending && setAddOpen(open)}>
+        {addOpen && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Add shipment</DialogTitle>
+              <DialogDescription>
+                Manually record a courier booking against an existing order (e.g. an offline booking).
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={submitAdd} className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="add-order-ref">Order number or id</Label>
+                  <Input
+                    id="add-order-ref"
+                    value={addForm.order_ref}
+                    onChange={(e) => setAddForm({ ...addForm, order_ref: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="add-courier">Courier</Label>
+                  <Select
+                    id="add-courier"
+                    value={addForm.courier}
+                    onChange={(e) => setAddForm({ ...addForm, courier: e.target.value as Courier })}
+                  >
+                    {COURIERS.map((c) => (
+                      <option key={c} value={c}>
+                        {COURIER_LABELS[c]}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="add-status">Status</Label>
+                  <Select
+                    id="add-status"
+                    value={addForm.status}
+                    onChange={(e) => setAddForm({ ...addForm, status: e.target.value as ShipmentStatus })}
+                  >
+                    <option value="">—</option>
+                    {SHIPMENT_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {SHIPMENT_STATUS_LABELS[s]}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="add-cn">CN number</Label>
+                  <Input
+                    id="add-cn"
+                    value={addForm.cn_number}
+                    onChange={(e) => setAddForm({ ...addForm, cn_number: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="add-cod">COD amount</Label>
+                  <Input
+                    id="add-cod"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={addForm.cod_amount}
+                    onChange={(e) => setAddForm({ ...addForm, cod_amount: e.target.value })}
+                  />
+                </div>
+              </div>
+              {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setAddOpen(false)} disabled={pending}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={pending}>
+                  {pending ? "Saving…" : "Add shipment"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog open={editTarget !== null} onOpenChange={(open) => !pending && !open && setEditTarget(null)}>
+        {editTarget && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Edit shipment</DialogTitle>
+              <DialogDescription>
+                {editTarget.orders?.order_number ?? editTarget.order_id.slice(0, 8)} — {editTarget.cn_number ?? "no CN yet"}
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={submitEdit} className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="edit-courier">Courier</Label>
+                  <Select
+                    id="edit-courier"
+                    value={editForm.courier}
+                    onChange={(e) => setEditForm({ ...editForm, courier: e.target.value as Courier })}
+                  >
+                    {COURIERS.map((c) => (
+                      <option key={c} value={c}>
+                        {COURIER_LABELS[c]}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-status">Status</Label>
+                  <Select
+                    id="edit-status"
+                    value={editForm.status}
+                    onChange={(e) => setEditForm({ ...editForm, status: e.target.value as ShipmentStatus })}
+                  >
+                    <option value="">—</option>
+                    {SHIPMENT_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {SHIPMENT_STATUS_LABELS[s]}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-cn">CN number</Label>
+                  <Input
+                    id="edit-cn"
+                    value={editForm.cn_number}
+                    onChange={(e) => setEditForm({ ...editForm, cn_number: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-cod">COD amount</Label>
+                  <Input
+                    id="edit-cod"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={editForm.cod_amount}
+                    onChange={(e) => setEditForm({ ...editForm, cod_amount: e.target.value })}
+                  />
+                </div>
+              </div>
+              {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setEditTarget(null)} disabled={pending}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={pending}>
+                  {pending ? "Saving…" : "Save changes"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog open={deleteTarget !== null} onOpenChange={(open) => !pending && !open && setDeleteTarget(null)}>
+        {deleteTarget && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Delete shipment</DialogTitle>
+              <DialogDescription>
+                Permanently remove this shipment record
+                {deleteTarget.cn_number ? ` (CN ${deleteTarget.cn_number})` : ""}? This cannot be undone.
+              </DialogDescription>
+            </DialogHeader>
+            {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)} disabled={pending}>
+                Cancel
+              </Button>
+              <Button type="button" variant="destructive" disabled={pending} onClick={confirmDelete}>
+                {pending ? "Deleting…" : "Delete"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
         </>
       )}
     </div>

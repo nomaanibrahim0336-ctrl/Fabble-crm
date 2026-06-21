@@ -62,3 +62,71 @@ export async function GET(request: Request) {
 
   return NextResponse.json({ shipments: data ?? [], total: count ?? 0, page, pageSize });
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * POST /api/shipments — manually record a shipment against an order (e.g. an
+ * offline courier booking entered after the fact). Most shipments are
+ * created via `/api/orders/:id/book-courier`; this covers the manual path.
+ *
+ * Body: `{ order_ref: string, courier: Courier, cn_number?, cod_amount?, status?, weight_grams?, pieces? }`.
+ * `order_ref` may be an order id (uuid) or an order number.
+ */
+export async function POST(request: Request) {
+  const check = await requireRole("orders.write");
+  if (!check.ok) return check.response;
+
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const orderRef = typeof body?.order_ref === "string" ? body.order_ref.trim() : "";
+  if (!orderRef) return apiError(400, "INVALID_BODY", "'order_ref' (order number or id) is required.");
+  if (!COURIERS.includes(body?.courier as Courier)) return apiError(400, "INVALID_BODY", "Invalid courier.");
+
+  const status = body?.status;
+  if (status !== undefined && status !== null && !SHIPMENT_STATUSES.includes(status as ShipmentStatus)) {
+    return apiError(400, "INVALID_BODY", "Invalid status.");
+  }
+  const codAmount = body?.cod_amount;
+  if (codAmount !== undefined && codAmount !== null && (typeof codAmount !== "number" || !Number.isFinite(codAmount) || codAmount < 0)) {
+    return apiError(400, "INVALID_BODY", "'cod_amount' must be a non-negative number.");
+  }
+  const weightGrams = body?.weight_grams;
+  if (weightGrams !== undefined && weightGrams !== null && (typeof weightGrams !== "number" || !Number.isFinite(weightGrams) || weightGrams <= 0)) {
+    return apiError(400, "INVALID_BODY", "'weight_grams' must be a positive number.");
+  }
+  const pieces = typeof body?.pieces === "number" && Number.isInteger(body.pieces) && body.pieces > 0 ? body.pieces : 1;
+
+  const supabase = createClient();
+  const { data: order, error: orderError } = await supabase
+    .from("orders")
+    .select("id, order_number")
+    .eq(UUID_RE.test(orderRef) ? "id" : "order_number", orderRef)
+    .maybeSingle();
+  if (orderError) return apiError(500, "DB_ERROR", orderError.message);
+  if (!order) return apiError(404, "NOT_FOUND", "No order matches that order number or id.");
+
+  const { data: shipment, error: insertError } = await supabase
+    .from("shipments")
+    .insert({
+      order_id: order.id,
+      courier: body!.courier,
+      cn_number: typeof body?.cn_number === "string" && body.cn_number.trim() ? body.cn_number.trim() : null,
+      cod_amount: codAmount ?? null,
+      weight_grams: weightGrams ?? null,
+      pieces,
+      status: status ?? null,
+      status_raw: status ? String(status) : null,
+    })
+    .select("*")
+    .single();
+  if (insertError) return apiError(500, "DB_ERROR", insertError.message);
+
+  await supabase.from("order_timeline").insert({
+    order_id: order.id,
+    event: "shipment_added",
+    detail: { courier: body!.courier, cn_number: shipment.cn_number },
+    actor: `user:${check.auth.user.id}`,
+  });
+
+  return NextResponse.json({ shipment }, { status: 201 });
+}
