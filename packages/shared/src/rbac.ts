@@ -25,6 +25,10 @@ export const CAPABILITIES = [
   "inbox.send",
   /** Adjust inventory levels. */
   "inventory.adjust",
+  /** Create/edit products and variants in the catalog. */
+  "products.write",
+  /** Delete (soft-delete) products and variants. */
+  "products.delete",
   /** Meta Ads write (pause campaigns, change budget). */
   "ads.write",
   /** Create/edit automations. */
@@ -47,6 +51,8 @@ const CAPABILITY_MATRIX: Record<Capability, readonly Role[]> = {
   "customers.write": ["owner", "manager", "agent"],
   "inbox.send": ["owner", "manager", "agent"],
   "inventory.adjust": ["owner", "manager"],
+  "products.write": ["owner", "manager"],
+  "products.delete": ["owner"],
   "ads.write": ["owner", "manager"],
   "automations.edit": ["owner", "manager"],
   "integrations.manage": ["owner"],

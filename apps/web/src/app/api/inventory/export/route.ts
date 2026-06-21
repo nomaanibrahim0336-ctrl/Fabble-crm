@@ -42,8 +42,8 @@ export async function GET() {
   const supabase = createClient();
   const [{ data: products, error: productsError }, { data: variants, error: variantsError }, { data: locations, error: locationsError }, { data: levels, error: levelsError }] =
     await Promise.all([
-      supabase.from("products").select("id, title"),
-      supabase.from("variants").select("id, product_id, sku, option1, option2"),
+      supabase.from("products").select("id, title").is("deleted_at", null),
+      supabase.from("variants").select("id, product_id, sku, option1, option2").is("deleted_at", null),
       supabase.from("locations").select("id, name").order("is_default", { ascending: false }),
       supabase.from("inventory_levels").select("variant_id, location_id, available, committed, reorder_point"),
     ]);
