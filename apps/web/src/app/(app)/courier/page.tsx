@@ -160,7 +160,7 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
   let query = supabase
     .from("shipments")
     .select(
-      "id, order_id, courier, cn_number, label_url, cod_amount, status, status_raw, delivered_at, returned_at, cod_settled, cod_settled_at, last_polled_at, created_at, orders(order_number, shipping_name, shipping_city)",
+      "id, order_id, courier, cn_number, label_url, cod_amount, weight_grams, status, status_raw, delivered_at, returned_at, cod_settled, cod_settled_at, last_polled_at, created_at, customer_address, customer_phone, customer_city, shipper_name, shipper_phone, shipper_address, shipper_city, orders(order_number, shipping_name, shipping_city)",
       { count: "exact" },
     )
     .order("created_at", { ascending: false });

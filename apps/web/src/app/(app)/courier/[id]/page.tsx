@@ -38,6 +38,13 @@ interface ShipmentDetail {
   tracking_history: TrackingEvent[];
   last_polled_at: string | null;
   created_at: string;
+  customer_address: string | null;
+  customer_phone: string | null;
+  customer_city: string | null;
+  shipper_name: string | null;
+  shipper_phone: string | null;
+  shipper_address: string | null;
+  shipper_city: string | null;
   orders: {
     order_number: string | null;
     shipping_name: string | null;
@@ -81,7 +88,7 @@ export default async function ShipmentDetailPage({ params }: { params: { id: str
   const { data: shipment } = await supabase
     .from("shipments")
     .select(
-      "id, order_id, courier, cn_number, label_url, cod_amount, weight_grams, pieces, status, status_raw, delivered_at, returned_at, cod_settled, cod_settled_at, tracking_history, last_polled_at, created_at, orders(order_number, shipping_name, shipping_phone, shipping_address, shipping_city)",
+      "id, order_id, courier, cn_number, label_url, cod_amount, weight_grams, pieces, status, status_raw, delivered_at, returned_at, cod_settled, cod_settled_at, tracking_history, last_polled_at, created_at, customer_address, customer_phone, customer_city, shipper_name, shipper_phone, shipper_address, shipper_city, orders(order_number, shipping_name, shipping_phone, shipping_address, shipping_city)",
     )
     .eq("id", params.id)
     .maybeSingle();
@@ -183,6 +190,25 @@ export default async function ShipmentDetailPage({ params }: { params: { id: str
               <p>{formatDateTime(detail.returned_at)}</p>
             </div>
           )}
+          {(detail.customer_address || detail.customer_phone || detail.customer_city) && (
+            <div>
+              <p className="text-muted-foreground">Customer (override)</p>
+              <p>{detail.customer_address ?? "—"}</p>
+              <p className="text-xs text-muted-foreground">
+                {detail.customer_phone ?? ""} {detail.customer_city ? `· ${detail.customer_city}` : ""}
+              </p>
+            </div>
+          )}
+          {(detail.shipper_name || detail.shipper_phone || detail.shipper_address || detail.shipper_city) && (
+            <div>
+              <p className="text-muted-foreground">Shipper</p>
+              <p className="font-medium">{detail.shipper_name ?? "—"}</p>
+              <p className="text-xs text-muted-foreground">
+                {detail.shipper_phone ?? ""} {detail.shipper_city ? `· ${detail.shipper_city}` : ""}
+              </p>
+              {detail.shipper_address && <p className="text-xs text-muted-foreground">{detail.shipper_address}</p>}
+            </div>
+          )}
           {detail.label_url && (
             <div className="sm:col-span-2">
               <Button asChild size="sm" variant="outline">
@@ -223,6 +249,16 @@ export default async function ShipmentDetailPage({ params }: { params: { id: str
         courier={detail.courier}
         cnNumber={detail.cn_number}
         status={detail.status}
+        codAmount={detail.cod_amount}
+        weightGrams={detail.weight_grams}
+        pieces={detail.pieces}
+        customerAddress={detail.customer_address}
+        customerPhone={detail.customer_phone}
+        customerCity={detail.customer_city}
+        shipperName={detail.shipper_name}
+        shipperPhone={detail.shipper_phone}
+        shipperAddress={detail.shipper_address}
+        shipperCity={detail.shipper_city}
         canRefresh={can(auth.profile.role, "orders.write")}
         canWrite={can(auth.profile.role, "orders.write")}
         canDelete={can(auth.profile.role, "orders.delete")}

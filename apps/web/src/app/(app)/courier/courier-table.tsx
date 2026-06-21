@@ -59,6 +59,14 @@ interface AddShipmentForm {
   cn_number: string;
   status: ShipmentStatus | "";
   cod_amount: string;
+  weight_grams: string;
+  customer_address: string;
+  customer_phone: string;
+  customer_city: string;
+  shipper_name: string;
+  shipper_phone: string;
+  shipper_address: string;
+  shipper_city: string;
 }
 
 const EMPTY_ADD_FORM: AddShipmentForm = {
@@ -67,6 +75,14 @@ const EMPTY_ADD_FORM: AddShipmentForm = {
   cn_number: "",
   status: "",
   cod_amount: "",
+  weight_grams: "",
+  customer_address: "",
+  customer_phone: "",
+  customer_city: "",
+  shipper_name: "",
+  shipper_phone: "",
+  shipper_address: "",
+  shipper_city: "",
 };
 
 interface EditShipmentForm {
@@ -74,7 +90,30 @@ interface EditShipmentForm {
   cn_number: string;
   status: ShipmentStatus | "";
   cod_amount: string;
+  weight_grams: string;
+  customer_address: string;
+  customer_phone: string;
+  customer_city: string;
+  shipper_name: string;
+  shipper_phone: string;
+  shipper_address: string;
+  shipper_city: string;
 }
+
+const EMPTY_EDIT_FORM: EditShipmentForm = {
+  courier: "leopards",
+  cn_number: "",
+  status: "",
+  cod_amount: "",
+  weight_grams: "",
+  customer_address: "",
+  customer_phone: "",
+  customer_city: "",
+  shipper_name: "",
+  shipper_phone: "",
+  shipper_address: "",
+  shipper_city: "",
+};
 
 import { BillingPanel } from "./billing-panel";
 import { LoadsheetPanel } from "./loadsheet-panel";
@@ -87,6 +126,7 @@ export interface ShipmentRow {
   cn_number: string | null;
   label_url: string | null;
   cod_amount: number | string | null;
+  weight_grams: number | null;
   status: ShipmentStatus | null;
   status_raw: string | null;
   delivered_at: string | null;
@@ -95,6 +135,13 @@ export interface ShipmentRow {
   cod_settled_at: string | null;
   last_polled_at: string | null;
   created_at: string;
+  customer_address: string | null;
+  customer_phone: string | null;
+  customer_city: string | null;
+  shipper_name: string | null;
+  shipper_phone: string | null;
+  shipper_address: string | null;
+  shipper_city: string | null;
   orders: { order_number: string | null; shipping_name: string | null; shipping_city: string | null } | null;
 }
 
@@ -185,12 +232,7 @@ export function CourierTable({
   const [addForm, setAddForm] = React.useState<AddShipmentForm>(EMPTY_ADD_FORM);
 
   const [editTarget, setEditTarget] = React.useState<ShipmentRow | null>(null);
-  const [editForm, setEditForm] = React.useState<EditShipmentForm>({
-    courier: "leopards",
-    cn_number: "",
-    status: "",
-    cod_amount: "",
-  });
+  const [editForm, setEditForm] = React.useState<EditShipmentForm>(EMPTY_EDIT_FORM);
 
   const [deleteTarget, setDeleteTarget] = React.useState<ShipmentRow | null>(null);
 
@@ -204,6 +246,14 @@ export function CourierTable({
       cn_number: shipment.cn_number ?? "",
       status: shipment.status ?? "",
       cod_amount: shipment.cod_amount === null ? "" : String(shipment.cod_amount),
+      weight_grams: shipment.weight_grams === null ? "" : String(shipment.weight_grams),
+      customer_address: shipment.customer_address ?? "",
+      customer_phone: shipment.customer_phone ?? "",
+      customer_city: shipment.customer_city ?? "",
+      shipper_name: shipment.shipper_name ?? "",
+      shipper_phone: shipment.shipper_phone ?? "",
+      shipper_address: shipment.shipper_address ?? "",
+      shipper_city: shipment.shipper_city ?? "",
     });
     setEditTarget(shipment);
   }
@@ -222,6 +272,14 @@ export function CourierTable({
       cn_number: addForm.cn_number.trim() || null,
       status: addForm.status || null,
       ...(addForm.cod_amount !== "" ? { cod_amount: Number(addForm.cod_amount) } : {}),
+      ...(addForm.weight_grams !== "" ? { weight_grams: Number(addForm.weight_grams) } : {}),
+      customer_address: addForm.customer_address.trim() || null,
+      customer_phone: addForm.customer_phone.trim() || null,
+      customer_city: addForm.customer_city.trim() || null,
+      shipper_name: addForm.shipper_name.trim() || null,
+      shipper_phone: addForm.shipper_phone.trim() || null,
+      shipper_address: addForm.shipper_address.trim() || null,
+      shipper_city: addForm.shipper_city.trim() || null,
     });
     setPending(false);
     if (!result.ok) {
@@ -242,7 +300,15 @@ export function CourierTable({
       courier: editForm.courier,
       cn_number: editForm.cn_number.trim() || null,
       status: editForm.status || null,
-      ...(editForm.cod_amount !== "" ? { cod_amount: Number(editForm.cod_amount) } : {}),
+      cod_amount: editForm.cod_amount === "" ? null : Number(editForm.cod_amount),
+      weight_grams: editForm.weight_grams === "" ? null : Number(editForm.weight_grams),
+      customer_address: editForm.customer_address.trim() || null,
+      customer_phone: editForm.customer_phone.trim() || null,
+      customer_city: editForm.customer_city.trim() || null,
+      shipper_name: editForm.shipper_name.trim() || null,
+      shipper_phone: editForm.shipper_phone.trim() || null,
+      shipper_address: editForm.shipper_address.trim() || null,
+      shipper_city: editForm.shipper_city.trim() || null,
     });
     setPending(false);
     if (!result.ok) {
@@ -719,6 +785,73 @@ export function CourierTable({
                     onChange={(e) => setAddForm({ ...addForm, cod_amount: e.target.value })}
                   />
                 </div>
+                <div className="space-y-2">
+                  <Label htmlFor="add-weight">Weight (grams)</Label>
+                  <Input
+                    id="add-weight"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={addForm.weight_grams}
+                    onChange={(e) => setAddForm({ ...addForm, weight_grams: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="add-customer-phone">Customer contact</Label>
+                  <Input
+                    id="add-customer-phone"
+                    value={addForm.customer_phone}
+                    onChange={(e) => setAddForm({ ...addForm, customer_phone: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="add-customer-city">Customer city</Label>
+                  <Input
+                    id="add-customer-city"
+                    value={addForm.customer_city}
+                    onChange={(e) => setAddForm({ ...addForm, customer_city: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="add-customer-address">Customer address</Label>
+                  <Input
+                    id="add-customer-address"
+                    value={addForm.customer_address}
+                    onChange={(e) => setAddForm({ ...addForm, customer_address: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="add-shipper-name">Shipper name</Label>
+                  <Input
+                    id="add-shipper-name"
+                    value={addForm.shipper_name}
+                    onChange={(e) => setAddForm({ ...addForm, shipper_name: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="add-shipper-phone">Shipper contact number</Label>
+                  <Input
+                    id="add-shipper-phone"
+                    value={addForm.shipper_phone}
+                    onChange={(e) => setAddForm({ ...addForm, shipper_phone: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="add-shipper-city">Shipper city</Label>
+                  <Input
+                    id="add-shipper-city"
+                    value={addForm.shipper_city}
+                    onChange={(e) => setAddForm({ ...addForm, shipper_city: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="add-shipper-address">Shipper house address</Label>
+                  <Input
+                    id="add-shipper-address"
+                    value={addForm.shipper_address}
+                    onChange={(e) => setAddForm({ ...addForm, shipper_address: e.target.value })}
+                  />
+                </div>
               </div>
               {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
               <DialogFooter>
@@ -791,6 +924,73 @@ export function CourierTable({
                     step="0.01"
                     value={editForm.cod_amount}
                     onChange={(e) => setEditForm({ ...editForm, cod_amount: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-weight">Weight (grams)</Label>
+                  <Input
+                    id="edit-weight"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={editForm.weight_grams}
+                    onChange={(e) => setEditForm({ ...editForm, weight_grams: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-customer-phone">Customer contact</Label>
+                  <Input
+                    id="edit-customer-phone"
+                    value={editForm.customer_phone}
+                    onChange={(e) => setEditForm({ ...editForm, customer_phone: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-customer-city">Customer city</Label>
+                  <Input
+                    id="edit-customer-city"
+                    value={editForm.customer_city}
+                    onChange={(e) => setEditForm({ ...editForm, customer_city: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="edit-customer-address">Customer address</Label>
+                  <Input
+                    id="edit-customer-address"
+                    value={editForm.customer_address}
+                    onChange={(e) => setEditForm({ ...editForm, customer_address: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-shipper-name">Shipper name</Label>
+                  <Input
+                    id="edit-shipper-name"
+                    value={editForm.shipper_name}
+                    onChange={(e) => setEditForm({ ...editForm, shipper_name: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-shipper-phone">Shipper contact number</Label>
+                  <Input
+                    id="edit-shipper-phone"
+                    value={editForm.shipper_phone}
+                    onChange={(e) => setEditForm({ ...editForm, shipper_phone: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-shipper-city">Shipper city</Label>
+                  <Input
+                    id="edit-shipper-city"
+                    value={editForm.shipper_city}
+                    onChange={(e) => setEditForm({ ...editForm, shipper_city: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-shipper-address">Shipper house address</Label>
+                  <Input
+                    id="edit-shipper-address"
+                    value={editForm.shipper_address}
+                    onChange={(e) => setEditForm({ ...editForm, shipper_address: e.target.value })}
                   />
                 </div>
               </div>

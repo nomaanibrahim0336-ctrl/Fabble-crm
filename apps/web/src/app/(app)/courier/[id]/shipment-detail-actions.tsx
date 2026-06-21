@@ -55,6 +55,16 @@ export function ShipmentDetailActions({
   courier,
   cnNumber,
   status,
+  codAmount,
+  weightGrams,
+  pieces,
+  customerAddress,
+  customerPhone,
+  customerCity,
+  shipperName,
+  shipperPhone,
+  shipperAddress,
+  shipperCity,
   canRefresh,
   canWrite,
   canDelete,
@@ -63,6 +73,16 @@ export function ShipmentDetailActions({
   courier: Courier;
   cnNumber: string | null;
   status: ShipmentStatus | null;
+  codAmount: number | string | null;
+  weightGrams: number | null;
+  pieces: number;
+  customerAddress: string | null;
+  customerPhone: string | null;
+  customerCity: string | null;
+  shipperName: string | null;
+  shipperPhone: string | null;
+  shipperAddress: string | null;
+  shipperCity: string | null;
   canRefresh: boolean;
   canWrite: boolean;
   canDelete: boolean;
@@ -79,9 +99,16 @@ export function ShipmentDetailActions({
     courier,
     cn_number: cnNumber ?? "",
     status: status ?? "",
-    cod_amount: "",
-    weight_grams: "",
-    pieces: "1",
+    cod_amount: codAmount === null ? "" : String(codAmount),
+    weight_grams: weightGrams === null ? "" : String(weightGrams),
+    pieces: String(pieces),
+    customer_address: customerAddress ?? "",
+    customer_phone: customerPhone ?? "",
+    customer_city: customerCity ?? "",
+    shipper_name: shipperName ?? "",
+    shipper_phone: shipperPhone ?? "",
+    shipper_address: shipperAddress ?? "",
+    shipper_city: shipperCity ?? "",
   });
   const [formError, setFormError] = React.useState<string | null>(null);
 
@@ -152,9 +179,16 @@ export function ShipmentDetailActions({
       courier,
       cn_number: cnNumber ?? "",
       status: status ?? "",
-      cod_amount: "",
-      weight_grams: "",
-      pieces: "1",
+      cod_amount: codAmount === null ? "" : String(codAmount),
+      weight_grams: weightGrams === null ? "" : String(weightGrams),
+      pieces: String(pieces),
+      customer_address: customerAddress ?? "",
+      customer_phone: customerPhone ?? "",
+      customer_city: customerCity ?? "",
+      shipper_name: shipperName ?? "",
+      shipper_phone: shipperPhone ?? "",
+      shipper_address: shipperAddress ?? "",
+      shipper_city: shipperCity ?? "",
     });
     setEditOpen(true);
   }
@@ -167,9 +201,16 @@ export function ShipmentDetailActions({
       courier: editForm.courier,
       cn_number: editForm.cn_number.trim() || null,
       status: editForm.status || null,
-      ...(editForm.cod_amount !== "" ? { cod_amount: Number(editForm.cod_amount) } : {}),
-      ...(editForm.weight_grams !== "" ? { weight_grams: Number(editForm.weight_grams) } : {}),
+      cod_amount: editForm.cod_amount === "" ? null : Number(editForm.cod_amount),
+      weight_grams: editForm.weight_grams === "" ? null : Number(editForm.weight_grams),
       pieces: Number(editForm.pieces) || 1,
+      customer_address: editForm.customer_address.trim() || null,
+      customer_phone: editForm.customer_phone.trim() || null,
+      customer_city: editForm.customer_city.trim() || null,
+      shipper_name: editForm.shipper_name.trim() || null,
+      shipper_phone: editForm.shipper_phone.trim() || null,
+      shipper_address: editForm.shipper_address.trim() || null,
+      shipper_city: editForm.shipper_city.trim() || null,
     });
     setPending(false);
     if (!result.ok) {
@@ -347,6 +388,62 @@ export function ShipmentDetailActions({
                     step="1"
                     value={editForm.pieces}
                     onChange={(e) => setEditForm({ ...editForm, pieces: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="shipment-customer-phone">Customer contact</Label>
+                  <Input
+                    id="shipment-customer-phone"
+                    value={editForm.customer_phone}
+                    onChange={(e) => setEditForm({ ...editForm, customer_phone: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="shipment-customer-city">Customer city</Label>
+                  <Input
+                    id="shipment-customer-city"
+                    value={editForm.customer_city}
+                    onChange={(e) => setEditForm({ ...editForm, customer_city: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="shipment-customer-address">Customer address</Label>
+                  <Input
+                    id="shipment-customer-address"
+                    value={editForm.customer_address}
+                    onChange={(e) => setEditForm({ ...editForm, customer_address: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="shipment-shipper-name">Shipper name</Label>
+                  <Input
+                    id="shipment-shipper-name"
+                    value={editForm.shipper_name}
+                    onChange={(e) => setEditForm({ ...editForm, shipper_name: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="shipment-shipper-phone">Shipper contact number</Label>
+                  <Input
+                    id="shipment-shipper-phone"
+                    value={editForm.shipper_phone}
+                    onChange={(e) => setEditForm({ ...editForm, shipper_phone: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="shipment-shipper-city">Shipper city</Label>
+                  <Input
+                    id="shipment-shipper-city"
+                    value={editForm.shipper_city}
+                    onChange={(e) => setEditForm({ ...editForm, shipper_city: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="shipment-shipper-address">Shipper house address</Label>
+                  <Input
+                    id="shipment-shipper-address"
+                    value={editForm.shipper_address}
+                    onChange={(e) => setEditForm({ ...editForm, shipper_address: e.target.value })}
                   />
                 </div>
               </div>

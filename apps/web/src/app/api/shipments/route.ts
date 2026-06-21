@@ -40,7 +40,7 @@ export async function GET(request: Request) {
   let query = supabase
     .from("shipments")
     .select(
-      "id, order_id, courier, cn_number, label_url, cod_amount, status, status_raw, delivered_at, returned_at, cod_settled, cod_settled_at, last_polled_at, created_at, orders(order_number, shipping_name, shipping_city)",
+      "id, order_id, courier, cn_number, label_url, cod_amount, weight_grams, status, status_raw, delivered_at, returned_at, cod_settled, cod_settled_at, last_polled_at, created_at, customer_address, customer_phone, customer_city, shipper_name, shipper_phone, shipper_address, shipper_city, orders(order_number, shipping_name, shipping_city)",
       { count: "exact" },
     )
     .order("created_at", { ascending: false });
@@ -96,6 +96,23 @@ export async function POST(request: Request) {
   }
   const pieces = typeof body?.pieces === "number" && Number.isInteger(body.pieces) && body.pieces > 0 ? body.pieces : 1;
 
+  const stringFields: Record<string, string | null> = {};
+  for (const field of [
+    "customer_address",
+    "customer_phone",
+    "customer_city",
+    "shipper_name",
+    "shipper_phone",
+    "shipper_address",
+    "shipper_city",
+  ] as const) {
+    const value = body?.[field];
+    if (value !== undefined && value !== null && typeof value !== "string") {
+      return apiError(400, "INVALID_BODY", `'${field}' must be a string.`);
+    }
+    stringFields[field] = typeof value === "string" && value.trim() ? value.trim() : null;
+  }
+
   const supabase = createClient();
   const { data: order, error: orderError } = await supabase
     .from("orders")
@@ -116,6 +133,7 @@ export async function POST(request: Request) {
       pieces,
       status: status ?? null,
       status_raw: status ? String(status) : null,
+      ...stringFields,
     })
     .select("*")
     .single();

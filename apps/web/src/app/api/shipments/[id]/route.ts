@@ -19,7 +19,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
   const { data: shipment, error } = await supabase
     .from("shipments")
     .select(
-      "id, order_id, courier, cn_number, label_url, cod_amount, weight_grams, pieces, status, status_raw, delivered_at, returned_at, cod_settled, cod_settled_at, tracking_history, last_polled_at, created_at, orders(order_number, shipping_name, shipping_phone, shipping_address, shipping_city)",
+      "id, order_id, courier, cn_number, label_url, cod_amount, weight_grams, pieces, status, status_raw, delivered_at, returned_at, cod_settled, cod_settled_at, tracking_history, last_polled_at, created_at, customer_address, customer_phone, customer_city, shipper_name, shipper_phone, shipper_address, shipper_city, orders(order_number, shipping_name, shipping_phone, shipping_address, shipping_city)",
     )
     .eq("id", params.id)
     .maybeSingle();
@@ -82,6 +82,22 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       return apiError(400, "INVALID_BODY", "'pieces' must be a positive whole number.");
     }
     update.pieces = body.pieces;
+  }
+  for (const field of [
+    "customer_address",
+    "customer_phone",
+    "customer_city",
+    "shipper_name",
+    "shipper_phone",
+    "shipper_address",
+    "shipper_city",
+  ] as const) {
+    if (field in body) {
+      if (body[field] !== null && typeof body[field] !== "string") {
+        return apiError(400, "INVALID_BODY", `'${field}' must be a string or null.`);
+      }
+      update[field] = typeof body[field] === "string" && body[field].trim() ? (body[field] as string).trim() : null;
+    }
   }
 
   if (Object.keys(update).length === 0) return apiError(400, "INVALID_BODY", "No updatable fields supplied.");
