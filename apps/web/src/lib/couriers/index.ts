@@ -17,6 +17,8 @@ export interface CourierBookingRequest {
   weightGrams: number;
   pieces: number;
   orderRef: string;
+  /** Leopards-only: a city ID picked from the courier's own city list, bypassing the fuzzy `findCityId` match. */
+  destinationCityId?: string;
 }
 
 export interface CourierBookingResult {
@@ -111,7 +113,7 @@ export async function bookCourierShipment(
     );
   }
 
-  const cityId = await leopards.findCityId(input.shippingCity);
+  const cityId = input.destinationCityId || (await leopards.findCityId(input.shippingCity));
   if (!cityId) {
     throw new UnknownCityError(`Could not match shipping city '${input.shippingCity}' to a Leopards city.`);
   }

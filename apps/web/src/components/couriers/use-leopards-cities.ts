@@ -1,0 +1,54 @@
+"use client";
+
+import * as React from "react";
+
+export interface LeopardsCity {
+  id: string;
+  name: string;
+}
+
+/** Fetches Leopards' full city list (lazily, once `enabled` is true) for use in a city-picker dropdown. */
+export function useLeopardsCities(enabled: boolean) {
+  const [cities, setCities] = React.useState<LeopardsCity[] | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!enabled || cities) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/courier/cities");
+        const payload = (await response.json().catch(() => null)) as
+          | { cities?: LeopardsCity[]; error?: { message?: string } }
+          | null;
+        if (cancelled) return;
+        if (!response.ok) {
+          setError(payload?.error?.message ?? "Failed to load the Leopards city list.");
+          return;
+        }
+        setCities(payload?.cities ?? []);
+      } catch {
+        if (!cancelled) setError("Network error — please try again.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, cities]);
+
+  return { cities, error };
+}
+
+/** Best-effort match of an order's free-text shipping city against Leopards' city list, for defaulting the picker. */
+export function matchLeopardsCityId(cities: LeopardsCity[] | null, shippingCity: string | null | undefined): string {
+  if (!cities || !shippingCity) return "";
+  const needle = shippingCity.trim().toLowerCase();
+  if (!needle) return "";
+  const exact = cities.find((c) => c.name.trim().toLowerCase() === needle);
+  if (exact) return exact.id;
+  const partial = cities.find((c) => {
+    const name = c.name.trim().toLowerCase();
+    return name.length > 0 && (name.includes(needle) || needle.includes(name));
+  });
+  return partial?.id ?? "";
+}

@@ -222,7 +222,11 @@ export default async function OrderDetailPage({ params }: { params: { id: string
                 <CardTitle className="text-lg">Actions</CardTitle>
               </CardHeader>
               <CardContent>
-                <OrderActions orderId={order.id} status={order.status as OrderStatus} />
+                <OrderActions
+                  orderId={order.id}
+                  status={order.status as OrderStatus}
+                  shippingCity={order.shipping_city}
+                />
               </CardContent>
             </Card>
           )}

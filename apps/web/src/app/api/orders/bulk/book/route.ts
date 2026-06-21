@@ -48,6 +48,7 @@ export async function POST(request: Request) {
   if (!weightGrams || !Number.isFinite(weightGrams) || weightGrams <= 0) {
     return apiError(400, "INVALID_BODY", "'weight_grams' must be a positive number.");
   }
+  const destinationCityId = typeof body?.destination_city_id === "string" ? body.destination_city_id : undefined;
 
   const supabase = createClient();
   const actorId = check.auth.user.id;
@@ -138,6 +139,10 @@ export async function POST(request: Request) {
     const cityIdCache = new Map<string, string | null>();
     const batchable: { order: ValidOrder; destinationCityId: string }[] = [];
     for (const order of validOrders) {
+      if (destinationCityId) {
+        batchable.push({ order, destinationCityId });
+        continue;
+      }
       const cityKey = order.shipping_city!.trim().toLowerCase();
       if (!cityIdCache.has(cityKey)) {
         cityIdCache.set(cityKey, await leopards.findCityId(order.shipping_city!));
@@ -196,6 +201,7 @@ export async function POST(request: Request) {
         weightGrams,
         pieces,
         orderRef: order.order_number ?? order.id,
+        destinationCityId,
       });
     } catch (err) {
       if (err instanceof CourierUnavailableError || err instanceof UnknownCityError) {

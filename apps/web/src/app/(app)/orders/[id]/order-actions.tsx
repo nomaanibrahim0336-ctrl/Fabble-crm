@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { matchLeopardsCityId, useLeopardsCities } from "@/components/couriers/use-leopards-cities";
 
 async function postJson(
   url: string,
@@ -38,7 +39,15 @@ async function postJson(
   }
 }
 
-export function OrderActions({ orderId, status }: { orderId: string; status: OrderStatus }) {
+export function OrderActions({
+  orderId,
+  status,
+  shippingCity,
+}: {
+  orderId: string;
+  status: OrderStatus;
+  shippingCity: string | null;
+}) {
   const router = useRouter();
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
@@ -50,6 +59,14 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
   const [pieces, setPieces] = React.useState("1");
   const [courier, setCourier] = React.useState<"leopards" | "postex" | "tcs" | "trax">("leopards");
   const [bookError, setBookError] = React.useState<string | null>(null);
+  const [destinationCityId, setDestinationCityId] = React.useState("");
+  const { cities: leopardsCities, error: citiesError } = useLeopardsCities(bookOpen && courier === "leopards");
+
+  React.useEffect(() => {
+    if (leopardsCities && !destinationCityId) {
+      setDestinationCityId(matchLeopardsCityId(leopardsCities, shippingCity));
+    }
+  }, [leopardsCities, shippingCity, destinationCityId]);
 
   const canConfirm = canTransitionOrderStatus(status, "confirmed");
   const canCancel = canTransitionOrderStatus(status, "cancelled");
@@ -104,6 +121,7 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
       weight_grams: weightValue,
       pieces: piecesValue,
       courier,
+      destination_city_id: courier === "leopards" && destinationCityId ? destinationCityId : undefined,
     });
     setPending(false);
     if (!result.ok) {
@@ -142,6 +160,7 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
               setBookError(null);
               setWeight("");
               setPieces("1");
+              setDestinationCityId("");
               setBookOpen(true);
             }}
           >
@@ -222,7 +241,10 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
                 <Select
                   id="book-courier"
                   value={courier}
-                  onChange={(e) => setCourier(e.target.value as "leopards" | "postex" | "tcs" | "trax")}
+                  onChange={(e) => {
+                    setCourier(e.target.value as "leopards" | "postex" | "tcs" | "trax");
+                    setDestinationCityId("");
+                  }}
                 >
                   <option value="leopards">Leopards</option>
                   <option value="postex">PostEx</option>
@@ -230,6 +252,29 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
                   <option value="trax">Trax</option>
                 </Select>
               </div>
+              {courier === "leopards" && (
+                <div className="space-y-2">
+                  <Label htmlFor="book-city">Destination city</Label>
+                  <Select
+                    id="book-city"
+                    value={destinationCityId}
+                    onChange={(e) => setDestinationCityId(e.target.value)}
+                    disabled={!leopardsCities}
+                    required
+                  >
+                    <option value="">{leopardsCities ? "Select a city…" : "Loading cities…"}</option>
+                    {leopardsCities?.map((city) => (
+                      <option key={city.id} value={city.id}>
+                        {city.name}
+                      </option>
+                    ))}
+                  </Select>
+                  {citiesError && <p className="text-sm text-destructive">{citiesError}</p>}
+                  <p className="text-xs text-muted-foreground">
+                    Order's saved city: {shippingCity ?? "—"}. Pre-selected from Leopards' city list when it matches.
+                  </p>
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="book-weight">Package weight (grams)</Label>
                 <Input

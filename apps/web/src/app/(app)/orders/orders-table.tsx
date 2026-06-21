@@ -34,6 +34,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { matchLeopardsCityId, useLeopardsCities } from "@/components/couriers/use-leopards-cities";
 
 export interface OrderRow {
   id: string;
@@ -125,9 +126,20 @@ export function OrdersTable({
   const [weight, setWeight] = React.useState("");
   const [pieces, setPieces] = React.useState("1");
   const [bulkCourier, setBulkCourier] = React.useState<"leopards" | "postex" | "tcs" | "trax">("leopards");
+  const [destinationCityId, setDestinationCityId] = React.useState("");
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const selectedIds = React.useMemo(() => Array.from(selected), [selected]);
+  const singleSelectedOrder = selectedIds.length === 1 ? orders.find((o) => o.id === selectedIds[0]) ?? null : null;
+  const { cities: leopardsCities, error: citiesError } = useLeopardsCities(
+    bookOpen && bulkCourier === "leopards" && singleSelectedOrder !== null,
+  );
+
+  React.useEffect(() => {
+    if (leopardsCities && singleSelectedOrder && !destinationCityId) {
+      setDestinationCityId(matchLeopardsCityId(leopardsCities, singleSelectedOrder.shipping_city));
+    }
+  }, [leopardsCities, singleSelectedOrder, destinationCityId]);
 
   React.useEffect(() => {
     setSelected(new Set());
@@ -222,6 +234,8 @@ export function OrdersTable({
       weight_grams: weightValue,
       pieces: piecesValue,
       courier: bulkCourier,
+      destination_city_id:
+        bulkCourier === "leopards" && singleSelectedOrder && destinationCityId ? destinationCityId : undefined,
     });
     setPending(false);
     if (!result.ok) {
@@ -233,6 +247,7 @@ export function OrdersTable({
     setBookOpen(false);
     setWeight("");
     setPieces("1");
+    setDestinationCityId("");
     setSelected(new Set());
     router.refresh();
   }
@@ -357,6 +372,7 @@ export function OrdersTable({
               setBulkError(null);
               setWeight("");
               setPieces("1");
+              setDestinationCityId("");
               setBookOpen(true);
             }}
           >
@@ -545,7 +561,10 @@ export function OrdersTable({
                 <Select
                   id="bulk-book-courier"
                   value={bulkCourier}
-                  onChange={(e) => setBulkCourier(e.target.value as "leopards" | "postex" | "tcs" | "trax")}
+                  onChange={(e) => {
+                    setBulkCourier(e.target.value as "leopards" | "postex" | "tcs" | "trax");
+                    setDestinationCityId("");
+                  }}
                 >
                   <option value="leopards">Leopards</option>
                   <option value="postex">PostEx</option>
@@ -553,6 +572,36 @@ export function OrdersTable({
                   <option value="trax">Trax</option>
                 </Select>
               </div>
+              {bulkCourier === "leopards" && singleSelectedOrder && (
+                <div className="space-y-2">
+                  <Label htmlFor="bulk-book-city">Destination city</Label>
+                  <Select
+                    id="bulk-book-city"
+                    value={destinationCityId}
+                    onChange={(e) => setDestinationCityId(e.target.value)}
+                    disabled={!leopardsCities}
+                    required
+                  >
+                    <option value="">{leopardsCities ? "Select a city…" : "Loading cities…"}</option>
+                    {leopardsCities?.map((city) => (
+                      <option key={city.id} value={city.id}>
+                        {city.name}
+                      </option>
+                    ))}
+                  </Select>
+                  {citiesError && <p className="text-sm text-destructive">{citiesError}</p>}
+                  <p className="text-xs text-muted-foreground">
+                    Order's saved city: {singleSelectedOrder.shipping_city ?? "—"}. Pre-selected from Leopards' city
+                    list when it matches.
+                  </p>
+                </div>
+              )}
+              {bulkCourier === "leopards" && !singleSelectedOrder && (
+                <p className="text-xs text-muted-foreground">
+                  Select a single order to pick its destination city from Leopards' city list. With multiple orders
+                  selected, each order's saved shipping city is matched automatically.
+                </p>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="bulk-book-weight">Package weight (grams)</Label>
                 <Input
