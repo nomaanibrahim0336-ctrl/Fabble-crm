@@ -153,20 +153,37 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
   }
 
-  // Leopards (spec 5.5.1): best-effort lookup of the registered shipper's
-  // account name and Leopards account/user number via getShipperDetails, so
-  // `external_account_id` shows something more useful than the raw api_key.
-  // Deliberately non-blocking: Leopards' own response shape for this
-  // endpoint can be finicky (e.g. extra required params we don't know
-  // about), and a lookup failure here must never stop a valid api_key /
-  // api_password pair from being saved.
+  // Leopards (spec 5.5.1): validate api_key/api_password against the
+  // Leopards API before saving, using getAllCities — the same lightweight,
+  // reliable endpoint already used elsewhere (city lookups for bookings) —
+  // rather than getShipperDetails, whose response shape has proven finicky.
+  // A bad key/password now surfaces Leopards' real error text instead of
+  // silently saving as "Connected".
   let leopardsAccountLabel: string | null = null;
   if (provider === "leopards") {
+    const client = new LeopardsClient(
+      parsed.data.credentials["api_key"]!,
+      parsed.data.credentials["api_password"]!,
+    );
     try {
-      const client = new LeopardsClient(
-        parsed.data.credentials["api_key"]!,
-        parsed.data.credentials["api_password"]!,
+      await client.getCities();
+    } catch (error) {
+      return apiError(
+        400,
+        "VALIDATION_ERROR",
+        error instanceof Error
+          ? `Could not verify the Leopards credentials: ${error.message}`
+          : "Could not verify the Leopards credentials.",
       );
+    }
+
+    // Best-effort lookup of the registered shipper's account name and
+    // Leopards account/user number, so `external_account_id` shows something
+    // more useful than the raw api_key. Deliberately non-blocking: this
+    // endpoint's response shape can be finicky (e.g. extra required params
+    // we don't know about), and a lookup failure here must never undo the
+    // credential check that already passed above.
+    try {
       const [shipper] = await client.getShipperDetails();
       if (shipper) {
         leopardsAccountLabel = [shipper.name, shipper.shipmentId ? `#${shipper.shipmentId}` : null]
