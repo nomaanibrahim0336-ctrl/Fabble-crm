@@ -25,6 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import type { BookableCourier } from "@/lib/couriers";
 import {
   Table,
   TableBody,
@@ -55,9 +56,7 @@ async function postJson(
 
 interface AddShipmentForm {
   order_ref: string;
-  courier: Courier;
-  cn_number: string;
-  status: ShipmentStatus | "";
+  courier: BookableCourier;
   cod_amount: string;
   weight_grams: string;
   customer_address: string;
@@ -69,11 +68,11 @@ interface AddShipmentForm {
   shipper_city: string;
 }
 
+const BOOKABLE_COURIERS: BookableCourier[] = ["leopards", "postex", "tcs", "trax"];
+
 const EMPTY_ADD_FORM: AddShipmentForm = {
   order_ref: "",
   courier: "leopards",
-  cn_number: "",
-  status: "",
   cod_amount: "",
   weight_grams: "",
   customer_address: "",
@@ -269,8 +268,6 @@ export function CourierTable({
     const result = await postJson("/api/shipments", "POST", {
       order_ref: addForm.order_ref.trim(),
       courier: addForm.courier,
-      cn_number: addForm.cn_number.trim() || null,
-      status: addForm.status || null,
       ...(addForm.cod_amount !== "" ? { cod_amount: Number(addForm.cod_amount) } : {}),
       ...(addForm.weight_grams !== "" ? { weight_grams: Number(addForm.weight_grams) } : {}),
       customer_address: addForm.customer_address.trim() || null,
@@ -723,9 +720,8 @@ export function CourierTable({
             <DialogHeader>
               <DialogTitle>Add shipment</DialogTitle>
               <DialogDescription>
-                Manually push a booking to the courier&apos;s portal for an existing order. Leave CN number blank to
-                book live with the courier using the details below; fill it in instead to just record a booking
-                that was already made elsewhere.
+                Books a live shipment with the courier&apos;s portal for an existing order, using the details below.
+                The CN number is filled in automatically once the courier creates the booking.
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={submitAdd} className="space-y-4">
@@ -744,34 +740,11 @@ export function CourierTable({
                   <Select
                     id="add-courier"
                     value={addForm.courier}
-                    onChange={(e) => setAddForm({ ...addForm, courier: e.target.value as Courier })}
+                    onChange={(e) => setAddForm({ ...addForm, courier: e.target.value as BookableCourier })}
                   >
-                    {COURIERS.map((c) => (
+                    {BOOKABLE_COURIERS.map((c) => (
                       <option key={c} value={c}>
                         {COURIER_LABELS[c]}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="add-cn">CN number (leave blank to book live)</Label>
-                  <Input
-                    id="add-cn"
-                    value={addForm.cn_number}
-                    onChange={(e) => setAddForm({ ...addForm, cn_number: e.target.value })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="add-status">Status (ignored if booking live)</Label>
-                  <Select
-                    id="add-status"
-                    value={addForm.status}
-                    onChange={(e) => setAddForm({ ...addForm, status: e.target.value as ShipmentStatus })}
-                  >
-                    <option value="">—</option>
-                    {SHIPMENT_STATUSES.map((s) => (
-                      <option key={s} value={s}>
-                        {SHIPMENT_STATUS_LABELS[s]}
                       </option>
                     ))}
                   </Select>
