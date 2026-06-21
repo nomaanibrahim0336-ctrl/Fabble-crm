@@ -1,3 +1,4 @@
+import { Boxes } from "lucide-react";
 import { can } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -185,6 +186,8 @@ export default async function InventoryPage({
       <PageHeader
         title="Inventory"
         description="Stock levels, reorder alerts and catalog items, grouped by product."
+        icon={Boxes}
+        accent="violet"
         actions={
           <Button asChild variant="outline">
             <a href="/api/inventory/export">Export</a>

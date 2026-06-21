@@ -1,17 +1,40 @@
+import type { LucideIcon } from "lucide-react";
+
+export type PageHeaderAccent = "blue" | "violet" | "teal" | "amber" | "rose";
+
+const ACCENT_CLASSES: Record<PageHeaderAccent, string> = {
+  blue: "bg-blue-50 text-blue-600",
+  violet: "bg-violet-50 text-violet-600",
+  teal: "bg-teal-50 text-teal-600",
+  amber: "bg-amber-50 text-amber-600",
+  rose: "bg-rose-50 text-rose-600",
+};
+
 interface PageHeaderProps {
   title: string;
   description?: string;
   actions?: React.ReactNode;
+  icon?: LucideIcon;
+  accent?: PageHeaderAccent;
 }
 
-export function PageHeader({ title, description, actions }: PageHeaderProps) {
+export function PageHeader({ title, description, actions, icon: Icon, accent = "blue" }: PageHeaderProps) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-        {description ? (
-          <p className="text-sm text-muted-foreground">{description}</p>
+      <div className="flex items-start gap-3">
+        {Icon ? (
+          <span
+            className={`mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${ACCENT_CLASSES[accent]}`}
+          >
+            <Icon className="h-5 w-5" />
+          </span>
         ) : null}
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl font-bold tracking-tight">{title}</h1>
+          {description ? (
+            <p className="text-sm text-muted-foreground">{description}</p>
+          ) : null}
+        </div>
       </div>
       {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
     </div>

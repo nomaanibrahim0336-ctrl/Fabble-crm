@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Megaphone } from "lucide-react";
 import { can } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -143,7 +144,7 @@ export default async function AdsPage({ searchParams = {} }: AdsPageProps) {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <PageHeader title="Meta Ads" description="Campaign performance, spend vs delivered revenue, and outbound controls (spec 5.2)." />
+        <PageHeader title="Meta Ads" description="Campaign performance, spend vs delivered revenue, and outbound controls (spec 5.2)." icon={Megaphone} accent="rose" />
         <DashboardRangeSelector range={range} from={fromDate} to={toDate} />
       </div>
 

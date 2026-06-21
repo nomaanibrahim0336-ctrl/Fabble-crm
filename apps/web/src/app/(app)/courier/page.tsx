@@ -1,3 +1,4 @@
+import { Truck } from "lucide-react";
 import { can, COURIERS, SHIPMENT_STATUSES, type Courier, type ShipmentStatus } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -78,7 +79,7 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
 
     return (
       <div className="space-y-6">
-        <PageHeader title="Courier" description="Bookings, tracking and delivery performance." />
+        <PageHeader title="Courier" description="Bookings, tracking and delivery performance." icon={Truck} accent="teal" />
         <CourierTable
           shipments={[]}
           total={0}
@@ -104,7 +105,7 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
   if (tab === "billing" || tab === "rate-calculator" || tab === "loadsheets") {
     return (
       <div className="space-y-6">
-        <PageHeader title="Courier" description="Bookings, tracking and delivery performance." />
+        <PageHeader title="Courier" description="Bookings, tracking and delivery performance." icon={Truck} accent="teal" />
         <CourierTable
           shipments={[]}
           total={0}
@@ -140,7 +141,7 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
 
     return (
       <div className="space-y-6">
-        <PageHeader title="Courier" description="Bookings, tracking and delivery performance." />
+        <PageHeader title="Courier" description="Bookings, tracking and delivery performance." icon={Truck} accent="teal" />
         <CourierTable
           shipments={[]}
           total={0}
@@ -185,7 +186,7 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Courier" description="Bookings, tracking and delivery performance." />
+      <PageHeader title="Courier" description="Bookings, tracking and delivery performance." icon={Truck} accent="teal" />
       <CourierTable
         shipments={(data ?? []) as unknown as ShipmentRow[]}
         total={count ?? 0}

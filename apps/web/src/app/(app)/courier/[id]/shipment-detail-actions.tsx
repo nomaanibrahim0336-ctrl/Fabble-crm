@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import {
   COURIER_LABELS,
   COURIERS,
@@ -122,9 +124,12 @@ export function ShipmentDetailActions({
     const result = await postJson(`/api/shipments/${shipmentId}/track`, "POST");
     setPending(false);
     if (!result.ok) {
-      setError(result.error ?? "Something went wrong.");
+      const message = result.error ?? "Something went wrong.";
+      setError(message);
+      toast.error(message);
       return;
     }
+    toast.success("Tracking refreshed.");
     router.refresh();
   }
 
@@ -134,9 +139,12 @@ export function ShipmentDetailActions({
     const result = await postJson(`/api/shipments/${shipmentId}/cancel`, "POST");
     setPending(false);
     if (!result.ok) {
-      setError(result.error ?? "Something went wrong.");
+      const message = result.error ?? "Something went wrong.";
+      setError(message);
+      toast.error(message);
       return;
     }
+    toast.success("Booking cancelled.");
     router.refresh();
   }
 
@@ -247,6 +255,7 @@ export function ShipmentDetailActions({
         <div className="flex flex-wrap gap-2">
           {canRefresh && cnNumber && (
             <Button type="button" size="sm" variant="outline" disabled={pending} onClick={refreshTracking}>
+              {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               {pending ? "Refreshing…" : "Refresh tracking"}
             </Button>
           )}
@@ -453,6 +462,7 @@ export function ShipmentDetailActions({
                   Cancel
                 </Button>
                 <Button type="submit" disabled={pending}>
+                  {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                   {pending ? "Saving…" : "Save changes"}
                 </Button>
               </DialogFooter>

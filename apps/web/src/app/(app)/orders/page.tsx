@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ShoppingCart } from "lucide-react";
 import { can, ORDER_CHANNELS, ORDER_STATUSES, type OrderChannel, type OrderStatus } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -112,7 +113,7 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
 
     return (
       <div className="space-y-6">
-        <PageHeader title="Orders" description="Manage and confirm incoming orders." actions={actions} />
+        <PageHeader title="Orders" description="Manage and confirm incoming orders." actions={actions} icon={ShoppingCart} accent="blue" />
         <OrdersKanban columns={columns} canManage={canCreate} />
       </div>
     );
@@ -137,7 +138,7 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Orders" description="Manage and confirm incoming orders." actions={actions} />
+      <PageHeader title="Orders" description="Manage and confirm incoming orders." actions={actions} icon={ShoppingCart} accent="blue" />
       <OrdersTable
         orders={(data ?? []) as OrderRow[]}
         total={count ?? 0}

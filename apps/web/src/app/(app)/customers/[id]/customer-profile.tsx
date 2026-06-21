@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { COD_RISK_SCORE_LABELS, COD_RISK_SCORES, type CodRiskScore } from "@fabble/shared";
 
 import { Badge } from "@/components/ui/badge";
@@ -91,10 +93,13 @@ export function CustomerProfile({
     });
     setSaving(false);
     if (!result.ok) {
-      setError(result.error ?? "Something went wrong.");
+      const message = result.error ?? "Something went wrong.";
+      setError(message);
+      toast.error(message);
       return;
     }
     setSaved(true);
+    toast.success("Customer profile saved.");
     router.refresh();
   }
 
@@ -143,6 +148,7 @@ export function CustomerProfile({
       )}
       {saved && !error && <p className="text-sm text-emerald-700">Saved.</p>}
       <Button size="sm" onClick={save} disabled={saving}>
+        {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
         {saving ? "Saving…" : "Save"}
       </Button>
     </div>

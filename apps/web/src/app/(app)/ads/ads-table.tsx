@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -115,9 +117,12 @@ export function AdsTable({
     const result = await postJson(`/api/ads/campaigns/${statusTarget.id}/status`, { status: nextStatus });
     setBusyId(null);
     if (!result.ok) {
-      setError(result.error ?? "Failed to update campaign status.");
+      const message = result.error ?? "Failed to update campaign status.";
+      setError(message);
+      toast.error(message);
       return;
     }
+    toast.success(`Campaign ${nextStatus === "ACTIVE" ? "resumed" : "paused"}.`);
     setStatusTarget(null);
     router.refresh();
   }
@@ -238,6 +243,7 @@ export function AdsTable({
                 Cancel
               </Button>
               <Button onClick={confirmStatusToggle} disabled={busyId === statusTarget.id}>
+                {busyId === statusTarget.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                 {busyId === statusTarget.id ? "Saving…" : "Confirm"}
               </Button>
             </DialogFooter>
@@ -312,9 +318,12 @@ function BudgetDialog({
     const result = await postJson(`/api/ads/campaigns/${campaign.id}/budget`, { daily_budget: dailyBudget });
     setSaving(false);
     if (!result.ok) {
-      setError(result.error ?? "Failed to update budget.");
+      const message = result.error ?? "Failed to update budget.";
+      setError(message);
+      toast.error(message);
       return;
     }
+    toast.success("Daily budget updated.");
     onSaved();
   }
 
@@ -350,6 +359,7 @@ function BudgetDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
+              {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               {saving ? "Saving…" : "Save"}
             </Button>
           </DialogFooter>

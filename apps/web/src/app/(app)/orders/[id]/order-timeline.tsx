@@ -1,3 +1,7 @@
+import { History } from "lucide-react";
+
+import { EmptyState } from "@/components/ui/empty-state";
+
 export interface TimelineEvent {
   id: string;
   event: string;
@@ -36,7 +40,7 @@ function describe(event: TimelineEvent): string {
 
 export function OrderTimeline({ events }: { events: TimelineEvent[] }) {
   if (events.length === 0) {
-    return <p className="text-sm text-muted-foreground">No activity yet.</p>;
+    return <EmptyState icon={History} title="No activity yet" description="Status changes and updates will show up here." />;
   }
 
   return (

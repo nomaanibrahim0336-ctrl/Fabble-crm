@@ -3,6 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import {
   COURIER_LABELS,
   COURIERS,
@@ -280,9 +282,12 @@ export function CourierTable({
     });
     setPending(false);
     if (!result.ok) {
-      setFormError(result.error ?? "Something went wrong.");
+      const message = result.error ?? "Something went wrong.";
+      setFormError(message);
+      toast.error(message);
       return;
     }
+    toast.success("Shipment booked.");
     setAddOpen(false);
     setAddForm(EMPTY_ADD_FORM);
     router.refresh();
@@ -309,9 +314,12 @@ export function CourierTable({
     });
     setPending(false);
     if (!result.ok) {
-      setFormError(result.error ?? "Something went wrong.");
+      const message = result.error ?? "Something went wrong.";
+      setFormError(message);
+      toast.error(message);
       return;
     }
+    toast.success("Shipment updated.");
     setEditTarget(null);
     router.refresh();
   }
@@ -323,9 +331,12 @@ export function CourierTable({
     const result = await postJson(`/api/shipments/${deleteTarget.id}`, "DELETE");
     setPending(false);
     if (!result.ok) {
-      setFormError(result.error ?? "Something went wrong.");
+      const message = result.error ?? "Something went wrong.";
+      setFormError(message);
+      toast.error(message);
       return;
     }
+    toast.success("Shipment deleted.");
     setDeleteTarget(null);
     router.refresh();
   }
@@ -377,13 +388,17 @@ export function CourierTable({
       });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-        setError(payload?.error?.message ?? `Request failed (${response.status}).`);
+        const message = payload?.error?.message ?? `Request failed (${response.status}).`;
+        setError(message);
+        toast.error(message);
         return;
       }
+      toast.success("Marked as COD settled.");
       setSelected(new Set());
       router.refresh();
     } catch {
       setError("Network error — please try again.");
+      toast.error("Network error — please try again.");
     } finally {
       setSettling(false);
     }
@@ -834,6 +849,7 @@ export function CourierTable({
                   Cancel
                 </Button>
                 <Button type="submit" disabled={pending}>
+                  {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                   {pending ? "Saving…" : "Add shipment"}
                 </Button>
               </DialogFooter>
@@ -975,6 +991,7 @@ export function CourierTable({
                   Cancel
                 </Button>
                 <Button type="submit" disabled={pending}>
+                  {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                   {pending ? "Saving…" : "Save changes"}
                 </Button>
               </DialogFooter>

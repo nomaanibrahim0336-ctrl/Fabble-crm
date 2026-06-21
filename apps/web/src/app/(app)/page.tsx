@@ -291,18 +291,24 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   return (
     <div className="space-y-6">
       <div
-        className="dash-item flex flex-wrap items-end justify-between gap-4"
-        style={{ animationDelay: "0ms" }}
+        className="dash-item relative flex flex-wrap items-end justify-between gap-4 overflow-hidden rounded-xl border border-border/60 p-5"
+        style={{
+          animationDelay: "0ms",
+          backgroundImage:
+            "linear-gradient(135deg, rgba(37,99,235,0.07), rgba(59,130,246,0.02)), radial-gradient(60% 80% at 100% 0%, rgba(37,99,235,0.10), transparent 70%)",
+        }}
       >
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+        <div className="relative space-y-1">
+          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
             {greeting}, {firstName} <span aria-hidden="true">👋</span>
           </h1>
           <p className="text-sm text-muted-foreground">
             {todayLabel} · Here&apos;s how your store is doing.
           </p>
         </div>
-        <DashboardRangeSelector range={range} from={fromDate} to={toDate} />
+        <div className="relative">
+          <DashboardRangeSelector range={range} from={fromDate} to={toDate} />
+        </div>
       </div>
 
       <CustomizableKpiGrid cards={kpiCards} />

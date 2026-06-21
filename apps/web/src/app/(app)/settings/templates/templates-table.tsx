@@ -2,9 +2,12 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { FileText, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Table,
   TableBody,
@@ -49,12 +52,16 @@ export function TemplatesTable({ templates, canEdit }: TemplatesTableProps) {
       const res = await fetch("/api/wa-templates/sync", { method: "POST" });
       const json = await res.json();
       if (!res.ok) {
-        setError(json?.error?.message ?? "Failed to sync templates.");
+        const message = json?.error?.message ?? "Failed to sync templates.";
+        setError(message);
+        toast.error(message);
         return;
       }
+      toast.success("Templates synced from WhatsApp.");
       router.refresh();
     } catch {
       setError("Failed to sync templates.");
+      toast.error("Failed to sync templates.");
     } finally {
       setSyncing(false);
     }
@@ -65,6 +72,7 @@ export function TemplatesTable({ templates, canEdit }: TemplatesTableProps) {
       {canEdit && (
         <div className="flex items-center gap-3">
           <Button onClick={handleSync} disabled={syncing}>
+            {syncing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             {syncing ? "Syncing…" : "Sync from WhatsApp"}
           </Button>
           {error && (
@@ -89,8 +97,8 @@ export function TemplatesTable({ templates, canEdit }: TemplatesTableProps) {
           <TableBody>
             {templates.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="text-center text-sm text-muted-foreground">
-                  No templates synced yet.
+                <TableCell colSpan={6}>
+                  <EmptyState icon={FileText} title="No templates synced yet" description="Sync from WhatsApp to pull in your approved message templates." />
                 </TableCell>
               </TableRow>
             )}

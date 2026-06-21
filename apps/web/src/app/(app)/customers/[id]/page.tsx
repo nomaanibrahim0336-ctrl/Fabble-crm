@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { ShoppingCart } from "lucide-react";
 import {
   can,
   ORDER_CHANNEL_LABELS,
@@ -11,6 +12,7 @@ import {
 
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Card,
   CardContent,
@@ -119,8 +121,8 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
                   <TableBody>
                     {(orders ?? []).length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
-                          No orders yet.
+                        <TableCell colSpan={5}>
+                          <EmptyState icon={ShoppingCart} title="No orders yet" description="Orders placed by this customer will show up here." />
                         </TableCell>
                       </TableRow>
                     ) : (

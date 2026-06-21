@@ -1,3 +1,4 @@
+import { Users } from "lucide-react";
 import { COD_RISK_SCORES, type CodRiskScore } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -64,6 +65,8 @@ export default async function CustomersPage({ searchParams = {} }: CustomersPage
       <PageHeader
         title="Customers"
         description="CRM — customer profiles, history and segments."
+        icon={Users}
+        accent="amber"
         actions={
           <Button asChild variant="outline">
             <a href={exportHref}>Export</a>

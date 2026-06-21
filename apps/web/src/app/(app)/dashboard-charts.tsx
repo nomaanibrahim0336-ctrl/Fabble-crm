@@ -102,6 +102,8 @@ function TrendAreaChart({
           strokeWidth={2}
           fill={`url(#${gradientId})`}
           dot={data.length <= 2}
+          animationDuration={700}
+          animationEasing="ease-out"
         />
       </AreaChart>
     </ResponsiveContainer>
@@ -148,7 +150,7 @@ export function StatusFunnelChart({ data }: { data: FunnelPoint[] }) {
         <XAxis type="number" allowDecimals={false} {...AXIS_PROPS} className="text-muted-foreground" />
         <YAxis type="category" dataKey="label" width={110} {...AXIS_PROPS} className="text-muted-foreground" />
         <Tooltip />
-        <Bar dataKey="count" name="Orders" radius={[0, 4, 4, 0]}>
+        <Bar dataKey="count" name="Orders" radius={[0, 4, 4, 0]} animationDuration={700} animationEasing="ease-out">
           {data.map((entry) => (
             <Cell key={entry.status} fill={FUNNEL_COLORS[entry.status] ?? "#6366f1"} />
           ))}
@@ -170,8 +172,24 @@ export function SpendRevenueChart({ data }: { data: SpendRevenuePoint[] }) {
         <XAxis dataKey="date" {...AXIS_PROPS} className="text-muted-foreground" />
         <YAxis {...AXIS_PROPS} className="text-muted-foreground" />
         <Tooltip formatter={(value: number) => `Rs ${value.toLocaleString("en-PK")}`} />
-        <Bar dataKey="spend" name="Ad spend" fill="#f97316" radius={[4, 4, 0, 0]} />
-        <Line type="monotone" dataKey="revenue" name="Delivered revenue" stroke="#22c55e" strokeWidth={2} dot={false} />
+        <Bar
+          dataKey="spend"
+          name="Ad spend"
+          fill="#f97316"
+          radius={[4, 4, 0, 0]}
+          animationDuration={700}
+          animationEasing="ease-out"
+        />
+        <Line
+          type="monotone"
+          dataKey="revenue"
+          name="Delivered revenue"
+          stroke="#22c55e"
+          strokeWidth={2}
+          dot={false}
+          animationDuration={700}
+          animationEasing="ease-out"
+        />
       </ComposedChart>
     </ResponsiveContainer>
   );
