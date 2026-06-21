@@ -281,7 +281,7 @@ export class LeopardsClient {
       consignee_name: input.consigneeName,
       consignee_address: input.consigneeAddress,
       consignee_phone: input.consigneePhone,
-      origin_city: "1",
+      origin_city: "self",
       destination_city: input.destinationCityId,
       shipment_type: "1",
     });
