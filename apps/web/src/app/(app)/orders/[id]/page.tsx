@@ -96,6 +96,7 @@ export default async function OrderDetailPage({ params }: { params: { id: string
   }
 
   const canWrite = can(auth.profile.role, "orders.write");
+  const canDelete = can(auth.profile.role, "orders.delete");
 
   return (
     <div className="space-y-6">
@@ -105,6 +106,13 @@ export default async function OrderDetailPage({ params }: { params: { id: string
           order.channel ? ORDER_CHANNEL_LABELS[order.channel as OrderChannel] : "unknown channel"
         }`}
       />
+
+      {order.deleted_at && (
+        <div className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
+          This order was deleted on {formatDate(order.deleted_at)}. It's hidden from the orders list but kept for
+          records.
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -216,7 +224,7 @@ export default async function OrderDetailPage({ params }: { params: { id: string
         </div>
 
         <div className="space-y-6">
-          {canWrite && (
+          {(canWrite || canDelete) && !order.deleted_at && (
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg">Actions</CardTitle>
@@ -226,6 +234,7 @@ export default async function OrderDetailPage({ params }: { params: { id: string
                   orderId={order.id}
                   status={order.status as OrderStatus}
                   shippingCity={order.shipping_city}
+                  canDelete={canDelete}
                 />
               </CardContent>
             </Card>

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { INVENTORY_COMMITTED_STATUSES, type OrderStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { createClient } from "@/lib/supabase/server";
+import { adjustCommittedInventory } from "@/lib/inventory";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -9,8 +11,13 @@ interface RouteContext {
   params: { id: string };
 }
 
-/** Statuses where the shipping address/notes can still be edited (before booking, spec 6.2). */
+/** Statuses where the shipping address/notes/items can still be edited (before booking, spec 6.2). */
 const EDITABLE_STATUSES = new Set(["new", "confirming", "confirmed", "packed"]);
+
+interface ItemInput {
+  variant_id: string;
+  quantity: number;
+}
 
 /**
  * GET /api/orders/:id — order detail with items, customer and timeline
@@ -85,7 +92,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   const supabase = createClient();
   const { data: order, error: loadError } = await supabase
     .from("orders")
-    .select("id, status")
+    .select("id, status, shipping_fee, discount")
     .eq("id", params.id)
     .maybeSingle();
   if (loadError) return apiError(500, "DB_ERROR", loadError.message);
@@ -116,8 +123,146 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       update[field] = value;
     }
   }
-  if (Object.keys(update).length === 0) {
+
+  let shippingFee = Number(order.shipping_fee ?? 0);
+  if ("shipping_fee" in body) {
+    if (typeof body.shipping_fee !== "number" || body.shipping_fee < 0) {
+      return apiError(400, "INVALID_BODY", "'shipping_fee' must be a non-negative number.");
+    }
+    shippingFee = body.shipping_fee;
+  }
+  let discount = Number(order.discount ?? 0);
+  if ("discount" in body) {
+    if (typeof body.discount !== "number" || body.discount < 0) {
+      return apiError(400, "INVALID_BODY", "'discount' must be a non-negative number.");
+    }
+    discount = body.discount;
+  }
+
+  let itemInputs: ItemInput[] | null = null;
+  if ("items" in body) {
+    const items = body.items;
+    if (!Array.isArray(items) || items.length === 0) {
+      return apiError(400, "INVALID_BODY", "'items' must be a non-empty array.");
+    }
+    itemInputs = [];
+    for (const item of items as unknown[]) {
+      if (
+        !item ||
+        typeof item !== "object" ||
+        typeof (item as Record<string, unknown>).variant_id !== "string" ||
+        typeof (item as Record<string, unknown>).quantity !== "number" ||
+        !Number.isInteger((item as Record<string, unknown>).quantity as number) ||
+        ((item as Record<string, unknown>).quantity as number) <= 0
+      ) {
+        return apiError(400, "INVALID_BODY", "Each item needs a 'variant_id' and a positive integer 'quantity'.");
+      }
+      itemInputs.push(item as unknown as ItemInput);
+    }
+  }
+
+  if (Object.keys(update).length === 0 && !itemInputs && !("shipping_fee" in body) && !("discount" in body)) {
     return apiError(400, "INVALID_BODY", "No editable fields provided.");
+  }
+
+  const admin = createAdminClient();
+
+  if (itemInputs) {
+    // Aggregate by variant in case the same variant appears in multiple rows.
+    const quantityByVariant = new Map<string, number>();
+    for (const item of itemInputs) {
+      quantityByVariant.set(item.variant_id, (quantityByVariant.get(item.variant_id) ?? 0) + item.quantity);
+    }
+
+    const { data: variants, error: variantError } = await admin
+      .from("variants")
+      .select("id, sku, option1, option2, price, products(title)")
+      .in("id", Array.from(quantityByVariant.keys()));
+    if (variantError) return apiError(500, "DB_ERROR", variantError.message);
+    const variantById = new Map((variants ?? []).map((v) => [v.id, v as unknown as Record<string, unknown>]));
+    for (const variantId of quantityByVariant.keys()) {
+      if (!variantById.has(variantId)) {
+        return apiError(400, "INVALID_BODY", `Unknown variant: ${variantId}`);
+      }
+    }
+
+    if (INVENTORY_COMMITTED_STATUSES.includes(order.status as OrderStatus)) {
+      const { data: existingItems, error: existingItemsError } = await admin
+        .from("order_items")
+        .select("variant_id, quantity")
+        .eq("order_id", order.id);
+      if (existingItemsError) return apiError(500, "DB_ERROR", existingItemsError.message);
+
+      const oldQuantityByVariant = new Map<string, number>();
+      for (const item of existingItems ?? []) {
+        if (!item.variant_id) continue;
+        oldQuantityByVariant.set(item.variant_id, (oldQuantityByVariant.get(item.variant_id) ?? 0) + item.quantity);
+      }
+
+      const variantIds = new Set([...quantityByVariant.keys(), ...oldQuantityByVariant.keys()]);
+      const deltas = Array.from(variantIds, (variantId) => ({
+        variantId,
+        delta: (quantityByVariant.get(variantId) ?? 0) - (oldQuantityByVariant.get(variantId) ?? 0),
+      }));
+
+      const increases = deltas.filter((d) => d.delta > 0);
+      if (increases.length > 0) {
+        const { data: levels, error: levelsError } = await admin
+          .from("inventory_levels")
+          .select("variant_id, available, committed")
+          .in("variant_id", increases.map((d) => d.variantId));
+        if (levelsError) return apiError(500, "DB_ERROR", levelsError.message);
+        const levelByVariant = new Map((levels ?? []).map((l) => [l.variant_id, l]));
+        for (const { variantId, delta } of increases) {
+          const level = levelByVariant.get(variantId);
+          const free = level ? level.available - level.committed : 0;
+          if (delta > free) {
+            return apiError(409, "INSUFFICIENT_STOCK", `Not enough stock to increase quantity for variant ${variantId}.`);
+          }
+        }
+      }
+
+      const { error: inventoryError } = await adjustCommittedInventory(admin, deltas);
+      if (inventoryError) return apiError(500, "DB_ERROR", inventoryError);
+    }
+
+    const orderItems = Array.from(quantityByVariant.entries()).map(([variantId, quantity]) => {
+      const variant = variantById.get(variantId)!;
+      const unitPrice = typeof variant.price === "number" ? variant.price : Number(variant.price ?? 0);
+      const product = variant.products as { title: string | null } | null;
+      const parts = [variant.option1, variant.option2].filter(Boolean);
+      const title = [product?.title, parts.length > 0 ? parts.join(" / ") : null].filter(Boolean).join(" — ");
+      return {
+        order_id: order.id,
+        variant_id: variantId,
+        title: title || (variant.sku as string | null) || "Item",
+        sku: variant.sku as string | null,
+        quantity,
+        unit_price: unitPrice,
+        total: Math.round(unitPrice * quantity * 100) / 100,
+      };
+    });
+
+    const { error: deleteItemsError } = await admin.from("order_items").delete().eq("order_id", order.id);
+    if (deleteItemsError) return apiError(500, "DB_ERROR", deleteItemsError.message);
+    const { error: insertItemsError } = await admin.from("order_items").insert(orderItems);
+    if (insertItemsError) return apiError(500, "DB_ERROR", insertItemsError.message);
+
+    const subtotal = Math.round(orderItems.reduce((sum, item) => sum + item.total, 0) * 100) / 100;
+    update.subtotal = subtotal;
+    update.shipping_fee = shippingFee;
+    update.discount = discount;
+    update.total = Math.round((subtotal + shippingFee - discount) * 100) / 100;
+  } else if ("shipping_fee" in body || "discount" in body) {
+    const { data: currentItems, error: currentItemsError } = await supabase
+      .from("order_items")
+      .select("total")
+      .eq("order_id", order.id);
+    if (currentItemsError) return apiError(500, "DB_ERROR", currentItemsError.message);
+    const subtotal = Math.round((currentItems ?? []).reduce((sum, item) => sum + Number(item.total ?? 0), 0) * 100) / 100;
+    update.shipping_fee = shippingFee;
+    update.discount = discount;
+    update.total = Math.round((subtotal + shippingFee - discount) * 100) / 100;
   }
 
   const { data: updated, error: updateError } = await supabase
@@ -128,5 +273,66 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     .single();
   if (updateError) return apiError(500, "DB_ERROR", updateError.message);
 
+  if (itemInputs) {
+    await supabase.from("order_timeline").insert({
+      order_id: order.id,
+      event: "order_edited",
+      detail: { items_changed: true },
+      actor: `user:${check.auth.user.id}`,
+    });
+  }
+
   return NextResponse.json({ order: updated });
+}
+
+/**
+ * DELETE /api/orders/:id — soft-delete an order (owner-only).
+ *
+ * Releases any committed inventory, sets `deleted_at`, and appends a
+ * timeline event. The order is hidden from the list view but stays in the
+ * database for records/audit.
+ */
+export async function DELETE(_request: Request, { params }: RouteContext) {
+  const check = await requireRole("orders.delete");
+  if (!check.ok) return check.response;
+
+  const supabase = createClient();
+  const { data: order, error: loadError } = await supabase
+    .from("orders")
+    .select("id, status, deleted_at")
+    .eq("id", params.id)
+    .maybeSingle();
+  if (loadError) return apiError(500, "DB_ERROR", loadError.message);
+  if (!order) return apiError(404, "NOT_FOUND", "Order not found.");
+  if (order.deleted_at) return apiError(409, "ALREADY_DELETED", "This order has already been deleted.");
+
+  if (INVENTORY_COMMITTED_STATUSES.includes(order.status as OrderStatus)) {
+    const admin = createAdminClient();
+    const { data: items, error: itemsError } = await admin
+      .from("order_items")
+      .select("variant_id, quantity")
+      .eq("order_id", order.id);
+    if (itemsError) return apiError(500, "DB_ERROR", itemsError.message);
+
+    const { error: inventoryError } = await adjustCommittedInventory(
+      admin,
+      (items ?? [])
+        .filter((item) => item.variant_id)
+        .map((item) => ({ variantId: item.variant_id as string, delta: -item.quantity })),
+    );
+    if (inventoryError) return apiError(500, "DB_ERROR", inventoryError);
+  }
+
+  const now = new Date().toISOString();
+  const { error: updateError } = await supabase.from("orders").update({ deleted_at: now }).eq("id", order.id);
+  if (updateError) return apiError(500, "DB_ERROR", updateError.message);
+
+  await supabase.from("order_timeline").insert({
+    order_id: order.id,
+    event: "order_deleted",
+    detail: { deleted_at: now },
+    actor: `user:${check.auth.user.id}`,
+  });
+
+  return NextResponse.json({ ok: true });
 }

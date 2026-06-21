@@ -17,6 +17,8 @@ export const CAPABILITIES = [
   "view",
   /** Confirm/edit orders, book courier. */
   "orders.write",
+  /** Delete (soft-delete) orders. */
+  "orders.delete",
   /** Create/edit customer records (notes, tags, risk override). */
   "customers.write",
   /** Send messages from the unified inbox. */
@@ -41,6 +43,7 @@ export type Capability = (typeof CAPABILITIES)[number];
 const CAPABILITY_MATRIX: Record<Capability, readonly Role[]> = {
   view: ["owner", "manager", "agent", "viewer"],
   "orders.write": ["owner", "manager", "agent"],
+  "orders.delete": ["owner"],
   "customers.write": ["owner", "manager", "agent"],
   "inbox.send": ["owner", "manager", "agent"],
   "inventory.adjust": ["owner", "manager"],

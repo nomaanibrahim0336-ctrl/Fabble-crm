@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { canTransitionOrderStatus, INVENTORY_COMMITTED_STATUSES } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { adjustCommittedInventory } from "@/lib/inventory";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -63,32 +64,13 @@ export async function POST(request: Request, { params }: RouteContext) {
       .eq("order_id", order.id);
     if (itemsError) return apiError(500, "DB_ERROR", itemsError.message);
 
-    const { data: defaultLocation, error: locationError } = await admin
-      .from("locations")
-      .select("id")
-      .eq("is_default", true)
-      .maybeSingle();
-    if (locationError) return apiError(500, "DB_ERROR", locationError.message);
-
-    if (defaultLocation) {
-      for (const item of items ?? []) {
-        if (!item.variant_id) continue;
-        const { data: level, error: levelError } = await admin
-          .from("inventory_levels")
-          .select("id, committed")
-          .eq("variant_id", item.variant_id)
-          .eq("location_id", defaultLocation.id)
-          .maybeSingle();
-        if (levelError) return apiError(500, "DB_ERROR", levelError.message);
-        if (level) {
-          const { error } = await admin
-            .from("inventory_levels")
-            .update({ committed: Math.max(0, level.committed - item.quantity) })
-            .eq("id", level.id);
-          if (error) return apiError(500, "DB_ERROR", error.message);
-        }
-      }
-    }
+    const { error: inventoryError } = await adjustCommittedInventory(
+      admin,
+      (items ?? [])
+        .filter((item) => item.variant_id)
+        .map((item) => ({ variantId: item.variant_id as string, delta: -item.quantity })),
+    );
+    if (inventoryError) return apiError(500, "DB_ERROR", inventoryError);
   }
 
   await supabase.from("order_timeline").insert({

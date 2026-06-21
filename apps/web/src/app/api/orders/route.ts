@@ -61,7 +61,8 @@ export async function GET(request: Request) {
       "id, order_number, status, channel, payment_method, payment_status, total, shipping_name, shipping_phone, shipping_city, created_at",
       { count: "exact" },
     )
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .is("deleted_at", null);
 
   if (status) query = query.eq("status", status);
   if (channel) query = query.eq("channel", channel);

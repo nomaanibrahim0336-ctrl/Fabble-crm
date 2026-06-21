@@ -22,10 +22,11 @@ import { matchLeopardsCityId, useLeopardsCities } from "@/components/couriers/us
 async function postJson(
   url: string,
   body?: unknown,
+  method: "POST" | "DELETE" = "POST",
 ): Promise<{ ok: boolean; error?: string }> {
   try {
     const response = await fetch(url, {
-      method: "POST",
+      method,
       headers: { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -39,14 +40,19 @@ async function postJson(
   }
 }
 
+/** Statuses where the shipping address/notes/items can still be edited (must match the API route). */
+const EDITABLE_STATUSES = new Set<OrderStatus>(["new", "confirming", "confirmed", "packed"]);
+
 export function OrderActions({
   orderId,
   status,
   shippingCity,
+  canDelete = false,
 }: {
   orderId: string;
   status: OrderStatus;
   shippingCity: string | null;
+  canDelete?: boolean;
 }) {
   const router = useRouter();
   const [error, setError] = React.useState<string | null>(null);
@@ -54,6 +60,8 @@ export function OrderActions({
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [reason, setReason] = React.useState("");
   const [cancelError, setCancelError] = React.useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
   const [bookOpen, setBookOpen] = React.useState(false);
   const [weight, setWeight] = React.useState("");
   const [pieces, setPieces] = React.useState("1");
@@ -71,6 +79,7 @@ export function OrderActions({
   const canConfirm = canTransitionOrderStatus(status, "confirmed");
   const canCancel = canTransitionOrderStatus(status, "cancelled");
   const canBookCourier = canTransitionOrderStatus(status, "booked");
+  const canEdit = EDITABLE_STATUSES.has(status);
 
   async function confirm() {
     setError(null);
@@ -134,7 +143,20 @@ export function OrderActions({
     router.refresh();
   }
 
-  if (!canConfirm && !canCancel && !canBookCourier) {
+  async function deleteOrder() {
+    setDeleteError(null);
+    setPending(true);
+    const result = await postJson(`/api/orders/${orderId}`, undefined, "DELETE");
+    setPending(false);
+    if (!result.ok) {
+      setDeleteError(result.error ?? "Something went wrong.");
+      return;
+    }
+    setDeleteOpen(false);
+    router.push("/orders");
+  }
+
+  if (!canConfirm && !canCancel && !canBookCourier && !canEdit && !canDelete) {
     return <p className="text-sm text-muted-foreground">No actions available for this status.</p>;
   }
 
@@ -146,6 +168,11 @@ export function OrderActions({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
+        {canEdit && (
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => router.push(`/orders/${orderId}/edit`)}>
+            Edit order
+          </Button>
+        )}
         {canConfirm && (
           <Button size="sm" disabled={pending} onClick={confirm}>
             Confirm order
@@ -181,7 +208,47 @@ export function OrderActions({
             Cancel order
           </Button>
         )}
+        {canDelete && (
+          <Button
+            size="sm"
+            variant="destructive"
+            disabled={pending}
+            onClick={() => {
+              setDeleteError(null);
+              setDeleteOpen(true);
+            }}
+          >
+            Delete order
+          </Button>
+        )}
       </div>
+
+      <Dialog open={deleteOpen} onOpenChange={(open) => !pending && setDeleteOpen(open)}>
+        {deleteOpen && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Delete order</DialogTitle>
+              <DialogDescription>
+                This soft-deletes the order — it's hidden from the list and releases any committed inventory, but
+                stays in the database for records.
+              </DialogDescription>
+            </DialogHeader>
+            {deleteError && (
+              <p role="alert" className="text-sm text-destructive">
+                {deleteError}
+              </p>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setDeleteOpen(false)} disabled={pending}>
+                Close
+              </Button>
+              <Button type="button" variant="destructive" disabled={pending} onClick={deleteOrder}>
+                {pending ? "Deleting…" : "Delete order"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
 
       <Dialog open={cancelOpen} onOpenChange={(open) => !pending && setCancelOpen(open)}>
         {cancelOpen && (
