@@ -48,12 +48,13 @@ export function AppShell({
         />
       ) : null}
       <div className="flex h-14 items-center justify-between border-b px-4 lg:hidden">
-        {logoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={logoUrl} alt={appName} className="h-8 w-auto max-w-[160px] object-contain" />
-        ) : (
-          <span className="truncate text-lg font-semibold tracking-tight">{appName}</span>
-        )}
+        <div className="flex min-w-0 items-center gap-2 overflow-hidden">
+          {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logoUrl} alt={appName} className="h-8 w-8 shrink-0 object-contain" />
+          ) : null}
+          <span className="truncate font-display text-lg font-bold tracking-tight">{appName}</span>
+        </div>
         <button
           type="button"
           onClick={() => setOpen(true)}

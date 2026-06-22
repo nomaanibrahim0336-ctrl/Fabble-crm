@@ -70,14 +70,13 @@ export function Sidebar({ userName, role, appName, logoUrl, className, onNavigat
 
   return (
     <aside className={cn("flex h-screen w-60 shrink-0 flex-col border-r bg-card", className)}>
-      <div className="flex h-14 items-center border-b px-4">
-        <Link href="/" className="flex items-center gap-2 overflow-hidden">
+      <div className="flex h-14 items-center gap-2 border-b px-4">
+        <Link href="/" className="flex min-w-0 items-center gap-2 overflow-hidden">
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt={appName} className="h-8 w-auto max-w-[180px] object-contain" />
-          ) : (
-            <span className="truncate text-lg font-semibold tracking-tight">{appName}</span>
-          )}
+            <img src={logoUrl} alt={appName} className="h-8 w-8 shrink-0 object-contain" />
+          ) : null}
+          <span className="truncate font-display text-lg font-bold tracking-tight">{appName}</span>
         </Link>
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto p-2">
