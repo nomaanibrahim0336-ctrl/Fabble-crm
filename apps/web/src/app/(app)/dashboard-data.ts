@@ -1,6 +1,6 @@
 import { ORDER_STATUS_LABELS, type OrderStatus } from "@fabble/shared";
 
-import type { DashboardRange } from "./dashboard-range";
+import type { DashboardGranularity, DashboardRange } from "./dashboard-range";
 import type { DailySeriesPoint, FunnelPoint, SpendRevenuePoint } from "./dashboard-charts";
 
 export interface DateRange {
@@ -47,11 +47,21 @@ export function resolveDateRange(range: DashboardRange, from?: string, to?: stri
   return { fromISO: start.toISOString(), toISO: end.toISOString(), fromDate: toDateInput(start), toDate: toDateInput(now) };
 }
 
-/** Buckets orders by creation date for the "Orders & revenue by day" chart. */
-export function buildDailySeries(orders: { created_at: string; total: number | null }[]): DailySeriesPoint[] {
+/** Collapses an ISO date down to the bucket key for the chosen granularity. */
+function bucketKey(date: string, granularity: DashboardGranularity): string {
+  if (granularity === "year") return date.slice(0, 4);
+  if (granularity === "month") return date.slice(0, 7);
+  return date;
+}
+
+/** Buckets orders by creation date for the Orders/Revenue trend charts (spec 6.1). */
+export function buildDailySeries(
+  orders: { created_at: string; total: number | null }[],
+  granularity: DashboardGranularity = "day",
+): DailySeriesPoint[] {
   const byDate = new Map<string, { orders: number; revenue: number }>();
   for (const order of orders) {
-    const date = order.created_at.slice(0, 10);
+    const date = bucketKey(order.created_at.slice(0, 10), granularity);
     const entry = byDate.get(date) ?? { orders: 0, revenue: 0 };
     entry.orders += 1;
     entry.revenue += order.total ?? 0;

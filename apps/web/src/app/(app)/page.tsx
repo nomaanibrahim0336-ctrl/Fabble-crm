@@ -25,18 +25,20 @@ import { cn } from "@/lib/utils";
 import { KpiSparkline, OrdersChart, RevenueChart, SpendRevenueChart, StatusFunnelChart } from "./dashboard-charts";
 import { buildDailySeries, buildFunnel, buildSpendRevenue, formatCurrency, resolveDateRange } from "./dashboard-data";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
-import { DashboardRangeSelector, type DashboardRange } from "./dashboard-range";
+import { DashboardRangeSelector, type DashboardGranularity, type DashboardRange } from "./dashboard-range";
 import { STATUS_BADGE_CLASS } from "./orders/orders-table";
 
 export const metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
+
+const GRANULARITY_LABEL: Record<DashboardGranularity, string> = { day: "day", month: "month", year: "year" };
 
 const PENDING_CONFIRMATION_STATUSES = ["new", "confirming"];
 const IN_TRANSIT_STATUSES = ["booked", "in_transit", "out_for_delivery"];
 const DEFAULT_REORDER_POINT = 10;
 
 interface DashboardPageProps {
-  searchParams?: { range?: string; from?: string; to?: string };
+  searchParams?: { range?: string; from?: string; to?: string; granularity?: string };
 }
 
 /**
@@ -58,6 +60,8 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       ? searchParams.range
       : "7d";
   const { fromISO, toISO, fromDate, toDate } = resolveDateRange(range, searchParams.from, searchParams.to);
+  const granularity: DashboardGranularity =
+    searchParams.granularity === "month" || searchParams.granularity === "year" ? searchParams.granularity : "day";
 
   // Previous equal-length window, immediately preceding the selected one, used
   // for the KPI trend pills (e.g. "↑ 12% vs the prior period").
@@ -172,7 +176,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   const prevAdSpend = (prevAdInsights ?? []).reduce((sum, row) => sum + (row.spend ?? 0), 0);
   const prevTrueRoas = prevAdSpend > 0 ? prevRevenue / prevAdSpend : null;
 
-  const dailySeries = buildDailySeries(orders);
+  const dailySeries = buildDailySeries(orders, granularity);
   const funnel = buildFunnel(orders);
   const spendRevenue = buildSpendRevenue(adInsights ?? [], deliveredShipments ?? []);
 
@@ -308,7 +312,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
           </p>
         </div>
         <div className="relative flex items-center gap-2">
-          <DashboardRangeSelector range={range} from={fromDate} to={toDate} />
+          <DashboardRangeSelector range={range} granularity={granularity} from={fromDate} to={toDate} />
           <ThemeToggle />
         </div>
       </div>
@@ -318,18 +322,18 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       <div className="dash-item grid gap-4 lg:grid-cols-2" style={{ animationDelay: "260ms" }}>
         <Card className="hover-lift">
           <CardHeader>
-            <CardTitle className="text-base">Orders by day</CardTitle>
+            <CardTitle className="text-base">Orders by {GRANULARITY_LABEL[granularity]}</CardTitle>
           </CardHeader>
           <CardContent>
-            <OrdersChart data={dailySeries} />
+            <OrdersChart data={dailySeries} granularity={granularity} />
           </CardContent>
         </Card>
         <Card className="hover-lift">
           <CardHeader>
-            <CardTitle className="text-base">Revenue by day</CardTitle>
+            <CardTitle className="text-base">Revenue by {GRANULARITY_LABEL[granularity]}</CardTitle>
           </CardHeader>
           <CardContent>
-            <RevenueChart data={dailySeries} />
+            <RevenueChart data={dailySeries} granularity={granularity} />
           </CardContent>
         </Card>
         <Card className="hover-lift">

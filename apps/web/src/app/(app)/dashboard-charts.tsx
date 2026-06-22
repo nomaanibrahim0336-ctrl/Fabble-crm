@@ -14,6 +14,21 @@ import {
   YAxis,
 } from "recharts";
 
+import type { DashboardGranularity } from "./dashboard-range";
+
+/** Renders a bucket key ("2026-06-19" / "2026-06" / "2026") as a readable label. */
+function formatBucketLabel(value: string, granularity: DashboardGranularity): string {
+  if (granularity === "year") return value;
+  if (granularity === "month") {
+    const [year, month] = value.split("-");
+    return new Date(Number(year), Number(month) - 1, 1).toLocaleDateString("en-US", {
+      month: "short",
+      year: "numeric",
+    });
+  }
+  return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
 export interface DailySeriesPoint {
   date: string;
   orders: number;
@@ -60,6 +75,7 @@ function TrendAreaChart({
   name,
   color,
   emptyLabel,
+  granularity,
   valueFormatter,
   yTickFormatter,
 }: {
@@ -68,6 +84,7 @@ function TrendAreaChart({
   name: string;
   color: string;
   emptyLabel: string;
+  granularity: DashboardGranularity;
   valueFormatter?: (value: number) => string;
   yTickFormatter?: (value: number) => string;
 }) {
@@ -85,7 +102,12 @@ function TrendAreaChart({
           </linearGradient>
         </defs>
         <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-        <XAxis dataKey="date" {...AXIS_PROPS} className="text-muted-foreground" />
+        <XAxis
+          dataKey="date"
+          {...AXIS_PROPS}
+          className="text-muted-foreground"
+          tickFormatter={(value: string) => formatBucketLabel(value, granularity)}
+        />
         <YAxis
           {...AXIS_PROPS}
           className="text-muted-foreground"
@@ -93,7 +115,10 @@ function TrendAreaChart({
           width={48}
           tickFormatter={yTickFormatter}
         />
-        <Tooltip formatter={(value: number) => [valueFormatter ? valueFormatter(value) : value, name]} />
+        <Tooltip
+          labelFormatter={(label: string) => formatBucketLabel(label, granularity)}
+          formatter={(value: number) => [valueFormatter ? valueFormatter(value) : value, name]}
+        />
         <Area
           type="monotone"
           dataKey={dataKey}
@@ -110,8 +135,8 @@ function TrendAreaChart({
   );
 }
 
-/** Orders by day (spec 6.1 Row 2). */
-export function OrdersChart({ data }: { data: DailySeriesPoint[] }) {
+/** Orders trend, bucketed by the selected granularity (spec 6.1 Row 2). */
+export function OrdersChart({ data, granularity }: { data: DailySeriesPoint[]; granularity: DashboardGranularity }) {
   return (
     <TrendAreaChart
       data={data}
@@ -119,12 +144,13 @@ export function OrdersChart({ data }: { data: DailySeriesPoint[] }) {
       name="Orders"
       color="#2563eb"
       emptyLabel="No orders in this range."
+      granularity={granularity}
     />
   );
 }
 
-/** Revenue (order value) by day (spec 6.1 Row 2). */
-export function RevenueChart({ data }: { data: DailySeriesPoint[] }) {
+/** Revenue (order value) trend, bucketed by the selected granularity (spec 6.1 Row 2). */
+export function RevenueChart({ data, granularity }: { data: DailySeriesPoint[]; granularity: DashboardGranularity }) {
   return (
     <TrendAreaChart
       data={data}
@@ -132,6 +158,7 @@ export function RevenueChart({ data }: { data: DailySeriesPoint[] }) {
       name="Revenue"
       color="#16a34a"
       emptyLabel="No revenue in this range."
+      granularity={granularity}
       valueFormatter={(value) => `Rs ${value.toLocaleString("en-PK")}`}
       yTickFormatter={(value) => (value >= 1000 ? `${Math.round(value / 1000)}k` : `${value}`)}
     />

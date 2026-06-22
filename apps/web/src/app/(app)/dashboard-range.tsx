@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export type DashboardRange = "today" | "7d" | "30d" | "custom";
+export type DashboardGranularity = "day" | "month" | "year";
 
 const PRESETS: { value: DashboardRange; label: string }[] = [
   { value: "today", label: "Today" },
@@ -14,13 +15,26 @@ const PRESETS: { value: DashboardRange; label: string }[] = [
   { value: "30d", label: "30D" },
 ];
 
-/** Date-range selector for the Dashboard (spec 6.1): Today / 7D / 30D / Custom, reflected in the URL. */
+const GRANULARITIES: { value: DashboardGranularity; label: string }[] = [
+  { value: "day", label: "Daily" },
+  { value: "month", label: "Monthly" },
+  { value: "year", label: "Yearly" },
+];
+
+/**
+ * Date-range + granularity selector for the Dashboard (spec 6.1): Today / 7D
+ * / 30D / Custom range, plus a Daily / Monthly / Yearly bucketing toggle.
+ * Both reflected in the URL and shared by the Orders/Revenue trend charts.
+ */
 export function DashboardRangeSelector({
   range,
+  granularity,
   from,
   to,
 }: {
   range: DashboardRange;
+  /** Omit to hide the Daily/Monthly/Yearly toggle (e.g. on pages without a bucketed trend chart). */
+  granularity?: DashboardGranularity;
   from: string;
   to: string;
 }) {
@@ -37,6 +51,12 @@ export function DashboardRangeSelector({
       params.delete("from");
       params.delete("to");
     }
+    router.push(`${pathname}?${params.toString()}`);
+  }
+
+  function setGranularity(next: DashboardGranularity) {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("granularity", next);
     router.push(`${pathname}?${params.toString()}`);
   }
 
@@ -72,6 +92,21 @@ export function DashboardRangeSelector({
           Custom
         </Button>
       </div>
+      {granularity ? (
+        <div className="flex gap-1 rounded-md border p-1">
+          {GRANULARITIES.map((g) => (
+            <Button
+              key={g.value}
+              type="button"
+              size="sm"
+              variant={granularity === g.value ? "default" : "ghost"}
+              onClick={() => setGranularity(g.value)}
+            >
+              {g.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
       {range === "custom" && (
         <form onSubmit={applyCustom} className="flex items-center gap-2">
           <Input
