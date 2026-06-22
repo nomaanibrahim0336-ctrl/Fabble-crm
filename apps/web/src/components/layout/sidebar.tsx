@@ -18,6 +18,7 @@ import { can, type Capability, type Role } from "@fabble/shared";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -109,9 +110,12 @@ export function Sidebar({ userName, role, appName, logoUrl, className, onNavigat
           <span className="truncate text-sm font-medium" title={userName}>
             {userName}
           </span>
-          <Badge variant="secondary" className="shrink-0 capitalize">
-            {role}
-          </Badge>
+          <div className="flex shrink-0 items-center gap-1">
+            <Badge variant="secondary" className="capitalize">
+              {role}
+            </Badge>
+            <ThemeToggle />
+          </div>
         </div>
         <Button
           variant="outline"
