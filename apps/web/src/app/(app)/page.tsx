@@ -17,6 +17,7 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
@@ -306,8 +307,9 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
             {todayLabel} · Here&apos;s how your store is doing.
           </p>
         </div>
-        <div className="relative">
+        <div className="relative flex items-center gap-2">
           <DashboardRangeSelector range={range} from={fromDate} to={toDate} />
+          <ThemeToggle />
         </div>
       </div>
 

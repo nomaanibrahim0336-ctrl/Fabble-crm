@@ -1,5 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 
+import { ThemeToggle } from "@/components/ui/theme-toggle";
+
 export type PageHeaderAccent = "blue" | "violet" | "teal" | "amber" | "rose";
 
 const ACCENT_CLASSES: Record<PageHeaderAccent, string> = {
@@ -36,7 +38,10 @@ export function PageHeader({ title, description, actions, icon: Icon, accent = "
           ) : null}
         </div>
       </div>
-      {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+      <div className="flex items-center gap-2">
+        {actions}
+        <ThemeToggle />
+      </div>
     </div>
   );
 }
