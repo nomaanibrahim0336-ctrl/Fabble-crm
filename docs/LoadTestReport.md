@@ -195,6 +195,23 @@ signup ever becomes self-serve/bursty.
 | P2 | Add `pg_trgm` GIN indexes for orders text search (F4) |
 | P2 | Use estimated counts / drop exact count on deep pagination (F5) |
 
+## Fixes applied & re-verified (2026-06-22)
+
+All code-level findings were fixed and each fix re-tested against the same
+100k-order load database that exposed the original error.
+
+| # | Fix | Change | Re-test result |
+|---|---|---|---|
+| F1/F2 | Atomic identity upsert | New RPC `upsert_customer_by_phone` (migration `…002900`) with the correct partial-index conflict target `ON CONFLICT (phone) WHERE phone IS NOT NULL`; `identity.ts` calls it on the phone path | Same 40-client collision load: **2000/2000, 0 errors, 8,109 tps, exactly 50 unique customers** (was 32/40 aborts) |
+| F3 | Negative-stock guard | `adjust_inventory_level` re-defined (migration `…002700`) with `available + delta >= 0` predicate, raising `23514` when it would oversell | 300 concurrent decrements on stock of 100 → **floored at 0, never negative** (was −200) |
+| F4 | Trigram search index | `pg_trgm` GIN indexes on orders/customers search columns (migration `…002800`) | Orders ILIKE search: **Seq Scan → Bitmap Index Scan, ~55ms → 0.2ms** |
+| F5 | Estimated counts | Orders list/kanban switched from `count: "exact"` to `count: "estimated"` (`orders/page.tsx`) | Avoids the full `count(*)` scan on deep pagination |
+| F6 | Connection pooling | **Deployment setting, not code** — app/worker must use the Supabase pooler (Supavisor/PgBouncer) endpoint, not direct `:5432` | Documented requirement |
+
+Regression check: all **30** migrations (27 original + 3 fixes) apply cleanly
+on a fresh database, `@fabble/shared` builds + 24 tests pass, and
+`@fabble/web` typechecks clean.
+
 ## Reproducibility
 
 All scripts are under `/tmp/loadtest/` in the test environment

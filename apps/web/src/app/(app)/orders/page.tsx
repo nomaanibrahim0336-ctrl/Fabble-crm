@@ -87,7 +87,10 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
       ORDER_STATUSES.map(async (columnStatus) => {
         let columnQuery = supabase
           .from("orders")
-          .select(ORDER_LIST_COLUMNS, { count: "exact" })
+          // "estimated": exact for small result sets, planner estimate for
+          // large ones — avoids the full count(*) scan at 100k+ rows (load
+          // test finding F5, docs/LoadTestReport.md).
+          .select(ORDER_LIST_COLUMNS, { count: "estimated" })
           .eq("status", columnStatus)
           .order("created_at", { ascending: false })
           .limit(KANBAN_COLUMN_SIZE);
@@ -113,9 +116,12 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
     );
   }
 
-  let query = supabase.from("orders").select(ORDER_LIST_COLUMNS, { count: "exact" }).order("created_at", {
-    ascending: false,
-  });
+  let query = supabase
+    .from("orders")
+    // "estimated" count: avoids a full count(*) scan on deep pagination at
+    // scale (load test finding F5, docs/LoadTestReport.md).
+    .select(ORDER_LIST_COLUMNS, { count: "estimated" })
+    .order("created_at", { ascending: false });
 
   if (status) query = query.eq("status", status);
   if (channel) query = query.eq("channel", channel);

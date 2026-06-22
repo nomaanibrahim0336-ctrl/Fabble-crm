@@ -20,10 +20,12 @@
  * package does not depend on @supabase/supabase-js — both `createClient`
  * (supabase-js) and `createServerClient` (@supabase/ssr) instances match.
  *
- * Concurrency note: this performs a careful lookup-then-upsert and recovers
- * from phone unique-index races (23505) by re-reading, but it does NOT take
- * row locks. Full `SELECT ... FOR UPDATE` locking (spec 13.7) would require
- * a Postgres RPC and can be added later without changing call-sites.
+ * Concurrency note: when a phone (the master key) is present, creation goes
+ * through the `upsert_customer_by_phone` RPC, an atomic `INSERT ... ON
+ * CONFLICT (phone) WHERE phone IS NOT NULL` that cannot hit the 23505 race
+ * (load test findings F1/F2, docs/LoadTestReport.md). The legacy
+ * lookup-then-insert + catch-23505-and-reread path is kept as a fallback and
+ * for channel-id-only identities (which have no phone to upsert on).
  */
 
 import { normalizePhone } from "./phone";
@@ -36,6 +38,8 @@ import { normalizePhone } from "./phone";
 export interface SupabaseLikeClient {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from(table: string): any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  rpc(fn: string, args?: Record<string, unknown>): any;
 }
 
 /** Incoming identity from any channel. Everything optional except that at
@@ -157,8 +161,26 @@ export async function upsertCustomerByIdentity(
     return mergeInto(supabase, existing, incoming);
   }
 
-  // --- 3. No match: insert. Recover from a concurrent insert that grabbed -
-  // ---    the same phone (partial unique index) by re-reading + merging. --
+  // --- 3a. No match, phone present: atomic get-or-create via RPC. ----------
+  // `upsert_customer_by_phone` is an atomic ON CONFLICT upsert on the partial
+  // phone unique index, so concurrent first-contacts from the same number
+  // cannot race to a 23505 (load test F1/F2). Fill-missing merge then runs
+  // against the row it returns.
+  if (phone) {
+    const { data: rpcId, error: rpcError } = await supabase.rpc(
+      "upsert_customer_by_phone",
+      { p_incoming: incoming },
+    );
+    if (!rpcError && rpcId) {
+      const row = await findBy(supabase, "phone", phone);
+      if (row) return mergeInto(supabase, row, incoming);
+      return rpcId as string;
+    }
+    // Unexpected RPC failure: fall through to the legacy insert + recover path.
+  }
+
+  // --- 3b. No phone (channel-id-only) or RPC fallback: insert, recovering --
+  // ---     from a concurrent insert on any unique index by re-reading. -----
   const { data, error } = await supabase
     .from("customers")
     .insert(incoming)
@@ -167,9 +189,17 @@ export async function upsertCustomerByIdentity(
 
   if (!error && data) return (data as { id: string }).id;
 
-  if (error && error.code === UNIQUE_VIOLATION && phone) {
-    const winner = await findBy(supabase, "phone", phone);
-    if (winner) return mergeInto(supabase, winner, incoming);
+  if (error && error.code === UNIQUE_VIOLATION) {
+    if (phone) {
+      const winner = await findBy(supabase, "phone", phone);
+      if (winner) return mergeInto(supabase, winner, incoming);
+    }
+    for (const column of CHANNEL_ID_COLUMNS) {
+      const value = incoming[column];
+      if (!value) continue;
+      const winner = await findBy(supabase, column, value);
+      if (winner) return mergeInto(supabase, winner, incoming);
+    }
   }
 
   throw new Error(
