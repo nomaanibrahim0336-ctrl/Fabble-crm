@@ -2,7 +2,6 @@ import { Worker, type Job, type Processor, type Queue } from "bullmq";
 import type IORedis from "ioredis";
 import {
   QUEUE_NAMES,
-  RECONCILE_SCAN_JOB_NAME,
   SYNC_JOB_OPTIONS,
   syncJobName,
   webhookIngestBackoffDelay,

@@ -3,7 +3,6 @@ import { can, type Role } from "@fabble/shared";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   Card,
-  CardContent,
   CardDescription,
   CardHeader,
   CardTitle,

@@ -14,9 +14,19 @@
     "build:worker": "npm run build --workspace=@fabble/worker",
     "dev:web": "npm run dev --workspace=@fabble/web",
     "dev:worker": "npm run dev --workspace=@fabble/worker",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint apps/web/src apps/worker/src packages/shared/src --ext .ts,.tsx",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run test --workspace=@fabble/shared --if-present"
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.1",
+    "eslint-config-next": "^14.2.35",
+    "prettier": "^3.8.4",
+    "typescript-eslint": "^7.18.0"
   }
 }
