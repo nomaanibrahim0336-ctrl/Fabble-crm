@@ -72,46 +72,21 @@ export async function POST(request: Request) {
     : "New lead from ManyChat";
   const now = new Date().toISOString();
 
-  const { data: existing, error: selectError } = await supabase
-    .from("conversations")
-    .select("id, unread_count")
-    .eq("channel", "manychat")
-    .eq("external_thread_id", externalThreadId)
-    .maybeSingle<{ id: string; unread_count: number }>();
-  if (selectError) return apiError(500, "DB_ERROR", selectError.message);
-
-  let conversationId: string;
-  if (existing) {
-    conversationId = existing.id;
-    const { error } = await supabase
-      .from("conversations")
-      .update({
-        customer_id: customerId,
-        last_message_at: now,
-        last_inbound_at: now,
-        last_message_preview: preview,
-        unread_count: existing.unread_count + 1,
-        status: "open",
-      })
-      .eq("id", conversationId);
-    if (error) return apiError(500, "DB_ERROR", error.message);
-  } else {
-    const { data, error } = await supabase
-      .from("conversations")
-      .insert({
-        customer_id: customerId,
-        channel: "manychat",
-        external_thread_id: externalThreadId,
-        status: "open",
-        last_message_at: now,
-        last_inbound_at: now,
-        last_message_preview: preview,
-        unread_count: 1,
-      })
-      .select("id")
-      .single<{ id: string }>();
-    if (error || !data) return apiError(500, "DB_ERROR", error?.message ?? "Failed to create conversation.");
-    conversationId = data.id;
+  // Atomic RPC — avoids the select-then-write race a retried/duplicate lead
+  // delivery on the same subscriber could otherwise hit on the
+  // (channel, external_thread_id) unique constraint.
+  const { data: conversationId, error: conversationError } = await supabase.rpc(
+    "upsert_inbound_conversation",
+    {
+      p_customer_id: customerId,
+      p_channel: "manychat",
+      p_external_thread_id: externalThreadId,
+      p_preview: preview,
+      p_occurred_at: now,
+    },
+  );
+  if (conversationError || !conversationId) {
+    return apiError(500, "DB_ERROR", conversationError?.message ?? "Failed to upsert conversation.");
   }
 
   const { error: messageError } = await supabase.from("messages").insert({

@@ -201,55 +201,22 @@ async function upsertWhatsAppConversation(
   supabase: SupabaseClient,
   args: { customerId: string; waId: string; preview: string | null; occurredAt: string },
 ): Promise<string | null> {
-  const { data: existing, error: selectError } = await supabase
-    .from("conversations")
-    .select("id, unread_count")
-    .eq("channel", "whatsapp")
-    .eq("external_thread_id", args.waId)
-    .maybeSingle<{ id: string; unread_count: number }>();
-  if (selectError) {
-    log("error", "failed to look up whatsapp conversation", { error: selectError.message });
-    return null;
-  }
-
-  if (existing) {
-    const { error } = await supabase
-      .from("conversations")
-      .update({
-        customer_id: args.customerId,
-        last_message_at: args.occurredAt,
-        last_inbound_at: args.occurredAt,
-        last_message_preview: args.preview,
-        unread_count: existing.unread_count + 1,
-        status: "open",
-      })
-      .eq("id", existing.id);
-    if (error) {
-      log("error", "failed to update whatsapp conversation", { error: error.message });
-      return null;
-    }
-    return existing.id;
-  }
-
-  const { data, error } = await supabase
-    .from("conversations")
-    .insert({
-      customer_id: args.customerId,
-      channel: "whatsapp",
-      external_thread_id: args.waId,
-      status: "open",
-      last_message_at: args.occurredAt,
-      last_inbound_at: args.occurredAt,
-      last_message_preview: args.preview,
-      unread_count: 1,
-    })
-    .select("id")
-    .single<{ id: string }>();
+  // Atomic RPC (single INSERT ... ON CONFLICT DO UPDATE) — avoids the
+  // select-then-write race a burst of concurrent inbound deliveries on the
+  // same thread could otherwise hit on the (channel, external_thread_id)
+  // unique constraint.
+  const { data, error } = await supabase.rpc("upsert_inbound_conversation", {
+    p_customer_id: args.customerId,
+    p_channel: "whatsapp",
+    p_external_thread_id: args.waId,
+    p_preview: args.preview,
+    p_occurred_at: args.occurredAt,
+  });
   if (error || !data) {
-    log("error", "failed to insert whatsapp conversation", { error: error?.message ?? "no row returned" });
+    log("error", "failed to upsert whatsapp conversation", { error: error?.message ?? "no row returned" });
     return null;
   }
-  return data.id;
+  return data;
 }
 
 /** Downloads inbound media from Graph API and re-hosts it in the `whatsapp-media` bucket (spec 13.3). */
