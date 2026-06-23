@@ -1,66 +1,81 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 import { upsertCustomerByIdentity } from "@fabble/shared";
 
 import { errMsg, extensionFromMime, getConnectedWhatsAppClient, log } from "./util";
 
 // ---------------------------------------------------------------------------
-// Minimal structural types for the WhatsApp Cloud API webhook payload
-// (spec 5.3). Only the fields this handler reads are typed.
+// Schema for the WhatsApp Cloud API webhook payload (spec 5.3). `.passthrough()`
+// everywhere Meta could add fields we don't read yet — we only assert the
+// shape of what this handler actually consumes, not the full Graph API
+// contract, so additive changes on Meta's side never break ingestion.
 // ---------------------------------------------------------------------------
 
-interface WhatsAppWebhookPayload {
-  entry?: WhatsAppEntry[];
-}
+const mediaObjectSchema = z
+  .object({ id: z.string().optional(), mime_type: z.string().optional(), caption: z.string().optional() })
+  .passthrough();
 
-interface WhatsAppEntry {
-  changes?: WhatsAppChange[];
-}
+const whatsAppMessageSchema = z
+  .object({
+    from: z.string().optional(),
+    id: z.string().optional(),
+    timestamp: z.string().optional(),
+    type: z.string().optional(),
+    text: z.object({ body: z.string().optional() }).passthrough().optional(),
+    image: mediaObjectSchema.optional(),
+    video: mediaObjectSchema.optional(),
+    audio: mediaObjectSchema.optional(),
+    document: mediaObjectSchema.optional(),
+    sticker: mediaObjectSchema.optional(),
+    button: z.object({ text: z.string().optional() }).passthrough().optional(),
+    interactive: z
+      .object({
+        button_reply: z.object({ title: z.string().optional() }).passthrough().optional(),
+        list_reply: z.object({ title: z.string().optional() }).passthrough().optional(),
+      })
+      .passthrough()
+      .optional(),
+    location: z
+      .object({
+        latitude: z.number().optional(),
+        longitude: z.number().optional(),
+        name: z.string().optional(),
+        address: z.string().optional(),
+      })
+      .passthrough()
+      .optional(),
+  })
+  .passthrough();
 
-interface WhatsAppChange {
-  field?: string;
-  value?: WhatsAppChangeValue;
-}
+const whatsAppStatusSchema = z
+  .object({ id: z.string().optional(), status: z.string().optional(), timestamp: z.string().optional() })
+  .passthrough();
 
-interface WhatsAppChangeValue {
-  contacts?: { profile?: { name?: string }; wa_id?: string }[];
-  messages?: WhatsAppMessage[];
-  statuses?: WhatsAppStatus[];
-  message_template_id?: number | string;
-  message_template_name?: string;
-  message_template_language?: string;
-  event?: string;
-}
+const whatsAppChangeValueSchema = z
+  .object({
+    contacts: z
+      .array(z.object({ profile: z.object({ name: z.string().optional() }).passthrough().optional(), wa_id: z.string().optional() }).passthrough())
+      .optional(),
+    messages: z.array(whatsAppMessageSchema).optional(),
+    statuses: z.array(whatsAppStatusSchema).optional(),
+    message_template_id: z.union([z.number(), z.string()]).optional(),
+    message_template_name: z.string().optional(),
+    message_template_language: z.string().optional(),
+    event: z.string().optional(),
+  })
+  .passthrough();
 
-interface WhatsAppMediaObject {
-  id?: string;
-  mime_type?: string;
-  caption?: string;
-}
+const whatsAppChangeSchema = z
+  .object({ field: z.string().optional(), value: whatsAppChangeValueSchema.optional() })
+  .passthrough();
 
-interface WhatsAppMessage {
-  from?: string;
-  id?: string;
-  timestamp?: string;
-  type?: string;
-  text?: { body?: string };
-  image?: WhatsAppMediaObject;
-  video?: WhatsAppMediaObject;
-  audio?: WhatsAppMediaObject;
-  document?: WhatsAppMediaObject;
-  sticker?: WhatsAppMediaObject;
-  button?: { text?: string };
-  interactive?: {
-    button_reply?: { title?: string };
-    list_reply?: { title?: string };
-  };
-  location?: { latitude?: number; longitude?: number; name?: string; address?: string };
-}
+const whatsAppEntrySchema = z.object({ changes: z.array(whatsAppChangeSchema).optional() }).passthrough();
 
-interface WhatsAppStatus {
-  id?: string;
-  status?: string;
-  timestamp?: string;
-}
+const whatsAppWebhookPayloadSchema = z.object({ entry: z.array(whatsAppEntrySchema).optional() }).passthrough();
+
+type WhatsAppMessage = z.infer<typeof whatsAppMessageSchema>;
+type WhatsAppChangeValue = z.infer<typeof whatsAppChangeValueSchema>;
+type WhatsAppStatus = z.infer<typeof whatsAppStatusSchema>;
 
 const MEDIA_TYPES = ["image", "video", "audio", "document", "sticker"] as const;
 type MediaType = (typeof MEDIA_TYPES)[number];
@@ -76,7 +91,16 @@ export async function dispatchWhatsAppTopic(
   payload: unknown,
   supabase: SupabaseClient,
 ): Promise<void> {
-  const entries = (payload as WhatsAppWebhookPayload | null)?.entry ?? [];
+  const parsed = whatsAppWebhookPayloadSchema.safeParse(payload);
+  if (!parsed.success) {
+    log("warn", "whatsapp webhook payload failed schema validation, marking processed", {
+      topic,
+      issues: parsed.error.issues.slice(0, 5).map((issue) => `${issue.path.join(".")}: ${issue.message}`),
+    });
+    return;
+  }
+
+  const entries = parsed.data.entry ?? [];
   if (entries.length === 0) {
     log("warn", "whatsapp webhook payload had no entries, marking processed", { topic });
     return;
