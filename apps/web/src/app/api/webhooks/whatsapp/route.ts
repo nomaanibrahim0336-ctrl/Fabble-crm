@@ -8,7 +8,11 @@ import {
 } from "@fabble/shared";
 
 import { getWebhookIngestQueue } from "@/lib/queue";
+import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";
+
+/** Meta can legitimately burst on retries/backfill; generous but bounded. */
+const RATE_LIMIT = { limit: 120, windowSeconds: 10 };
 
 /**
  * GET /api/webhooks/whatsapp — Meta's webhook verification handshake
@@ -57,6 +61,13 @@ export async function GET(request: NextRequest) {
  * Never log message bodies or phone numbers here (spec 9.5).
  */
 export async function POST(request: NextRequest) {
+  const ip = getClientIp(request);
+  const rateLimit = await checkRateLimit("webhooks:whatsapp", ip, RATE_LIMIT.limit, RATE_LIMIT.windowSeconds);
+  if (!rateLimit.allowed) {
+    log("warn", "rate limit exceeded", { ip });
+    return rateLimitResponse(rateLimit.retryAfterSeconds!);
+  }
+
   const signatureHeader = request.headers.get("x-hub-signature-256");
 
   const secret = process.env.META_APP_SECRET;

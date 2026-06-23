@@ -3,9 +3,12 @@ import { z } from "zod";
 import { canTransitionOrderStatus, normalizeLeopardsPushStatus, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
 
 import { getConnectedLeopardsCredentials, verifyLeopardsPushSecret } from "@/lib/couriers/leopards";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+const RATE_LIMIT = { limit: 60, windowSeconds: 10 };
 
 /** Header Leopards' Push API sends the shared secret in — configured as the "Push API Header" value on their portal. */
 const PUSH_SECRET_HEADER = "x-leopards-secret";
@@ -50,6 +53,11 @@ function pushResponse(status: 0 | 1, errors: string[], httpStatus: number) {
  * `/api/shipments/:id/track`.
  */
 export async function POST(request: Request) {
+  const rateLimit = await checkRateLimit("webhooks:leopards", getClientIp(request), RATE_LIMIT.limit, RATE_LIMIT.windowSeconds);
+  if (!rateLimit.allowed) {
+    return pushResponse(0, ["Too many requests."], 429);
+  }
+
   const supabase = createAdminClient();
 
   const credentials = await getConnectedLeopardsCredentials(supabase);

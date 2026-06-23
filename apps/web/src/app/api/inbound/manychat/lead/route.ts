@@ -4,9 +4,12 @@ import { upsertCustomerByIdentity } from "@fabble/shared";
 
 import { apiError } from "@/lib/api-auth";
 import { getConnectedManyChatCredentials, verifyManyChatSecret } from "@/lib/manychat/client";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+const RATE_LIMIT = { limit: 60, windowSeconds: 10 };
 
 const leadSchema = z.strictObject({
   phone: z.string().trim().min(1, "'phone' is required."),
@@ -25,6 +28,11 @@ const leadSchema = z.strictObject({
  * auth, since ManyChat has no user session.
  */
 export async function POST(request: Request) {
+  const rateLimit = await checkRateLimit("inbound:manychat-lead", getClientIp(request), RATE_LIMIT.limit, RATE_LIMIT.windowSeconds);
+  if (!rateLimit.allowed) {
+    return apiError(429, "RATE_LIMITED", "Too many requests.");
+  }
+
   const supabase = createAdminClient();
 
   const credentials = await getConnectedManyChatCredentials(supabase);

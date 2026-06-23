@@ -8,7 +8,10 @@ import {
 } from "@fabble/shared";
 
 import { getWebhookIngestQueue } from "@/lib/queue";
+import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";
+
+const RATE_LIMIT = { limit: 120, windowSeconds: 10 };
 
 /**
  * POST /api/webhooks/shopify — public webhook receiver (spec 5.1, 9.2, 9.3).
@@ -42,6 +45,13 @@ export const dynamic = "force-dynamic";
 const PROVIDER = "shopify";
 
 export async function POST(request: NextRequest) {
+  const ip = getClientIp(request);
+  const rateLimit = await checkRateLimit("webhooks:shopify", ip, RATE_LIMIT.limit, RATE_LIMIT.windowSeconds);
+  if (!rateLimit.allowed) {
+    log("warn", "rate limit exceeded", { ip });
+    return rateLimitResponse(rateLimit.retryAfterSeconds!);
+  }
+
   const topic = request.headers.get("x-shopify-topic") ?? "unknown";
   const shopDomain = request.headers.get("x-shopify-shop-domain") ?? "unknown";
   const webhookId = request.headers.get("x-shopify-webhook-id");
