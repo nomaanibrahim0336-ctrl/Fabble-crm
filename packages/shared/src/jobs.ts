@@ -226,3 +226,36 @@ export const AUTOMATION_JOB_OPTIONS = {
   removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
   removeOnFail: { age: 7 * 24 * 60 * 60, count: 500 },
 } as const;
+
+/**
+ * Payload of every job on the `message-send` queue (spec 6.9): delivers one
+ * already-stored `messages` row (`status='pending'`) over the channel its
+ * conversation belongs to.
+ *
+ * Producers write the `messages` row first (capturing everything needed to
+ * send: `type`, `body`, and for templates `template_language` /
+ * `template_components`), then enqueue with `jobId: messageId` so a retried
+ * or duplicate enqueue of the same row is a BullMQ no-op.
+ */
+export interface MessageSendJob {
+  /** PK of the `messages` row to deliver. */
+  messageId: string;
+}
+
+/** Name passed to `queue.add(name, ...)` for message-send jobs. */
+export function messageSendJobName(channel: string): string {
+  return `${channel}:send`;
+}
+
+/**
+ * Default job options for `message-send`. Retries cover transient Graph API
+ * failures (network blips, momentary rate limiting); the row's `error`
+ * column reflects the most recent attempt's failure so a UI can surface
+ * "failed to send" without waiting for the dead-letter set.
+ */
+export const MESSAGE_SEND_JOB_OPTIONS = {
+  attempts: 5,
+  backoff: { type: "exponential", delay: 30_000 },
+  removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
+  removeOnFail: { age: 7 * 24 * 60 * 60, count: 500 },
+} as const;

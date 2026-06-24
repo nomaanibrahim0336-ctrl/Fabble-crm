@@ -37,7 +37,7 @@ async function main(): Promise<void> {
       .join(", "),
   );
 
-  const workers = registerWorkers(connection, queues.syncJobs, queues.automations);
+  const workers = registerWorkers(connection, queues.syncJobs, queues.automations, queues.messageSend);
   console.log(`Registered ${workers.length} workers. Waiting for jobs...`);
 
   // Nightly reconcile scan (spec 13.2) — the ultimate backstop for any

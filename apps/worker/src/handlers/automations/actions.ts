@@ -1,9 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Queue } from "bullmq";
 import {
   buildTemplateBodyParameters,
   canTransitionOrderStatus,
+  messageSendJobName,
+  MESSAGE_SEND_JOB_OPTIONS,
   type AutomationAction,
   type AutomationContext,
+  type MessageSendJob,
   type OrderStatus,
   type WhatsAppTemplateComponent,
 } from "@fabble/shared";
@@ -18,12 +22,13 @@ import { ensureConversation, getConnectedManyChatClient } from "./util";
  */
 export async function runAutomationAction(
   supabase: SupabaseClient,
+  messageSendQueue: Queue<MessageSendJob>,
   action: AutomationAction,
   context: AutomationContext,
 ): Promise<void> {
   switch (action.type) {
     case "send_wa_template":
-      return sendWaTemplate(supabase, action, context);
+      return sendWaTemplate(supabase, messageSendQueue, action, context);
     case "trigger_manychat_flow":
       return triggerManyChatFlow(supabase, action, context);
     case "add_tag":
@@ -48,6 +53,7 @@ function requirePhone(context: AutomationContext): string {
 
 async function sendWaTemplate(
   supabase: SupabaseClient,
+  messageSendQueue: Queue<MessageSendJob>,
   action: AutomationAction,
   context: AutomationContext,
 ): Promise<void> {
@@ -71,29 +77,34 @@ async function sendWaTemplate(
   const components: WhatsAppTemplateComponent[] =
     parameters.length > 0 ? [{ type: "body", parameters }] : [];
 
-  const result = await client.sendTemplate(phone, template.name, template.language ?? "en", components);
-
   const conversationId = await ensureConversation(
     supabase,
     "whatsapp",
     context.customer_id ? String(context.customer_id) : null,
     phone,
   );
-  const sentAt = new Date().toISOString();
-  await supabase.from("messages").insert({
-    conversation_id: conversationId,
-    direction: "outbound",
-    sender: "automation",
-    type: "template",
-    body: template.name,
-    external_message_id: result.id,
-    status: "sent",
-    sent_at: sentAt,
-  });
-  await supabase
-    .from("conversations")
-    .update({ last_message_at: sentAt, last_message_preview: template.name, status: "open" })
-    .eq("id", conversationId);
+
+  const { data: message, error: insertError } = await supabase
+    .from("messages")
+    .insert({
+      conversation_id: conversationId,
+      direction: "outbound",
+      sender: "automation",
+      type: "template",
+      body: template.name,
+      template_language: template.language ?? "en",
+      template_components: components,
+      status: "pending",
+    })
+    .select("id")
+    .single<{ id: string }>();
+  if (insertError) throw new Error(insertError.message);
+
+  await messageSendQueue.add(
+    messageSendJobName("whatsapp"),
+    { messageId: message.id },
+    { ...MESSAGE_SEND_JOB_OPTIONS, jobId: message.id },
+  );
 }
 
 async function triggerManyChatFlow(

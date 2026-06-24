@@ -8,6 +8,7 @@ import {
   type AutomationQueueJob,
   type AutomationTrigger,
   type AutomationTriggerJob,
+  type MessageSendJob,
 } from "@fabble/shared";
 
 import { runAutomationAction } from "./actions";
@@ -37,7 +38,10 @@ interface AutomationRuleRow {
  * Also handles the nightly `order.no_confirmation_24h` scan
  * ({@link AUTOMATION_NO_CONFIRMATION_SCAN_JOB_NAME}).
  */
-export function createProcessAutomationJob(automationsQueue: Queue<AutomationQueueJob>): Processor<AutomationQueueJob> {
+export function createProcessAutomationJob(
+  automationsQueue: Queue<AutomationQueueJob>,
+  messageSendQueue: Queue<MessageSendJob>,
+): Processor<AutomationQueueJob> {
   return async (job) => {
     const data = job.data;
 
@@ -56,13 +60,14 @@ export function createProcessAutomationJob(automationsQueue: Queue<AutomationQue
       return;
     }
 
-    await processAutomationTrigger(getServiceClient(), automationsQueue, data as AutomationTriggerJob);
+    await processAutomationTrigger(getServiceClient(), automationsQueue, messageSendQueue, data as AutomationTriggerJob);
   };
 }
 
 async function processAutomationTrigger(
   supabase: SupabaseClient,
   automationsQueue: Queue<AutomationQueueJob>,
+  messageSendQueue: Queue<MessageSendJob>,
   job: AutomationTriggerJob,
 ): Promise<void> {
   const { trigger, entityId, ruleId, actionIndex } = job;
@@ -79,7 +84,7 @@ async function processAutomationTrigger(
     if (error) throw new Error(error.message);
     if (!rule || !rule.is_active) return;
 
-    await runRuleActions(supabase, automationsQueue, rule, entityId, context, actionIndex);
+    await runRuleActions(supabase, automationsQueue, messageSendQueue, rule, entityId, context, actionIndex);
     return;
   }
 
@@ -96,7 +101,7 @@ async function processAutomationTrigger(
       await logRun(supabase, rule.id, entityId, "skipped", { reason: "conditions_not_met" });
       continue;
     }
-    await runRuleActions(supabase, automationsQueue, rule, entityId, context, 0);
+    await runRuleActions(supabase, automationsQueue, messageSendQueue, rule, entityId, context, 0);
   }
 }
 
@@ -104,6 +109,7 @@ async function processAutomationTrigger(
 async function runRuleActions(
   supabase: SupabaseClient,
   automationsQueue: Queue<AutomationQueueJob>,
+  messageSendQueue: Queue<MessageSendJob>,
   rule: AutomationRuleRow,
   entityId: string,
   context: AutomationContext,
@@ -130,7 +136,7 @@ async function runRuleActions(
     }
 
     try {
-      await runAutomationAction(supabase, action, context);
+      await runAutomationAction(supabase, messageSendQueue, action, context);
     } catch (error) {
       await logRun(supabase, rule.id, entityId, "failed", { action, error: errMsg(error) });
       return;

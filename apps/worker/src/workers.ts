@@ -6,6 +6,7 @@ import {
   syncJobName,
   webhookIngestBackoffDelay,
   type AutomationQueueJob,
+  type MessageSendJob,
   type QueueName,
   type SyncJob,
   type SyncQueueJob,
@@ -14,6 +15,7 @@ import {
 
 import { createProcessAutomationJob } from "./handlers/automations";
 import { dispatchWebhookEvent } from "./handlers";
+import { createProcessMessageSend } from "./handlers/message-send";
 import { runMetaInsightsSync, runMetaTokenRefresh } from "./handlers/meta/sync";
 import { runShopifySync } from "./handlers/shopify/backfill";
 import { getServiceClient } from "./supabase";
@@ -227,8 +229,8 @@ function createProcessSyncJob(syncJobsQueue: Queue<SyncQueueJob>): Processor<Syn
 }
 
 /**
- * Stub processors for queues not yet implemented (message-send,
- * courier-tracking-poll). Real processing logic lands in later steps.
+ * Stub processor for queues not yet implemented (courier-tracking-poll).
+ * Real processing logic lands in a later step.
  */
 function stubProcessor(queueName: QueueName) {
   return async (job: Job): Promise<void> => {
@@ -242,6 +244,7 @@ export function registerWorkers(
   connection: IORedis,
   syncJobsQueue: Queue<SyncQueueJob>,
   automationsQueue: Queue<AutomationQueueJob>,
+  messageSendQueue: Queue<MessageSendJob>,
 ): Worker[] {
   const webhookIngestWorker = new Worker(QUEUE_NAMES.WEBHOOK_INGEST, createProcessWebhookIngest(automationsQueue), {
     connection,
@@ -257,19 +260,23 @@ export function registerWorkers(
     connection,
   });
 
-  const automationsWorker = new Worker(QUEUE_NAMES.AUTOMATIONS, createProcessAutomationJob(automationsQueue), {
+  const automationsWorker = new Worker(
+    QUEUE_NAMES.AUTOMATIONS,
+    createProcessAutomationJob(automationsQueue, messageSendQueue),
+    { connection },
+  );
+
+  const messageSendWorker = new Worker(QUEUE_NAMES.MESSAGE_SEND, createProcessMessageSend(), {
     connection,
   });
 
-  const stubQueueNames: QueueName[] = [
-    QUEUE_NAMES.MESSAGE_SEND,
-    QUEUE_NAMES.COURIER_TRACKING_POLL,
-  ];
+  const stubQueueNames: QueueName[] = [QUEUE_NAMES.COURIER_TRACKING_POLL];
 
   const workers = [
     webhookIngestWorker,
     syncJobsWorker,
     automationsWorker,
+    messageSendWorker,
     ...stubQueueNames.map(
       (queueName) =>
         new Worker(queueName, stubProcessor(queueName), {
