@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { isWithinWhatsAppWindow, type WhatsAppTemplateComponent } from "@fabble/shared";
+import { isWithinWhatsAppWindow } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { getConnectedWhatsAppClient } from "@/lib/whatsapp/client";
-import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/server";
+import { sendOutboundWhatsAppMessage } from "@/lib/whatsapp/send-outbound";
 
 export const dynamic = "force-dynamic";
 
@@ -163,69 +163,10 @@ export async function POST(request: Request, { params }: RouteContext) {
     return NextResponse.json({ ok: true, message: note });
   }
 
-  if (conversation.channel !== "whatsapp") {
-    return apiError(501, "NOT_IMPLEMENTED", `Sending on the '${conversation.channel}' channel is implemented in a later step.`);
+  const result = await sendOutboundWhatsAppMessage(supabase, conversation, parsed.data, check.auth.profile.id);
+  if (!result.ok) {
+    return apiError(result.status, result.code, result.message);
   }
 
-  if ("body" in parsed.data && !isWithinWhatsAppWindow(conversation.last_inbound_at)) {
-    return apiError(
-      409,
-      "OUTSIDE_WINDOW",
-      "More than 24h since the customer's last message — send an approved template instead.",
-    );
-  }
-
-  const client = await getConnectedWhatsAppClient(createAdminClient());
-  if (!client) {
-    return apiError(400, "NOT_CONNECTED", "WhatsApp is not connected. Connect it in Settings → Integrations.");
-  }
-
-  let result: { id: string };
-  let messageType: string;
-  let messageBody: string;
-  try {
-    if ("body" in parsed.data) {
-      result = await client.sendText(conversation.external_thread_id, parsed.data.body);
-      messageType = "text";
-      messageBody = parsed.data.body;
-    } else {
-      const { name, language, components } = parsed.data.template;
-      result = await client.sendTemplate(
-        conversation.external_thread_id,
-        name,
-        language,
-        (components ?? []) as WhatsAppTemplateComponent[],
-      );
-      messageType = "template";
-      messageBody = name;
-    }
-  } catch (error) {
-    return apiError(502, "WHATSAPP_API_ERROR", error instanceof Error ? error.message : "Failed to send WhatsApp message.");
-  }
-
-  const sentAt = new Date().toISOString();
-  const { data: message, error: insertError } = await supabase
-    .from("messages")
-    .insert({
-      conversation_id: conversation.id,
-      direction: "outbound",
-      sender: `agent:${check.auth.profile.id}`,
-      type: messageType,
-      body: messageBody,
-      external_message_id: result.id,
-      status: "sent",
-      sent_at: sentAt,
-    })
-    .select("id, direction, sender, type, body, media_url, status, sent_at, created_at")
-    .single();
-  if (insertError) {
-    return apiError(500, "DB_ERROR", `Sent but failed to record the message: ${insertError.message}`);
-  }
-
-  await supabase
-    .from("conversations")
-    .update({ last_message_at: sentAt, last_message_preview: messageBody, status: "open" })
-    .eq("id", conversation.id);
-
-  return NextResponse.json({ ok: true, message });
+  return NextResponse.json({ ok: true, message: result.message });
 }

@@ -30,6 +30,7 @@ import { createClient } from "@/lib/supabase/server";
 
 import { OrderActions } from "./order-actions";
 import { OrderTimeline, type TimelineEvent } from "./order-timeline";
+import { SendWhatsAppButton } from "./send-whatsapp-button";
 import { ShipmentCard, type ShipmentSummary } from "./shipment-card";
 
 export const metadata = { title: "Order detail" };
@@ -97,6 +98,7 @@ export default async function OrderDetailPage({ params }: { params: { id: string
 
   const canWrite = can(auth.profile.role, "orders.write");
   const canDelete = can(auth.profile.role, "orders.delete");
+  const canSendWhatsApp = can(auth.profile.role, "inbox.send");
 
   return (
     <div className="space-y-6">
@@ -259,6 +261,11 @@ export default async function OrderDetailPage({ params }: { params: { id: string
                   <p className="text-muted-foreground">
                     {customer.total_orders} orders · {customer.total_returned} returned
                   </p>
+                  {canSendWhatsApp ? (
+                    <div className="pt-2">
+                      <SendWhatsAppButton customerId={customer.id} phone={customer.phone} />
+                    </div>
+                  ) : null}
                 </>
               ) : (
                 <p className="text-muted-foreground">No customer linked.</p>
