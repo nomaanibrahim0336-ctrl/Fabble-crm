@@ -22,7 +22,13 @@ import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
-import { KpiSparkline, OrdersChart, RevenueChart, SpendRevenueChart, StatusFunnelChart } from "./dashboard-charts";
+import {
+  KpiSparkline,
+  OrdersChart,
+  RevenueChart,
+  SpendRevenueChart,
+  StatusFunnelChart,
+} from "./dashboard-charts-lazy";
 import { buildDailySeries, buildFunnel, buildSpendRevenue, formatCurrency, resolveDateRange } from "./dashboard-data";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
 import { DashboardRangeSelector, type DashboardGranularity, type DashboardRange } from "./dashboard-range";

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -518,7 +519,13 @@ export function InventoryTree({
                     <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                   )}
                   {product.imageUrl ? (
-                    <img src={product.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-md border object-cover" />
+                    <Image
+                      src={product.imageUrl}
+                      alt=""
+                      width={40}
+                      height={40}
+                      className="h-10 w-10 shrink-0 rounded-md border object-cover"
+                    />
                   ) : (
                     <div className="h-10 w-10 shrink-0 rounded-md border bg-muted" />
                   )}

@@ -1,6 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: ["@fabble/shared"],
+  images: {
+    remotePatterns: [
+      { protocol: "https", hostname: "cdn.shopify.com" },
+      { protocol: "https", hostname: "*.myshopify.com" },
+    ],
+  },
   env: {
     // Mirror server-side Supabase vars to the NEXT_PUBLIC_ names the browser
     // client (src/lib/supabase/client.ts) reads, so a single .env works.
