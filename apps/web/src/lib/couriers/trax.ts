@@ -3,6 +3,7 @@ import {
   getEncryptionKeyFromEnv,
   normalizeTraxStatus,
   type ShipmentStatus,
+  byteaToBuffer,
 } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -33,12 +34,6 @@ export interface TrackingUpdate {
   statusRaw: string;
   description: string;
   timestamp: string;
-}
-
-/** Decodes a PostgREST `bytea` value (`\x...` hex string) into a Buffer. */
-function bufferFromBytea(value: string): Buffer {
-  const hex = value.startsWith("\\x") ? value.slice(2) : value;
-  return Buffer.from(hex, "hex");
 }
 
 /**
@@ -138,7 +133,7 @@ export async function getConnectedTraxClient(supabase: SupabaseClient): Promise<
     return null;
   }
 
-  const envelope = bufferFromBytea(data.credentials_encrypted);
+  const envelope = byteaToBuffer(data.credentials_encrypted);
   const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as TraxCredentials;
   if (!credentials.api_key) {
     return null;

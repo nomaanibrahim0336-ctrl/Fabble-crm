@@ -36,7 +36,13 @@ export async function GET(request: NextRequest) {
     return new NextResponse("Webhook receiver not configured.", { status: 500 });
   }
 
-  if (mode === "subscribe" && token === expectedToken && challenge) {
+  // Constant-time compare, matching how every other secret in this codebase
+  // is checked (avoids a timing side-channel on the verify token).
+  const tokenMatches =
+    token != null &&
+    Buffer.byteLength(token) === Buffer.byteLength(expectedToken) &&
+    timingSafeEqual(Buffer.from(token), Buffer.from(expectedToken));
+  if (mode === "subscribe" && tokenMatches && challenge) {
     return new NextResponse(challenge, { status: 200 });
   }
   return new NextResponse("Forbidden", { status: 403 });

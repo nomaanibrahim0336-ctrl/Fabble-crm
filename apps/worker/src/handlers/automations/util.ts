@@ -1,11 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { decryptCredentials, getEncryptionKeyFromEnv, ManyChatClient } from "@fabble/shared";
-
-/** Decodes a PostgREST `bytea` value (`\x...` hex string) into a Buffer. */
-function bufferFromBytea(value: string): Buffer {
-  const hex = value.startsWith("\\x") ? value.slice(2) : value;
-  return Buffer.from(hex, "hex");
-}
+import { byteaToBuffer, decryptCredentials, getEncryptionKeyFromEnv, ManyChatClient } from "@fabble/shared";
 
 /** Loads and decrypts the connected ManyChat integration's credentials and builds a {@link ManyChatClient}. */
 export async function getConnectedManyChatClient(supabase: SupabaseClient): Promise<ManyChatClient | null> {
@@ -21,7 +15,7 @@ export async function getConnectedManyChatClient(supabase: SupabaseClient): Prom
     return null;
   }
 
-  const envelope = bufferFromBytea(data.credentials_encrypted);
+  const envelope = byteaToBuffer(data.credentials_encrypted);
   const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as { api_key?: string };
   if (!credentials.api_key) return null;
   return new ManyChatClient(credentials.api_key);

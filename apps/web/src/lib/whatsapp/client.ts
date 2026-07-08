@@ -1,13 +1,7 @@
-import { decryptCredentials, getEncryptionKeyFromEnv, WhatsAppClient, type WhatsAppCredentials } from "@fabble/shared";
+import { byteaToBuffer, decryptCredentials, getEncryptionKeyFromEnv, WhatsAppClient, type WhatsAppCredentials } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export { WhatsAppClient, type WhatsAppCredentials, type WhatsAppTemplateComponent } from "@fabble/shared";
-
-/** Decodes a PostgREST `bytea` value (`\x...` hex string) into a Buffer. */
-function bufferFromBytea(value: string): Buffer {
-  const hex = value.startsWith("\\x") ? value.slice(2) : value;
-  return Buffer.from(hex, "hex");
-}
 
 /**
  * Loads and decrypts the connected WhatsApp integration's credentials and
@@ -35,7 +29,7 @@ export async function getConnectedWhatsAppCredentials(supabase: SupabaseClient):
     return null;
   }
 
-  const envelope = bufferFromBytea(data.credentials_encrypted);
+  const envelope = byteaToBuffer(data.credentials_encrypted);
   const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as WhatsAppCredentials;
   if (!credentials.token || !credentials.phone_number_id) {
     return null;

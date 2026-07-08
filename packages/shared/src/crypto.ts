@@ -118,3 +118,13 @@ export function decryptCredentials(encrypted: Buffer, key: Buffer): object {
   ]);
   return JSON.parse(plaintext.toString("utf8")) as object;
 }
+
+/**
+ * Decodes a PostgREST `bytea` value (a `\x`-prefixed hex string, or bare hex)
+ * into a Buffer — the on-the-wire form of `integrations.credentials_encrypted`
+ * before it is passed to {@link decryptCredentials}.
+ */
+export function byteaToBuffer(value: string): Buffer {
+  const hex = value.startsWith("\\x") ? value.slice(2) : value;
+  return Buffer.from(hex, "hex");
+}

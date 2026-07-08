@@ -1,4 +1,4 @@
-import { decryptCredentials, getEncryptionKeyFromEnv } from "@fabble/shared";
+import { byteaToBuffer, decryptCredentials, getEncryptionKeyFromEnv } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ShopifyAdminClient } from "./client";
@@ -6,12 +6,6 @@ import { ShopifyAdminClient } from "./client";
 interface ShopifyCredentials {
   shop_domain: string;
   access_token: string;
-}
-
-/** Decodes a PostgREST `bytea` value (`\x...` hex string) into a Buffer. */
-function bufferFromBytea(value: string): Buffer {
-  const hex = value.startsWith("\\x") ? value.slice(2) : value;
-  return Buffer.from(hex, "hex");
 }
 
 /**
@@ -36,7 +30,7 @@ export async function getConnectedShopifyAdminClient(
     return null;
   }
 
-  const envelope = bufferFromBytea(data.credentials_encrypted);
+  const envelope = byteaToBuffer(data.credentials_encrypted);
   const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as ShopifyCredentials;
   if (!credentials.shop_domain || !credentials.access_token) {
     return null;

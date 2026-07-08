@@ -5,6 +5,7 @@ import {
   getEncryptionKeyFromEnv,
   normalizeLeopardsStatus,
   type ShipmentStatus,
+  byteaToBuffer,
 } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -175,12 +176,6 @@ export interface LeopardsBatchBookingResult {
   orderRef: string;
   cnNumber: string;
   labelUrl: string | null;
-}
-
-/** Decodes a PostgREST `bytea` value (`\x...` hex string) into a Buffer. */
-function bufferFromBytea(value: string): Buffer {
-  const hex = value.startsWith("\\x") ? value.slice(2) : value;
-  return Buffer.from(hex, "hex");
 }
 
 /**
@@ -817,7 +812,7 @@ export async function getConnectedLeopardsClient(supabase: SupabaseClient): Prom
     return null;
   }
 
-  const envelope = bufferFromBytea(data.credentials_encrypted);
+  const envelope = byteaToBuffer(data.credentials_encrypted);
   const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as LeopardsCredentials;
   if (!credentials.api_key || !credentials.api_password) {
     return null;
@@ -846,7 +841,7 @@ export async function getConnectedLeopardsCredentials(
     return null;
   }
 
-  const envelope = bufferFromBytea(data.credentials_encrypted);
+  const envelope = byteaToBuffer(data.credentials_encrypted);
   const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as LeopardsCredentials;
   if (!credentials.api_key || !credentials.api_password) {
     return null;

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { decryptCredentials, getEncryptionKeyFromEnv, ShopifyAdminClient } from "@fabble/shared";
+import { byteaToBuffer, decryptCredentials, getEncryptionKeyFromEnv, ShopifyAdminClient } from "@fabble/shared";
 
 import { upsertCustomerFromShopify } from "./customers";
 import { applyInventoryLevelFromShopify } from "./inventory";
@@ -55,15 +55,9 @@ export async function getShopifyClient(
     throw new Error(`integration ${integrationId} is not connected (status: ${data.status})`);
   }
 
-  const envelope = bufferFromBytea(data.credentials_encrypted);
+  const envelope = byteaToBuffer(data.credentials_encrypted);
   const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as ShopifyCredentials;
   return new ShopifyAdminClient(credentials.shop_domain, credentials.access_token);
-}
-
-/** Decodes a PostgREST `bytea` value (`\x...` hex string) into a Buffer. */
-function bufferFromBytea(value: string): Buffer {
-  const hex = value.startsWith("\\x") ? value.slice(2) : value;
-  return Buffer.from(hex, "hex");
 }
 
 interface ShopifyOrdersResponse {

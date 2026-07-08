@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 
-import { decryptCredentials, getEncryptionKeyFromEnv, ManyChatClient } from "@fabble/shared";
+import { byteaToBuffer, decryptCredentials, getEncryptionKeyFromEnv, ManyChatClient } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export { ManyChatClient } from "@fabble/shared";
@@ -8,12 +8,6 @@ export { ManyChatClient } from "@fabble/shared";
 interface ManyChatCredentials {
   api_key: string;
   webhook_secret?: string;
-}
-
-/** Decodes a PostgREST `bytea` value (`\x...` hex string) into a Buffer. */
-function bufferFromBytea(value: string): Buffer {
-  const hex = value.startsWith("\\x") ? value.slice(2) : value;
-  return Buffer.from(hex, "hex");
 }
 
 /** Loads and decrypts the connected ManyChat integration's credentials, or `null` if not connected. */
@@ -30,7 +24,7 @@ export async function getConnectedManyChatCredentials(supabase: SupabaseClient):
     return null;
   }
 
-  const envelope = bufferFromBytea(data.credentials_encrypted);
+  const envelope = byteaToBuffer(data.credentials_encrypted);
   const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as ManyChatCredentials;
   if (!credentials.api_key) return null;
   return credentials;

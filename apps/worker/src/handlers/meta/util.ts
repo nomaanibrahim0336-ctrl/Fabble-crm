@@ -1,11 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { decryptCredentials, encryptCredentials, getEncryptionKeyFromEnv } from "@fabble/shared";
-
-/** Decodes a PostgREST `bytea` value (`\x...` hex string) into a Buffer. */
-export function bufferFromBytea(value: string): Buffer {
-  const hex = value.startsWith("\\x") ? value.slice(2) : value;
-  return Buffer.from(hex, "hex");
-}
+import { byteaToBuffer, decryptCredentials, encryptCredentials, getEncryptionKeyFromEnv } from "@fabble/shared";
 
 /** Encodes an encryption envelope for a PostgREST `bytea` column (hex format: `\x...`). */
 export function toByteaLiteral(buffer: Buffer): string {
@@ -47,7 +41,7 @@ export async function getConnectedMetaAdsCredentials(
     throw new Error(`integration ${integrationId} is not connected (status: ${data.status})`);
   }
 
-  const envelope = bufferFromBytea(data.credentials_encrypted);
+  const envelope = byteaToBuffer(data.credentials_encrypted);
   const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as MetaAdsCredentials;
   return { accessToken: credentials.access_token, tokenExpiresAt: data.token_expires_at };
 }

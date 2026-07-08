@@ -1,11 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { decryptCredentials, getEncryptionKeyFromEnv, MetaAdsClient } from "@fabble/shared";
-
-/** Decodes a PostgREST `bytea` value (`\x...` hex string) into a Buffer. */
-function bufferFromBytea(value: string): Buffer {
-  const hex = value.startsWith("\\x") ? value.slice(2) : value;
-  return Buffer.from(hex, "hex");
-}
+import { byteaToBuffer, decryptCredentials, getEncryptionKeyFromEnv, MetaAdsClient } from "@fabble/shared";
 
 interface MetaAdsCredentials {
   access_token: string;
@@ -28,7 +22,7 @@ export async function getConnectedMetaAdsClient(supabase: SupabaseClient): Promi
     return null;
   }
 
-  const envelope = bufferFromBytea(data.credentials_encrypted);
+  const envelope = byteaToBuffer(data.credentials_encrypted);
   const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as MetaAdsCredentials;
   if (!credentials.access_token) return null;
 

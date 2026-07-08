@@ -1,4 +1,4 @@
-import { maskPhone, normalizePhone } from "@fabble/shared";
+import { maskPhone } from "@fabble/shared";
 
 /** Structured, phone-free logging (spec 9.5). */
 export function log(
@@ -29,7 +29,7 @@ export function toIdString(value: unknown): string | null {
 }
 
 /** Re-export for handlers that only need to mask a phone for logging. */
-export { maskPhone, normalizePhone };
+export { maskPhone };
 
 /**
  * Best-effort identity phone for a Shopify order/customer payload: shipping
