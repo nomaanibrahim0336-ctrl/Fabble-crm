@@ -145,10 +145,14 @@ export async function runMetaTokenRefresh(supabase: SupabaseClient, integrationI
     }
   }
 
-  const appId = process.env.META_APP_ID;
-  const appSecret = process.env.META_APP_SECRET;
+  // Meta Ads tokens are issued by the Meta Ads app (META_ADS_APP_ID / _SECRET),
+  // so the long-lived-token refresh must use those same credentials — Meta
+  // rejects an fb_exchange_token refresh when the app_id/secret don't own the
+  // token. Fall back to the legacy META_APP_* vars for older single-app setups.
+  const appId = process.env.META_ADS_APP_ID ?? process.env.META_APP_ID;
+  const appSecret = process.env.META_ADS_APP_SECRET ?? process.env.META_APP_SECRET;
   if (!appId || !appSecret) {
-    throw new Error("META_APP_ID / META_APP_SECRET not configured");
+    throw new Error("META_ADS_APP_ID / META_ADS_APP_SECRET not configured");
   }
 
   try {
