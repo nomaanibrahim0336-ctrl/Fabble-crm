@@ -66,6 +66,38 @@
     --input: 217.2 32.6% 17.5%;
     --ring: 212.7 26.8% 83.9%;
   }
+
+  /* Second dark theme (spec: Settings → Branding theme picker) — a true
+   * neutral charcoal/graphite dark, no blue cast in the canvas, matching the
+   * same "neutral surface, blue as pure accent" philosophy as the light
+   * theme above. Layered on top of .dark via the extra attribute selector
+   * (higher specificity) so it inherits nothing from the navy .dark block —
+   * every token is declared explicitly, including a proper blue --primary
+   * (the original .dark block's near-white primary is a known, separately
+   * tracked issue this new theme does not inherit).
+   */
+  .dark[data-theme-variant="charcoal"] {
+    --background: 220 8% 9%;
+    --foreground: 210 12% 92%;
+    --card: 220 8% 13%;
+    --card-foreground: 210 12% 92%;
+    --card-sheen: 220 9% 16%;
+    --popover: 220 8% 14%;
+    --popover-foreground: 210 12% 92%;
+    --primary: 217 91% 62%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 8% 16%;
+    --secondary-foreground: 210 12% 90%;
+    --muted: 220 8% 16%;
+    --muted-foreground: 216 8% 58%;
+    --accent: 217 45% 20%;
+    --accent-foreground: 213 85% 78%;
+    --destructive: 0 65% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 8% 20%;
+    --input: 220 8% 20%;
+    --ring: 217 91% 62%;
+  }
 }
 
 @layer base {
@@ -97,6 +129,15 @@
       radial-gradient(60% 50% at 0% 0%, rgba(37, 99, 235, 0.07), transparent 60%),
       radial-gradient(60% 50% at 100% 0%, rgba(59, 130, 246, 0.06), transparent 60%),
       radial-gradient(circle, rgba(37, 99, 235, 0.06) 1px, transparent 1.5px);
+  }
+  /* Charcoal's own ambient glow: a much fainter, cooler blue haze over the
+     neutral graphite canvas (the accent color, at low opacity, rather than
+     the navy theme's more saturated glow) plus a faint light-speck texture. */
+  .dark[data-theme-variant="charcoal"] body {
+    background-image:
+      radial-gradient(65% 55% at 85% 6%, hsl(217 91% 62% / 0.06), transparent 62%),
+      radial-gradient(55% 50% at 4% 96%, hsl(217 91% 62% / 0.04), transparent 60%),
+      radial-gradient(circle, hsl(210 12% 92% / 0.025) 1px, transparent 1.5px);
   }
 }
 

@@ -6,6 +6,7 @@ import { getCurrentProfile } from "@/lib/auth";
 import { getBranding } from "@/lib/branding";
 
 import { BrandingForm } from "./branding-form";
+import { ThemePicker } from "./theme-picker";
 
 export const metadata = { title: "Branding" };
 export const dynamic = "force-dynamic";
@@ -22,8 +23,11 @@ export default async function BrandingSettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Branding"
-        description="Customize your workspace name, tagline, logo and dashboard background."
+        description="Customize your workspace name, tagline, logo, dashboard background and theme."
       />
+      <div className="max-w-2xl">
+        <ThemePicker />
+      </div>
       <BrandingForm
         initialName={branding.appName}
         initialTagline={branding.tagline}

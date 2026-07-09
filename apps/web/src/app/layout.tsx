@@ -30,10 +30,12 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         <script
-          // Runs before paint to avoid a flash of the wrong theme.
+          // Runs before paint to avoid a flash of the wrong theme. Mirrors
+          // the logic in @/lib/theme.ts (duplicated since this must run
+          // synchronously before any React/module code loads).
           dangerouslySetInnerHTML={{
             __html:
-              "try{var t=localStorage.getItem('theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark')}}catch(e){}",
+              "try{var t=localStorage.getItem('theme');var dark=t==='dark'||t==='dark-charcoal'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(dark){document.documentElement.classList.add('dark');if(t==='dark-charcoal'){document.documentElement.setAttribute('data-theme-variant','charcoal')}}}catch(e){}",
           }}
         />
       </head>
