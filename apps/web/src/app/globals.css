@@ -138,13 +138,41 @@
   box-shadow: 0 8px 20px rgba(37, 99, 235, 0.16);
 }
 
+/* =============================================================================
+ * Sidebar rail: always-dark grey gradient with blue accent panels,
+ * independent of the light/dark theme toggle (same pattern as Vercel/
+ * Linear/Stripe's persistent dark nav rail). Scoped CSS variables re-theme
+ * every existing Badge/Button/border/text-muted-foreground utility already
+ * used inside the Sidebar component — no changes needed to those shared
+ * primitives, they just inherit the sidebar's local palette.
+ * ========================================================================== */
+.app-sidebar {
+  --background: 222 30% 12%;
+  --foreground: 210 30% 94%;
+  --card: 220 26% 18%;
+  --card-foreground: 210 30% 94%;
+  --popover: 220 26% 18%;
+  --popover-foreground: 210 30% 94%;
+  --muted: 220 22% 19%;
+  --muted-foreground: 216 14% 66%;
+  --secondary: 221 38% 22%; /* blue-tinted panel — role badge chip */
+  --secondary-foreground: 213 80% 86%;
+  --accent: 221 45% 22%; /* blue-tinted hover wash */
+  --accent-foreground: 213 90% 82%;
+  --border: 220 20% 25%;
+  --input: 220 20% 25%;
+  --ring: 217 91% 62%;
+
+  background-image: linear-gradient(165deg, hsl(222 30% 15%), hsl(224 34% 9%));
+}
+
 /* Sidebar nav links: slide on hover, blue gradient when active. */
 .nav-link {
   transition: all 0.15s ease;
 }
-.nav-link:hover {
-  background-color: #eff6ff;
-  color: var(--brand-blue-dark);
+.app-sidebar .nav-link:hover {
+  background-color: hsl(221 45% 26% / 0.7);
+  color: hsl(213 90% 82%);
   transform: translateX(2px);
 }
 .nav-link-active {

@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -13,6 +14,8 @@ import {
   Workflow,
   Settings,
   LogOut,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { can, type Capability, type Role } from "@fabble/shared";
 
@@ -55,11 +58,40 @@ interface SidebarProps {
   className?: string;
   /** Called when a nav link is clicked — used to close the mobile drawer. */
   onNavigate?: () => void;
+  /**
+   * Shows the collapse/expand toggle and persists the collapsed width.
+   * Only meaningful for the persistent desktop rail — the mobile overlay
+   * drawer already collapses entirely behind the hamburger, so it omits
+   * this prop.
+   */
+  collapsible?: boolean;
 }
 
-export function Sidebar({ userName, role, appName, logoUrl, className, onNavigate }: SidebarProps) {
+const SIDEBAR_COLLAPSED_KEY = "fabble_sidebar_collapsed";
+
+export function Sidebar({
+  userName,
+  role,
+  appName,
+  logoUrl,
+  className,
+  onNavigate,
+  collapsible = false,
+}: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const [collapsed, setCollapsed] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!collapsible) return;
+    setCollapsed(window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1");
+  }, [collapsible]);
+
+  function toggleCollapsed() {
+    const next = !collapsed;
+    setCollapsed(next);
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
+  }
 
   async function handleLogout() {
     const supabase = createClient();
@@ -69,17 +101,27 @@ export function Sidebar({ userName, role, appName, logoUrl, className, onNavigat
   }
 
   return (
-    <aside className={cn("flex h-screen w-60 shrink-0 flex-col border-r bg-card", className)}>
-      <div className="flex h-14 items-center gap-2 border-b px-4">
-        <Link href="/" className="flex min-w-0 items-center gap-2 overflow-hidden">
+    <aside
+      className={cn(
+        "app-sidebar relative flex h-screen shrink-0 flex-col border-r bg-card text-foreground transition-[width] duration-200 ease-in-out",
+        collapsed ? "w-[72px]" : "w-60",
+        className,
+      )}
+    >
+      <div className={cn("flex h-14 items-center gap-2 border-b px-4", collapsed && "justify-center px-2")}>
+        <Link href="/" className={cn("flex min-w-0 items-center gap-2 overflow-hidden", collapsed && "justify-center")}>
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logoUrl} alt={appName} className="h-8 w-8 shrink-0 object-contain" />
-          ) : null}
-          <span className="truncate font-display text-lg font-bold tracking-tight">{appName}</span>
+          ) : (
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
+              {appName.charAt(0).toUpperCase()}
+            </span>
+          )}
+          {!collapsed && <span className="truncate font-display text-lg font-bold tracking-tight">{appName}</span>}
         </Link>
       </div>
-      <nav className="flex-1 space-y-1 overflow-y-auto p-2">
+      <nav className={cn("flex-1 space-y-1 overflow-y-auto p-2", collapsed && "px-2")}>
         {navItems
           .filter(({ capability }) => !capability || can(role, capability))
           .map(({ href, label, icon: Icon }) => {
@@ -90,38 +132,55 @@ export function Sidebar({ userName, role, appName, logoUrl, className, onNavigat
                 key={href}
                 href={href}
                 onClick={onNavigate}
+                title={collapsed ? label : undefined}
                 className={cn(
                   "nav-link flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium",
+                  collapsed && "justify-center px-0",
                   isActive
                     ? "nav-link-active"
                     : "text-muted-foreground",
                 )}
               >
-                <Icon className="h-4 w-4" />
-                {label}
+                <Icon className="h-4 w-4 shrink-0" />
+                {!collapsed && label}
               </Link>
             );
           })}
       </nav>
-      <div className="space-y-2 border-t p-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-sm font-medium" title={userName}>
-            {userName}
-          </span>
-          <Badge variant="secondary" className="shrink-0 capitalize">
-            {role}
-          </Badge>
-        </div>
+      <div className={cn("space-y-2 border-t p-4", collapsed && "px-2")}>
+        {!collapsed ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-sm font-medium" title={userName}>
+              {userName}
+            </span>
+            <Badge variant="secondary" className="shrink-0 capitalize">
+              {role}
+            </Badge>
+          </div>
+        ) : null}
         <Button
           variant="outline"
           size="sm"
-          className="w-full justify-start gap-2"
+          className={cn("w-full gap-2", collapsed ? "justify-center px-0" : "justify-start")}
           onClick={handleLogout}
+          title="Log out"
         >
           <LogOut className="h-4 w-4" />
-          Log out
+          {!collapsed && "Log out"}
         </Button>
       </div>
+
+      {collapsible ? (
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="absolute -right-3 top-16 z-10 flex h-6 w-6 items-center justify-center rounded-full border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+        >
+          {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
+        </button>
+      ) : null}
     </aside>
   );
 }
