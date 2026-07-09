@@ -3,33 +3,38 @@
 @tailwind utilities;
 
 /* =============================================================================
- * Theme: light interface with vibrant blue accents (blue / light-grey system).
- * Design tokens below map the shadcn semantic variables onto the palette:
- *   Blue        #2563EB  221 83% 53%   Blue Dark   #1D4ED8  224 76% 48%
- *   Blue Light  #3B82F6  217 91% 60%   Grey Bg     #E2E8F0  214 32% 91%
- *   Grey Card   #F1F5F9  210 40% 96%   Grey Surface#E8EDF3  214 31% 93%
- *   Grey Border #CBD5E1  213 27% 84%   Text        #1E293B  217 33% 18%
+ * Theme: neutral-grey interface with blue reserved as a pure accent color.
+ * The canvas (background/cards/borders/muted surfaces) is a low-saturation
+ * neutral grey — easier on the eyes than the previous blue-tinted surface —
+ * while blue is kept exclusively for interactive/brand moments: buttons,
+ * active nav, links, focus rings, hover washes, chart lines. Design tokens
+ * below map the shadcn semantic variables onto the palette:
+ *   Blue        #2563EB  221 83% 53%   Blue Dark    #1D4ED8  224 76% 48%
+ *   Blue Light  #3B82F6  217 91% 60%   Grey Bg      220 14% 93%
+ *   Grey Card   220 15% 97%            Grey Surface 220 13% 91%
+ *   Grey Border 220 12% 83%            Text         222 20% 16%
  * ========================================================================== */
 @layer base {
   :root {
-    --background: 214 32% 91%; /* Grey Bg */
-    --foreground: 217 33% 18%; /* Text Primary */
-    --card: 210 40% 96%; /* Grey Card */
-    --card-foreground: 217 33% 18%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 217 33% 18%;
-    --primary: 221 83% 53%; /* Blue */
+    --background: 220 14% 93%; /* Grey Bg — neutral, no blue cast */
+    --foreground: 222 20% 16%; /* Text Primary */
+    --card: 220 15% 97%; /* Grey Card — one step lighter than bg */
+    --card-foreground: 222 20% 16%;
+    --card-sheen: 220 18% 99%; /* top-of-gradient highlight for card sheen */
+    --popover: 220 15% 99%;
+    --popover-foreground: 222 20% 16%;
+    --primary: 221 83% 53%; /* Blue — accent only, not used on the canvas */
     --primary-foreground: 0 0% 100%;
-    --secondary: 214 31% 93%; /* Grey Surface */
-    --secondary-foreground: 217 33% 18%;
-    --muted: 214 31% 93%; /* Grey Surface */
-    --muted-foreground: 215 16% 47%; /* Text Muted */
-    --accent: 214 100% 97%; /* blue-50 — nav/ghost hover wash */
+    --secondary: 220 13% 91%; /* Grey Surface */
+    --secondary-foreground: 222 20% 16%;
+    --muted: 220 13% 91%; /* Grey Surface */
+    --muted-foreground: 220 9% 45%; /* Text Muted */
+    --accent: 221 55% 96%; /* light blue wash — nav/ghost hover feedback (accent moment) */
     --accent-foreground: 224 76% 48%; /* Blue Dark */
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
-    --border: 213 27% 84%; /* Grey Border */
-    --input: 213 27% 84%;
+    --border: 220 12% 83%; /* Grey Border */
+    --input: 220 12% 83%;
     --ring: 221 83% 53%; /* Blue focus ring */
     --radius: 0.75rem; /* 12px — buttons, inputs, nav, tags */
 
@@ -44,6 +49,7 @@
     --foreground: 210 40% 98%;
     --card: 222.2 84% 4.9%;
     --card-foreground: 210 40% 98%;
+    --card-sheen: 222.2 84% 4.9%; /* no visible sheen in dark yet — full dark-mode pass tracked separately */
     --popover: 222.2 84% 4.9%;
     --popover-foreground: 210 40% 98%;
     --primary: 210 40% 98%;
@@ -68,17 +74,29 @@
   }
   body {
     @apply bg-background text-foreground;
-    /* Two soft radial blue glows + a faint dot grid for subtle depth. */
+    /* Soft ambient light over the neutral grey canvas: a gentle highlight
+       glow (upper right) fading toward a faint vignette (lower left), plus a
+       fine dot-grid texture for depth — replaces the previous blue-tinted
+       glow now that the base palette is neutral grey. */
     background-image:
-      radial-gradient(60% 50% at 0% 0%, rgba(37, 99, 235, 0.07), transparent 60%),
-      radial-gradient(60% 50% at 100% 0%, rgba(59, 130, 246, 0.06), transparent 60%),
-      radial-gradient(circle, rgba(37, 99, 235, 0.06) 1px, transparent 1.5px);
+      radial-gradient(70% 55% at 82% 8%, rgba(255, 255, 255, 0.65), transparent 62%),
+      radial-gradient(55% 50% at 4% 96%, rgba(15, 23, 42, 0.05), transparent 60%),
+      radial-gradient(circle, rgba(100, 116, 139, 0.06) 1px, transparent 1.5px);
     background-size:
       auto,
       auto,
       22px 22px;
     background-attachment: fixed;
     background-repeat: no-repeat, no-repeat, repeat;
+  }
+  /* Dark mode keeps its original blue-glow ambience unchanged — the grey
+     rework above is a light-mode-only pass; full dark-mode polish is
+     tracked separately. */
+  .dark body {
+    background-image:
+      radial-gradient(60% 50% at 0% 0%, rgba(37, 99, 235, 0.07), transparent 60%),
+      radial-gradient(60% 50% at 100% 0%, rgba(59, 130, 246, 0.06), transparent 60%),
+      radial-gradient(circle, rgba(37, 99, 235, 0.06) 1px, transparent 1.5px);
   }
 }
 
@@ -88,11 +106,15 @@
  * source-order ties against utilities.
  * ========================================================================== */
 
-/* Stat cards: white→slate gradient, 3px blue left border, lift on hover. */
+/* Stat cards: grey sheen gradient (card-sheen → card), 3px blue left border,
+   lift on hover. Theme-token based (not hardcoded white) so it follows the
+   neutral-grey canvas instead of standing out as a bright white tile. */
 .stat-card {
   border-left: 3px solid var(--brand-blue);
-  background-image: linear-gradient(180deg, #ffffff, #f8fafc);
-  box-shadow: 0 2px 8px rgba(30, 41, 59, 0.04);
+  background-image: linear-gradient(165deg, hsl(var(--card-sheen)), hsl(var(--card)));
+  box-shadow:
+    0 1px 2px rgba(30, 41, 59, 0.05),
+    0 3px 10px rgba(30, 41, 59, 0.05);
   transition:
     transform 0.15s ease,
     box-shadow 0.15s ease,
