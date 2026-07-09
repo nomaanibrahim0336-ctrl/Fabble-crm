@@ -5,6 +5,7 @@ import { can, ORDER_CHANNELS, ORDER_STATUSES, type OrderChannel, type OrderStatu
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { getCurrentProfile } from "@/lib/auth";
+import { applyOrderFilters } from "@/lib/query-filters";
 import { createClient } from "@/lib/supabase/server";
 
 import { OrdersKanban, type KanbanColumn } from "./orders-kanban";
@@ -95,13 +96,7 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
           .order("created_at", { ascending: false })
           .limit(KANBAN_COLUMN_SIZE);
 
-        if (channel) columnQuery = columnQuery.eq("channel", channel);
-        if (q) {
-          const escaped = q.replace(/[%,]/g, "");
-          columnQuery = columnQuery.or(
-            `order_number.ilike.%${escaped}%,shipping_name.ilike.%${escaped}%,shipping_phone.ilike.%${escaped}%`,
-          );
-        }
+        columnQuery = applyOrderFilters(columnQuery, { channel, q });
 
         const { data, count } = await columnQuery;
         return { status: columnStatus, orders: (data ?? []) as OrderRow[], total: count ?? 0 };
@@ -123,14 +118,7 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
     .select(ORDER_LIST_COLUMNS, { count: "estimated" })
     .order("created_at", { ascending: false });
 
-  if (status) query = query.eq("status", status);
-  if (channel) query = query.eq("channel", channel);
-  if (q) {
-    const escaped = q.replace(/[%,]/g, "");
-    query = query.or(
-      `order_number.ilike.%${escaped}%,shipping_name.ilike.%${escaped}%,shipping_phone.ilike.%${escaped}%`,
-    );
-  }
+  query = applyOrderFilters(query, { status, channel, q });
 
   const from = (page - 1) * PAGE_SIZE;
   const to = from + PAGE_SIZE - 1;

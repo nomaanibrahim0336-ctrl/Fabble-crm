@@ -1,6 +1,7 @@
 import { ORDER_CHANNELS, ORDER_STATUSES, type OrderChannel, type OrderStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { applyOrderFilters } from "@/lib/query-filters";
 import { createClient } from "@/lib/supabase/server";
 import { buildXlsx, xlsxHeaders } from "@/lib/xlsx";
 
@@ -35,30 +36,10 @@ export async function GET(request: Request) {
     )
     .order("created_at", { ascending: false });
 
-  if (status) query = query.eq("status", status);
-  if (channel) query = query.eq("channel", channel);
-  if (q) {
-    const escaped = q.replace(/[%,]/g, "");
-    query = query.or(
-      `order_number.ilike.%${escaped}%,shipping_name.ilike.%${escaped}%,shipping_phone.ilike.%${escaped}%`,
-    );
-  }
+  query = applyOrderFilters(query, { status, channel, q });
 
   const { data, error } = await query;
   if (error) return apiError(500, "DB_ERROR", error.message);
-
-  const rows = (data ?? []).map((o) => ({
-    order_number: o.order_number,
-    status: o.status,
-    channel: o.channel,
-    payment_method: o.payment_method,
-    payment_status: o.payment_status,
-    total: o.total,
-    shipping_name: o.shipping_name,
-    shipping_phone: o.shipping_phone,
-    shipping_city: o.shipping_city,
-    created_at: o.created_at,
-  }));
 
   const buffer = await buildXlsx("Orders", [
     { header: "Order #", key: "order_number", width: 16 },
@@ -71,7 +52,7 @@ export async function GET(request: Request) {
     { header: "Phone", key: "shipping_phone", width: 16 },
     { header: "City", key: "shipping_city", width: 16 },
     { header: "Created at", key: "created_at", width: 22 },
-  ], rows);
+  ], data ?? []);
 
   return new Response(new Uint8Array(buffer), { headers: xlsxHeaders("orders.xlsx") });
 }

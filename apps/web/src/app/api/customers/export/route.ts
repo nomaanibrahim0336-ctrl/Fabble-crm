@@ -1,6 +1,7 @@
 import { COD_RISK_SCORES, type CodRiskScore } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { applyCustomerFilters } from "@/lib/query-filters";
 import { createClient } from "@/lib/supabase/server";
 import { buildXlsx, xlsxHeaders } from "@/lib/xlsx";
 
@@ -30,12 +31,7 @@ export async function GET(request: Request) {
     .select("full_name, phone, city, total_orders, total_spent, total_returned, cod_risk_score, last_order_at, tags")
     .order("last_order_at", { ascending: false, nullsFirst: false });
 
-  if (risk) query = query.eq("cod_risk_score", risk);
-  if (segment === "repeat") query = query.gte("total_orders", 2);
-  if (q) {
-    const escaped = q.replace(/[%,]/g, "");
-    query = query.or(`full_name.ilike.%${escaped}%,phone.ilike.%${escaped}%,city.ilike.%${escaped}%`);
-  }
+  query = applyCustomerFilters(query, { risk, segment, q });
 
   const { data, error } = await query;
   if (error) return apiError(500, "DB_ERROR", error.message);

@@ -11,6 +11,7 @@ import {
 } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { applyOrderFilters } from "@/lib/query-filters";
 import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
 
@@ -64,14 +65,7 @@ export async function GET(request: Request) {
     .order("created_at", { ascending: false })
     .is("deleted_at", null);
 
-  if (status) query = query.eq("status", status);
-  if (channel) query = query.eq("channel", channel);
-  if (q) {
-    const escaped = q.replace(/[%,]/g, "");
-    query = query.or(
-      `order_number.ilike.%${escaped}%,shipping_name.ilike.%${escaped}%,shipping_phone.ilike.%${escaped}%`,
-    );
-  }
+  query = applyOrderFilters(query, { status, channel, q });
 
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;

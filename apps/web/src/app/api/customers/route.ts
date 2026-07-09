@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { COD_RISK_SCORES, type CodRiskScore } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { applyCustomerFilters } from "@/lib/query-filters";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -42,12 +43,7 @@ export async function GET(request: Request) {
     )
     .order("last_order_at", { ascending: false, nullsFirst: false });
 
-  if (risk) query = query.eq("cod_risk_score", risk);
-  if (segment === "repeat") query = query.gte("total_orders", 2);
-  if (q) {
-    const escaped = q.replace(/[%,]/g, "");
-    query = query.or(`full_name.ilike.%${escaped}%,phone.ilike.%${escaped}%,city.ilike.%${escaped}%`);
-  }
+  query = applyCustomerFilters(query, { risk, segment, q });
 
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;

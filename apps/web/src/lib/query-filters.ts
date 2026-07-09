@@ -1,0 +1,56 @@
+/**
+ * Shared status/channel/search filter builders for orders and customers,
+ * applied identically across the list route, the export route, and the
+ * server-rendered list/kanban pages for each — previously copy-pasted at
+ * each call site.
+ */
+
+/** Strips characters that would otherwise be interpreted as ILIKE wildcards/separators in a raw search term. */
+export function escapeIlike(q: string): string {
+  return q.replace(/[%,]/g, "");
+}
+
+/** Minimal structural shape of the Supabase-js fluent query builder methods these filters need. */
+interface FilterableQuery<Q> {
+  eq(column: string, value: unknown): Q;
+  gte(column: string, value: unknown): Q;
+  or(filters: string): Q;
+}
+
+export interface OrderListFilters {
+  status?: string | null;
+  channel?: string | null;
+  q?: string | null;
+}
+
+/** Applies the orders list's `status`/`channel`/`q` filters (spec 6.2 / 8) to a Supabase query builder. */
+export function applyOrderFilters<Q extends FilterableQuery<Q>>(query: Q, filters: OrderListFilters): Q {
+  let result = query;
+  if (filters.status) result = result.eq("status", filters.status);
+  if (filters.channel) result = result.eq("channel", filters.channel);
+  if (filters.q) {
+    const escaped = escapeIlike(filters.q);
+    result = result.or(
+      `order_number.ilike.%${escaped}%,shipping_name.ilike.%${escaped}%,shipping_phone.ilike.%${escaped}%`,
+    );
+  }
+  return result;
+}
+
+export interface CustomerListFilters {
+  risk?: string | null;
+  segment?: string | null;
+  q?: string | null;
+}
+
+/** Applies the customers list's `risk`/`segment`/`q` filters (spec 6.3 / 8) to a Supabase query builder. */
+export function applyCustomerFilters<Q extends FilterableQuery<Q>>(query: Q, filters: CustomerListFilters): Q {
+  let result = query;
+  if (filters.risk) result = result.eq("cod_risk_score", filters.risk);
+  if (filters.segment === "repeat") result = result.gte("total_orders", 2);
+  if (filters.q) {
+    const escaped = escapeIlike(filters.q);
+    result = result.or(`full_name.ilike.%${escaped}%,phone.ilike.%${escaped}%,city.ilike.%${escaped}%`);
+  }
+  return result;
+}

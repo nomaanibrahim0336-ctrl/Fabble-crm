@@ -3,6 +3,7 @@ import { COD_RISK_SCORES, type CodRiskScore } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { applyCustomerFilters } from "@/lib/query-filters";
 import { createClient } from "@/lib/supabase/server";
 
 import { CustomersTable, type CustomerRow } from "./customers-table";
@@ -43,12 +44,7 @@ export default async function CustomersPage({ searchParams = {} }: CustomersPage
     )
     .order("last_order_at", { ascending: false, nullsFirst: false });
 
-  if (risk) query = query.eq("cod_risk_score", risk);
-  if (segment === "repeat") query = query.gte("total_orders", 2);
-  if (q) {
-    const escaped = q.replace(/[%,]/g, "");
-    query = query.or(`full_name.ilike.%${escaped}%,phone.ilike.%${escaped}%,city.ilike.%${escaped}%`);
-  }
+  query = applyCustomerFilters(query, { risk, segment, q });
 
   const from = (page - 1) * PAGE_SIZE;
   const to = from + PAGE_SIZE - 1;
