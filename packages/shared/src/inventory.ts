@@ -24,6 +24,3 @@ export const INVENTORY_MOVEMENT_REASON_LABELS: Record<InventoryMovementReason, s
   correction: "Correction",
   damage: "Damage",
 };
-
-export const INVENTORY_REFERENCE_TYPES = ["order", "shipment", "manual"] as const;
-export type InventoryReferenceType = (typeof INVENTORY_REFERENCE_TYPES)[number];

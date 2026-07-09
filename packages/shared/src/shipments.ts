@@ -55,9 +55,6 @@ export const SHIPMENT_TERMINAL_STATUSES: readonly ShipmentStatus[] = [
   "cancelled",
 ];
 
-/** Days in transit before a shipment shows up on the Exceptions tab (spec 6.7). */
-export const SHIPMENT_EXCEPTION_DAYS_IN_TRANSIT = 5;
-
 /**
  * Maps Leopards Courier's raw `booked_packet_status` strings onto our
  * normalized enum (spec 5.5.1). Matching is case-insensitive; unmapped raw

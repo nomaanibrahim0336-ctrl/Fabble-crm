@@ -37,25 +37,8 @@ import {
 } from "@/components/ui/table";
 import { ThunderLoader } from "@/components/ui/thunder-loader";
 import type { BookableCourier } from "@/lib/couriers";
-
-async function postJson(
-  url: string,
-  method: "POST" | "PATCH" | "DELETE",
-  body?: unknown,
-): Promise<{ ok: boolean; error?: string }> {
-  try {
-    const response = await fetch(url, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (response.ok) return { ok: true };
-    const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-    return { ok: false, error: payload?.error?.message ?? `Request failed (${response.status}).` };
-  } catch {
-    return { ok: false, error: "Network error — please try again." };
-  }
-}
+import { formatCurrency, formatDate } from "@/lib/format";
+import { postJson } from "@/lib/http";
 
 interface AddShipmentForm {
   order_ref: string;
@@ -172,18 +155,6 @@ const TABS = [
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
-
-function formatCurrency(value: number | string | null): string {
-  if (value === null) return "—";
-  const num = typeof value === "string" ? Number(value) : value;
-  return Number.isNaN(num) ? "—" : `Rs ${num.toLocaleString("en-PK", { minimumFractionDigits: 0 })}`;
-}
-
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
-}
 
 function daysSince(value: string): number {
   return Math.floor((Date.now() - new Date(value).getTime()) / (1000 * 60 * 60 * 24));
@@ -381,64 +352,41 @@ export function CourierTable({
     if (selected.size === 0) return;
     setError(null);
     setSettling(true);
-    try {
-      const response = await fetch("/api/shipments/cod-settle", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ shipment_ids: Array.from(selected) }),
-      });
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-        const message = payload?.error?.message ?? `Request failed (${response.status}).`;
-        setError(message);
-        toast.error(message);
-        return;
-      }
-      toast.success("Marked as COD settled.");
-      setSelected(new Set());
-      router.refresh();
-    } catch {
-      setError("Network error — please try again.");
-      toast.error("Network error — please try again.");
-    } finally {
-      setSettling(false);
+    const result = await postJson("/api/shipments/cod-settle", "POST", { shipment_ids: Array.from(selected) });
+    setSettling(false);
+    if (!result.ok) {
+      const message = result.error ?? "Something went wrong.";
+      setError(message);
+      toast.error(message);
+      return;
     }
+    toast.success("Marked as COD settled.");
+    setSelected(new Set());
+    router.refresh();
   }
 
   async function syncNow() {
     setError(null);
     setSyncing(true);
-    try {
-      const response = await fetch("/api/shipments/sync", { method: "POST" });
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-        setError(payload?.error?.message ?? `Request failed (${response.status}).`);
-        return;
-      }
-      router.refresh();
-    } catch {
-      setError("Network error — please try again.");
-    } finally {
-      setSyncing(false);
+    const result = await postJson("/api/shipments/sync", "POST");
+    setSyncing(false);
+    if (!result.ok) {
+      setError(result.error ?? "Something went wrong.");
+      return;
     }
+    router.refresh();
   }
 
   async function cancelShipment(id: string) {
     setError(null);
     setCancellingId(id);
-    try {
-      const response = await fetch(`/api/shipments/${id}/cancel`, { method: "POST" });
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-        setError(payload?.error?.message ?? `Request failed (${response.status}).`);
-        return;
-      }
-      router.refresh();
-    } catch {
-      setError("Network error — please try again.");
-    } finally {
-      setCancellingId(null);
+    const result = await postJson(`/api/shipments/${id}/cancel`, "POST");
+    setCancellingId(null);
+    if (!result.ok) {
+      setError(result.error ?? "Something went wrong.");
+      return;
     }
+    router.refresh();
   }
 
   const showCheckboxes = tab === "cod" && canSettle;

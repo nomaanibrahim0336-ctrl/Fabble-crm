@@ -17,14 +17,6 @@ export function isWithinWhatsAppWindow(lastInboundAt: string | null | undefined,
   return now.getTime() - last < WHATSAPP_WINDOW_MS;
 }
 
-/** Milliseconds remaining in the 24h window, clamped to 0. */
-export function whatsAppWindowRemainingMs(lastInboundAt: string | null | undefined, now: Date = new Date()): number {
-  if (!lastInboundAt) return 0;
-  const last = new Date(lastInboundAt).getTime();
-  if (Number.isNaN(last)) return 0;
-  return Math.max(0, WHATSAPP_WINDOW_MS - (now.getTime() - last));
-}
-
 export interface WhatsAppCredentials {
   token: string;
   phone_number_id: string;

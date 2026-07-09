@@ -33,6 +33,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { formatCurrency } from "@/lib/format";
+import { postJson } from "@/lib/http";
 
 export interface LocationRow {
   id: string;
@@ -73,29 +75,6 @@ export interface ProductGroup {
 
 type StockFilter = "all" | "low" | "out";
 type ExpandMode = "auto" | "manual";
-
-function formatCurrency(value: number): string {
-  return `Rs ${value.toLocaleString("en-PK", { minimumFractionDigits: 0 })}`;
-}
-
-async function postJson(
-  url: string,
-  method: "POST" | "PATCH" | "DELETE",
-  body?: unknown,
-): Promise<{ ok: boolean; error?: string }> {
-  try {
-    const response = await fetch(url, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (response.ok) return { ok: true };
-    const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-    return { ok: false, error: payload?.error?.message ?? `Request failed (${response.status}).` };
-  } catch {
-    return { ok: false, error: "Network error — please try again." };
-  }
-}
 
 interface ItemFormState {
   title: string;
@@ -214,28 +193,28 @@ export function InventoryTree({
     updateParams({ q: search.trim() || undefined });
   }
 
+  function clearReorderEdit(variantId: string) {
+    setReorderEdits((prev) => {
+      const next = { ...prev };
+      delete next[variantId];
+      return next;
+    });
+  }
+
   async function saveReorderPoint(leaf: SizeLeaf) {
     const raw = reorderEdits[leaf.variantId];
     if (raw === undefined) return;
     const value = Number(raw);
     if (!Number.isInteger(value) || value < 0) return;
     if (value === leaf.reorderPoint) {
-      setReorderEdits((prev) => {
-        const next = { ...prev };
-        delete next[leaf.variantId];
-        return next;
-      });
+      clearReorderEdit(leaf.variantId);
       return;
     }
     setSavingReorder(leaf.variantId);
     const result = await postJson(`/api/inventory/items/${leaf.variantId}`, "PATCH", { reorder_point: value });
     setSavingReorder(null);
     if (result.ok) {
-      setReorderEdits((prev) => {
-        const next = { ...prev };
-        delete next[leaf.variantId];
-        return next;
-      });
+      clearReorderEdit(leaf.variantId);
       router.refresh();
     }
   }
@@ -467,7 +446,7 @@ export function InventoryTree({
             </div>
           </div>
 
-          {(filters.q || filters.stock !== "all") && (
+          {filtersActive && (
             <Button
               type="button"
               variant="ghost"

@@ -35,6 +35,8 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { matchLeopardsCityId, useLeopardsCities } from "@/components/couriers/use-leopards-cities";
+import { formatCurrency, formatDate } from "@/lib/format";
+import { postJson } from "@/lib/http";
 
 export interface OrderRow {
   id: string;
@@ -65,32 +67,6 @@ export const STATUS_BADGE_CLASS: Record<OrderStatus, string> = {
   cancelled: "border-transparent bg-muted text-muted-foreground",
   refunded: "border-transparent bg-muted text-muted-foreground",
 };
-
-export function formatCurrency(value: number | null): string {
-  if (value === null) return "—";
-  return `Rs ${value.toLocaleString("en-PK", { minimumFractionDigits: 0 })}`;
-}
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
-}
-
-async function postJson(url: string, body?: unknown): Promise<{ ok: boolean; data?: unknown; error?: string }> {
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const payload = await response.json().catch(() => null);
-    if (response.ok) return { ok: true, data: payload };
-    const error = (payload as { error?: { message?: string } } | null)?.error?.message;
-    return { ok: false, error: error ?? `Request failed (${response.status}).` };
-  } catch {
-    return { ok: false, error: "Network error — please try again." };
-  }
-}
 
 interface BulkResult {
   order_id: string;
@@ -191,7 +167,7 @@ export function OrdersTable({
   async function bulkStatus(status: OrderStatus, reason?: string) {
     setBulkError(null);
     setPending(true);
-    const result = await postJson("/api/orders/bulk/status", { order_ids: selectedIds, status, reason });
+    const result = await postJson("/api/orders/bulk/status", "POST", { order_ids: selectedIds, status, reason });
     setPending(false);
     if (!result.ok) {
       setBulkError(result.error ?? "Something went wrong.");
@@ -229,7 +205,7 @@ export function OrdersTable({
     }
     setBulkError(null);
     setPending(true);
-    const result = await postJson("/api/orders/bulk/book", {
+    const result = await postJson("/api/orders/bulk/book", "POST", {
       order_ids: selectedIds,
       weight_grams: weightValue,
       pieces: piecesValue,
@@ -483,7 +459,7 @@ export function OrdersTable({
                   </TableCell>
                   <TableCell className="text-right">{formatCurrency(order.total)}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">
-                    {formatDate(order.created_at)}
+                    {formatDate(order.created_at, "datetime")}
                   </TableCell>
                 </TableRow>
               ))

@@ -12,8 +12,9 @@ import {
 } from "@fabble/shared";
 
 import { Badge } from "@/components/ui/badge";
+import { formatCurrency } from "@/lib/format";
 
-import { formatCurrency, STATUS_BADGE_CLASS, type OrderRow } from "./orders-table";
+import { STATUS_BADGE_CLASS, type OrderRow } from "./orders-table";
 
 export interface KanbanColumn {
   status: OrderStatus;

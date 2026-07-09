@@ -73,16 +73,6 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   jazzcash: "JazzCash",
 };
 
-export const PAYMENT_STATUSES = ["pending", "paid", "cod_collected", "refunded"] as const;
-export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
-
-export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
-  pending: "Pending",
-  paid: "Paid",
-  cod_collected: "COD Collected",
-  refunded: "Refunded",
-};
-
 export const ORDER_CHANNELS = ["shopify", "instagram_dm", "whatsapp", "facebook", "manual"] as const;
 export type OrderChannel = (typeof ORDER_CHANNELS)[number];
 

@@ -24,16 +24,8 @@
  *     customers do exist; everything else returns `null`.
  */
 
-/** `+92` + 10 digits starting with 3. */
-const PK_E164_REGEX = /^\+923\d{9}$/;
-
 /** Generic E.164 sanity check: 8–15 digits, no leading zero. */
 const GENERIC_E164_DIGITS_REGEX = /^[1-9]\d{7,14}$/;
-
-/** True when `value` is already a normalized PK mobile number. */
-export function isNormalizedPkMobile(value: string): boolean {
-  return PK_E164_REGEX.test(value);
-}
 
 /**
  * Normalizes a raw phone string to E.164. Returns `null` for clearly
