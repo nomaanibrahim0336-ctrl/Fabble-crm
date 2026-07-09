@@ -38,6 +38,18 @@
     --ring: 221 83% 53%; /* Blue focus ring */
     --radius: 0.75rem; /* 12px — buttons, inputs, nav, tags */
 
+    /* Brand accent GRADIENT tokens — drive every two-stop gradient in the
+       app (primary buttons, active nav pill, sliding-tab indicator, hover
+       glows). Unlike --primary (a flat color), these give bespoke effect
+       classes in the "Bespoke effect classes" section below a theme-aware
+       gradient without hardcoding a color per theme in each class. Every
+       theme block in this file (light/dark/charcoal/sunset/sunset-dark)
+       declares its own values; sunset is the only family that differs from
+       blue. */
+    --accent-grad-start: 217 91% 60%; /* Blue Light */
+    --accent-grad-end: 224 76% 48%; /* Blue Dark */
+    --accent-glow: 221 83% 53%; /* Blue — shadow/glow tint */
+
     /* Brand accents used by gradients/shadows (raw hex for rgba mixing). */
     --brand-blue: #2563eb;
     --brand-blue-dark: #1d4ed8;
@@ -65,6 +77,10 @@
     --border: 217.2 32.6% 17.5%;
     --input: 217.2 32.6% 17.5%;
     --ring: 212.7 26.8% 83.9%;
+
+    --accent-grad-start: 217 91% 60%;
+    --accent-grad-end: 224 76% 48%;
+    --accent-glow: 221 83% 53%;
   }
 
   /* Second dark theme (spec: Settings → Branding theme picker) — a true
@@ -97,6 +113,71 @@
     --border: 220 8% 20%;
     --input: 220 8% 20%;
     --ring: 217 91% 62%;
+
+    --accent-grad-start: 217 91% 65%;
+    --accent-grad-end: 221 83% 53%;
+    --accent-glow: 217 91% 62%;
+  }
+
+  /* Third theme family (spec: Settings → Branding theme picker) — "Sunset":
+   * a saffron/amber → coral accent, replacing blue as the brand accent for
+   * every gradient/button/link/focus-ring/nav-active token in the app. Has
+   * both a light and dark rendition, mirroring the blue family's Light +
+   * Midnight/Charcoal pair. The canvas/card colors here are a distinct,
+   * warmer neutral (not the blue-family's grey) — a deliberate part of this
+   * theme's identity, not a bug.
+   */
+  :root[data-theme-variant="sunset"]:not(.dark) {
+    --background: 227 32% 97%;
+    --foreground: 217 19% 27%;
+    --card: 0 0% 100%;
+    --card-foreground: 217 19% 27%;
+    --card-sheen: 0 0% 100%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 217 19% 27%;
+    --primary: 41 100% 55%; /* Saffron #FFB81C */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 20% 96%;
+    --secondary-foreground: 217 19% 27%;
+    --muted: 220 20% 96%;
+    --muted-foreground: 220 9% 46%;
+    --accent: 45 100% 91%; /* saffron-tinted wash for hover feedback */
+    --accent-foreground: 39 100% 24%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 15% 90%;
+    --input: 220 15% 90%;
+    --ring: 41 100% 55%;
+
+    --accent-grad-start: 41 100% 55%; /* Saffron */
+    --accent-grad-end: 3 100% 64%; /* Coral Red */
+    --accent-glow: 19 100% 55%; /* Sunset Orange */
+  }
+  .dark[data-theme-variant="sunset"] {
+    --background: 226 15% 12%;
+    --foreground: 220 20% 95%;
+    --card: 226 16% 16%;
+    --card-foreground: 220 20% 95%;
+    --card-sheen: 226 16% 19%;
+    --popover: 226 16% 18%;
+    --popover-foreground: 220 20% 95%;
+    --primary: 41 100% 58%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 226 14% 20%;
+    --secondary-foreground: 220 20% 92%;
+    --muted: 226 14% 20%;
+    --muted-foreground: 220 10% 65%;
+    --accent: 41 60% 22%;
+    --accent-foreground: 41 90% 78%;
+    --destructive: 0 70% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 226 14% 24%;
+    --input: 226 14% 24%;
+    --ring: 41 100% 58%;
+
+    --accent-grad-start: 41 100% 58%;
+    --accent-grad-end: 3 100% 66%;
+    --accent-glow: 19 100% 58%;
   }
 }
 
@@ -139,6 +220,19 @@
       radial-gradient(55% 50% at 4% 96%, hsl(217 91% 62% / 0.04), transparent 60%),
       radial-gradient(circle, hsl(210 12% 92% / 0.025) 1px, transparent 1.5px);
   }
+  /* Sunset's own warm glow — saffron/coral instead of blue, on its warm-white canvas. */
+  :root[data-theme-variant="sunset"]:not(.dark) body {
+    background-image:
+      radial-gradient(70% 55% at 82% 8%, hsl(41 100% 70% / 0.18), transparent 62%),
+      radial-gradient(55% 50% at 4% 96%, hsl(3 100% 64% / 0.05), transparent 60%),
+      radial-gradient(circle, hsl(19 100% 55% / 0.05) 1px, transparent 1.5px);
+  }
+  .dark[data-theme-variant="sunset"] body {
+    background-image:
+      radial-gradient(65% 55% at 85% 6%, hsl(41 100% 58% / 0.07), transparent 62%),
+      radial-gradient(55% 50% at 4% 96%, hsl(3 100% 66% / 0.05), transparent 60%),
+      radial-gradient(circle, hsl(220 20% 95% / 0.025) 1px, transparent 1.5px);
+  }
 }
 
 /* =============================================================================
@@ -147,11 +241,13 @@
  * source-order ties against utilities.
  * ========================================================================== */
 
-/* Stat cards: grey sheen gradient (card-sheen → card), 3px blue left border,
-   lift on hover. Theme-token based (not hardcoded white) so it follows the
-   neutral-grey canvas instead of standing out as a bright white tile. */
+/* Stat cards: grey sheen gradient (card-sheen → card), 3px accent left
+   border, lift on hover. Theme-token based (not hardcoded white/blue) so it
+   follows both the neutral canvas AND the active theme's accent color —
+   note every actual KPI card overrides this default border-left per
+   category (blue/violet/amber) via inline style; this is just the fallback. */
 .stat-card {
-  border-left: 3px solid var(--brand-blue);
+  border-left: 3px solid hsl(var(--accent-glow));
   background-image: linear-gradient(165deg, hsl(var(--card-sheen)), hsl(var(--card)));
   box-shadow:
     0 1px 2px rgba(30, 41, 59, 0.05),
@@ -163,7 +259,7 @@
 }
 .stat-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 10px 28px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 10px 28px hsl(var(--accent-glow) / 0.12);
 }
 
 /* Generic interactive card/list lift (charts, kanban, action lists). */
@@ -175,8 +271,8 @@
 }
 .hover-lift:hover {
   transform: translateY(-2px);
-  border-color: var(--brand-blue);
-  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.16);
+  border-color: hsl(var(--accent-glow));
+  box-shadow: 0 8px 20px hsl(var(--accent-glow) / 0.16);
 }
 
 /* =============================================================================
@@ -207,42 +303,48 @@
   background-image: linear-gradient(165deg, hsl(222 30% 15%), hsl(224 34% 9%));
 }
 
-/* Sidebar nav links: slide on hover, blue gradient when active. */
+/* Sidebar nav links: slide on hover, accent gradient when active. Reads the
+   global accent-gradient tokens (--accent-grad-start, --accent-grad-end,
+   --accent-glow — not the sidebar's own fixed dark palette above), so the
+   active pill/hover glow follows whichever theme accent is selected — blue
+   for Light/Midnight/Charcoal, saffron/coral for Sunset — while the rail's
+   background/panel tint stays constant. */
 .nav-link {
   transition: all 0.15s ease;
 }
 .app-sidebar .nav-link:hover {
-  background-color: hsl(221 45% 26% / 0.7);
-  color: hsl(213 90% 82%);
+  background-color: hsl(var(--accent-glow) / 0.3);
+  color: hsl(var(--accent-grad-start));
   transform: translateX(2px);
 }
 .nav-link-active {
   background-image: linear-gradient(
     135deg,
-    var(--brand-blue-light),
-    var(--brand-blue-dark)
+    hsl(var(--accent-grad-start)),
+    hsl(var(--accent-grad-end))
   );
   color: #ffffff;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+  box-shadow: 0 4px 14px hsl(var(--accent-glow) / 0.3);
 }
 .nav-link-active:hover {
   transform: none;
   color: #ffffff;
 }
 
-/* Primary buttons: 135deg blue gradient, colored shadow, lift on hover. */
+/* Primary buttons: 135deg accent gradient, colored shadow, lift on hover.
+   Theme-aware via the accent-gradient tokens declared in :root above. */
 .btn-gradient {
   background-image: linear-gradient(
     135deg,
-    var(--brand-blue-light),
-    var(--brand-blue-dark)
+    hsl(var(--accent-grad-start)),
+    hsl(var(--accent-grad-end))
   );
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+  box-shadow: 0 4px 14px hsl(var(--accent-glow) / 0.3);
   transition: all 0.15s ease;
 }
 .btn-gradient:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
+  box-shadow: 0 6px 20px hsl(var(--accent-glow) / 0.4);
 }
 
 /* Page/section entrance: fade in while rising 8px. */
@@ -268,8 +370,8 @@
 
 /* Sliding tab indicator: gradient pill that glides between tabs. */
 .tab-indicator {
-  background-image: linear-gradient(135deg, var(--brand-blue-light), var(--brand-blue-dark));
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+  background-image: linear-gradient(135deg, hsl(var(--accent-grad-start)), hsl(var(--accent-grad-end)));
+  box-shadow: 0 4px 14px hsl(var(--accent-glow) / 0.3);
   transition:
     left 0.3s cubic-bezier(0.4, 0, 0.2, 1),
     top 0.3s cubic-bezier(0.4, 0, 0.2, 1),

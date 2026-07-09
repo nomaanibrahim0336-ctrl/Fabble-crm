@@ -35,7 +35,7 @@ export default function RootLayout({
           // synchronously before any React/module code loads).
           dangerouslySetInnerHTML={{
             __html:
-              "try{var t=localStorage.getItem('theme');var dark=t==='dark'||t==='dark-charcoal'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(dark){document.documentElement.classList.add('dark');if(t==='dark-charcoal'){document.documentElement.setAttribute('data-theme-variant','charcoal')}}}catch(e){}",
+              "try{var t=localStorage.getItem('theme');var dark=t==='dark'||t==='dark-charcoal'||t==='sunset-dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(dark){document.documentElement.classList.add('dark')}if(t==='dark-charcoal'){document.documentElement.setAttribute('data-theme-variant','charcoal')}else if(t==='sunset'||t==='sunset-dark'){document.documentElement.setAttribute('data-theme-variant','sunset')}}catch(e){}",
           }}
         />
       </head>

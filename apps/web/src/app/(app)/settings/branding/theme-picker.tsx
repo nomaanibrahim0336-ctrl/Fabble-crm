@@ -31,6 +31,18 @@ const THEME_OPTIONS: {
     description: "Neutral graphite dark, no blue cast.",
     swatch: "linear-gradient(135deg, hsl(220 8% 18%), hsl(220 8% 7%))",
   },
+  {
+    value: "sunset",
+    label: "Sunset",
+    description: "Warm white canvas, saffron-to-coral accent.",
+    swatch: "linear-gradient(135deg, hsl(45 100% 91%), hsl(41 100% 55%), hsl(3 100% 64%))",
+  },
+  {
+    value: "sunset-dark",
+    label: "Sunset Dark",
+    description: "Dark canvas, same saffron-to-coral accent.",
+    swatch: "linear-gradient(135deg, hsl(226 16% 16%), hsl(41 100% 58%), hsl(3 100% 66%))",
+  },
 ];
 
 /**
@@ -60,7 +72,7 @@ export function ThemePicker() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {THEME_OPTIONS.map((option) => {
             const isActive = theme === option.value;
             return (

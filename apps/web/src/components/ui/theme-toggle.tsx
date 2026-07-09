@@ -4,23 +4,26 @@ import * as React from "react";
 import { Moon, Sun } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { applyTheme, getLastDarkTheme, getStoredTheme } from "@/lib/theme";
+import { applyTheme, getStoredTheme, getToggleCounterpart, isDarkTheme, type ThemeName } from "@/lib/theme";
 
 /**
- * Sun/moon switch: flips between light and the user's preferred dark theme
- * (whichever dark variant — navy or charcoal — they last had active). For
- * the full choice of themes, see Settings → Branding.
+ * Sun/moon switch: flips between light and dark, staying within the
+ * current accent family (Sunset stays Sunset, blue restores whichever of
+ * Midnight/Charcoal was last active). For the full choice of themes, see
+ * Settings → Branding.
  */
 export function ThemeToggle({ className }: { className?: string }) {
-  const [isDark, setIsDark] = React.useState(false);
+  const [theme, setTheme] = React.useState<ThemeName>("light");
 
   React.useEffect(() => {
-    setIsDark(getStoredTheme() !== "light");
+    setTheme(getStoredTheme());
   }, []);
 
+  const isDark = isDarkTheme(theme);
+
   function toggle() {
-    const next = isDark ? "light" : getLastDarkTheme();
-    setIsDark(next !== "light");
+    const next = getToggleCounterpart(theme);
+    setTheme(next);
     applyTheme(next);
   }
 
