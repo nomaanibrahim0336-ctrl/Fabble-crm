@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Menu } from "lucide-react";
 import type { Role } from "@fabble/shared";
 
+import { NavControls } from "@/components/layout/nav-controls";
 import { Sidebar } from "@/components/layout/sidebar";
 
 interface AppShellProps {
@@ -55,14 +56,17 @@ export function AppShell({
           ) : null}
           <span className="truncate font-display text-lg font-bold tracking-tight">{appName}</span>
         </div>
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="Open navigation menu"
-          className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
+        <div className="flex items-center gap-1">
+          <NavControls />
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label="Open navigation menu"
+            className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
       {open ? (

@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 
+import { NavControls } from "@/components/layout/nav-controls";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 export type PageHeaderAccent = "blue" | "violet" | "teal" | "amber" | "rose";
@@ -40,6 +41,8 @@ export function PageHeader({ title, description, actions, icon: Icon, accent = "
       </div>
       <div className="flex items-center gap-2">
         {actions}
+        {/* Hidden on mobile — the app's mobile topbar already shows these. */}
+        <NavControls className="hidden lg:flex" />
         <ThemeToggle />
       </div>
     </div>

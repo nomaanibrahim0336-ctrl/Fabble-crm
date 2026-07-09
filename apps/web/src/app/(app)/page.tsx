@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { NavControls } from "@/components/layout/nav-controls";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -319,6 +320,8 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
         </div>
         <div className="relative flex items-center gap-2">
           <DashboardRangeSelector range={range} granularity={granularity} from={fromDate} to={toDate} />
+          {/* Hidden on mobile — the app's mobile topbar already shows these. */}
+          <NavControls className="hidden lg:flex" />
           <ThemeToggle />
         </div>
       </div>
