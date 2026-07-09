@@ -7,11 +7,15 @@ export const dynamic = "force-dynamic";
 
 const BUCKET = "branding";
 const MAX_BYTES = 1024 * 1024; // 1 MB — a logo should be small.
+// SVG deliberately excluded: it's stored in a public bucket and served back
+// with its declared content-type, and an SVG can carry a <script> that runs
+// if the URL is opened directly or embedded via <object>/<iframe> anywhere —
+// a stored-XSS vector for zero real benefit (raster formats cover every
+// logo use case here).
 const ALLOWED: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/webp": "webp",
-  "image/svg+xml": "svg",
   "image/gif": "gif",
 };
 
@@ -37,7 +41,7 @@ export async function POST(request: Request) {
   }
   const ext = ALLOWED[file.type];
   if (!ext) {
-    return apiError(400, "BAD_TYPE", "Logo must be a PNG, JPG, WEBP, SVG or GIF image.");
+    return apiError(400, "BAD_TYPE", "Logo must be a PNG, JPG, WEBP or GIF image.");
   }
   if (file.size > MAX_BYTES) {
     return apiError(400, "TOO_LARGE", "Logo must be 1 MB or smaller.");

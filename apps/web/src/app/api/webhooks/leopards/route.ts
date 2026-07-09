@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { canTransitionOrderStatus, normalizeLeopardsPushStatus, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
+import {
+  canTransitionOrderStatus,
+  normalizeLeopardsPushStatus,
+  SHIPMENT_TERMINAL_STATUSES,
+  type OrderStatus,
+  type ShipmentStatus,
+} from "@fabble/shared";
 
 import { getConnectedLeopardsCredentials, verifyLeopardsPushSecret } from "@/lib/couriers/leopards";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -88,6 +94,12 @@ export async function POST(request: Request) {
       .eq("cn_number", cnNumber)
       .maybeSingle<{ id: string; order_id: string; status: ShipmentStatus }>();
     if (!shipment || shipment.status === status) continue;
+    // A shipment already in a terminal state (delivered/returned/lost/
+    // cancelled) must never be overwritten by a later push — matches
+    // /api/shipments/sync, which excludes these from its poll entirely.
+    // Guards against unmapped Leopards status codes normalizing to
+    // 'in_transit' and regressing a completed delivery.
+    if (SHIPMENT_TERMINAL_STATUSES.includes(shipment.status)) continue;
 
     const shipmentUpdate: Record<string, unknown> = {
       status,

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { normalizePhone, upsertCustomerByIdentity } from "@fabble/shared";
@@ -11,6 +12,40 @@ import { createAdminClient } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 
 const RATE_LIMIT = { limit: 60, windowSeconds: 10 };
+
+/** Postgres unique-violation SQLSTATE. */
+const UNIQUE_VIOLATION = "23505";
+
+// ManyChat's "External Request" action retries the same checkout on any
+// non-2xx response or timeout, with no provider-issued delivery id to dedupe
+// on (unlike Shopify's X-Shopify-Webhook-Id). Bucketing the content hash into
+// a short window collapses those retries onto one order while still letting
+// the same customer place a genuinely new order for the same items later.
+const DEDUPE_WINDOW_MS = 5 * 60 * 1000;
+
+function buildDedupeKey(input: {
+  subscriberId: string | null;
+  phone: string;
+  items: unknown;
+  shippingAddress: string | null;
+  shippingCity: string | null;
+  notes: string | null;
+}): string {
+  const contentHash = createHash("sha256")
+    .update(
+      JSON.stringify({
+        subscriberId: input.subscriberId,
+        phone: input.phone,
+        items: input.items,
+        shippingAddress: input.shippingAddress,
+        shippingCity: input.shippingCity,
+        notes: input.notes,
+      }),
+    )
+    .digest("hex");
+  const windowBucket = Math.floor(Date.now() / DEDUPE_WINDOW_MS);
+  return `manychat:${contentHash}:${windowBucket}`;
+}
 
 const itemSchema = z.strictObject({
   title: z.string().trim().min(1, "Each item needs a 'title'."),
@@ -104,6 +139,28 @@ export async function POST(request: Request) {
   }));
   const subtotal = Math.round(orderItems.reduce((sum, item) => sum + item.total, 0) * 100) / 100;
 
+  const dedupeKey = buildDedupeKey({
+    subscriberId,
+    phone: normalizedPhone,
+    items: parsed.data.items,
+    shippingAddress: parsed.data.shipping_address ?? null,
+    shippingCity: parsed.data.shipping_city ?? null,
+    notes: parsed.data.notes ?? null,
+  });
+
+  // Idempotency (spec 9.3 pattern, applied here since ManyChat carries no
+  // provider delivery id): a prior delivery of this same checkout already
+  // created the order — return it rather than creating a duplicate.
+  const { data: existingOrder, error: existingOrderError } = await supabase
+    .from("orders")
+    .select("*")
+    .eq("source_dedupe_key", dedupeKey)
+    .maybeSingle();
+  if (existingOrderError) return apiError(500, "DB_ERROR", existingOrderError.message);
+  if (existingOrder) {
+    return NextResponse.json({ order: existingOrder, duplicate: true }, { status: 200 });
+  }
+
   const { data: orderNumberResult, error: orderNumberError } = await supabase.rpc<string>("generate_order_number");
   if (orderNumberError) return apiError(500, "DB_ERROR", orderNumberError.message);
 
@@ -125,10 +182,26 @@ export async function POST(request: Request) {
       shipping_address: parsed.data.shipping_address ?? null,
       shipping_city: parsed.data.shipping_city ?? null,
       internal_notes: parsed.data.notes ?? null,
+      source_dedupe_key: dedupeKey,
     })
     .select("*")
     .single();
-  if (insertError) return apiError(500, "DB_ERROR", insertError.message);
+  if (insertError) {
+    // Two near-simultaneous retries both passed the pre-check above — the
+    // unique index is the real guard; recover by returning the row the
+    // other request just created instead of erroring.
+    if (insertError.code === UNIQUE_VIOLATION) {
+      const { data: raceWinner } = await supabase
+        .from("orders")
+        .select("*")
+        .eq("source_dedupe_key", dedupeKey)
+        .maybeSingle();
+      if (raceWinner) {
+        return NextResponse.json({ order: raceWinner, duplicate: true }, { status: 200 });
+      }
+    }
+    return apiError(500, "DB_ERROR", insertError.message);
+  }
 
   const { error: itemsError } = await supabase
     .from("order_items")

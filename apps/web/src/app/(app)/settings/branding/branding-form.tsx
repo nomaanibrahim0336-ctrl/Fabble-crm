@@ -189,7 +189,7 @@ export function BrandingForm({
         <CardHeader>
           <CardTitle className="text-base">Logo</CardTitle>
           <CardDescription>
-            Shown in the sidebar and on the login screen. PNG, JPG, SVG or WEBP, up to 1&nbsp;MB.
+            Shown in the sidebar and on the login screen. PNG, JPG, WEBP or GIF, up to 1&nbsp;MB.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -206,7 +206,7 @@ export function BrandingForm({
               <input
                 ref={fileRef}
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif"
+                accept="image/png,image/jpeg,image/webp,image/gif"
                 className="hidden"
                 onChange={onFileChange}
               />

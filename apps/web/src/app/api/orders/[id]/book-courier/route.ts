@@ -62,6 +62,26 @@ export async function POST(request: Request, { params }: RouteContext) {
     return apiError(400, "INCOMPLETE_SHIPPING", "Order is missing a complete shipping address.");
   }
 
+  // Claim the transition atomically BEFORE calling the courier: booking is a
+  // real, non-cancellable external side effect (a physical CN/label at the
+  // courier), so the race must be closed here — not after the call — or two
+  // concurrent requests (double-click) both pass canTransitionOrderStatus
+  // above and both book a real shipment for the same order. The optimistic
+  // lock (`.eq("status","packed")`) means only the request that actually
+  // flips a row proceeds; the loser gets 409 without ever calling the
+  // courier.
+  const { data: claimedOrder, error: claimError } = await supabase
+    .from("orders")
+    .update({ status: "booked" })
+    .eq("id", order.id)
+    .eq("status", order.status)
+    .select("*")
+    .maybeSingle();
+  if (claimError) return apiError(500, "DB_ERROR", claimError.message);
+  if (!claimedOrder) {
+    return apiError(409, "INVALID_TRANSITION", "Order was already booked by another request.");
+  }
+
   let booking: CourierBookingResult;
   try {
     booking = await bookCourierShipment(supabase, courier, {
@@ -76,6 +96,9 @@ export async function POST(request: Request, { params }: RouteContext) {
       destinationCityId,
     });
   } catch (err) {
+    // Release the claim so the order is bookable again — the courier call
+    // itself never went through.
+    await supabase.from("orders").update({ status: order.status }).eq("id", order.id).eq("status", "booked");
     if (err instanceof CourierUnavailableError) {
       return apiError(503, "COURIER_UNAVAILABLE", err.message);
     }
@@ -100,15 +123,15 @@ export async function POST(request: Request, { params }: RouteContext) {
     })
     .select("*")
     .single();
-  if (shipmentError) return apiError(500, "DB_ERROR", shipmentError.message);
+  if (shipmentError) {
+    // The courier already created a real CN at this point — do NOT revert
+    // the order status (that would let a retry book a second, duplicate
+    // shipment for the same courier CN). Surface the DB error; the shipment
+    // row can be reconciled manually against `booking.cnNumber`.
+    return apiError(500, "DB_ERROR", shipmentError.message);
+  }
 
-  const { data: updatedOrder, error: updateError } = await supabase
-    .from("orders")
-    .update({ status: "booked" })
-    .eq("id", order.id)
-    .select("*")
-    .single();
-  if (updateError) return apiError(500, "DB_ERROR", updateError.message);
+  const updatedOrder = claimedOrder;
 
   await supabase.from("order_timeline").insert({
     order_id: order.id,

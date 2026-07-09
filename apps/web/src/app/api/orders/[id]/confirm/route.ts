@@ -41,13 +41,21 @@ export async function POST(_request: Request, { params }: RouteContext) {
   }
 
   const now = new Date().toISOString();
+  // Optimistic lock on the status this request just checked: if two confirm
+  // requests race (double-click, retry), only the one whose `.eq("status",
+  // order.status)` still matches actually flips the row — the loser's update
+  // matches zero rows and must not fall through to commit inventory again.
   const { data: updated, error: updateError } = await supabase
     .from("orders")
     .update({ status: "confirmed", confirmed_at: now, confirmation_method: "manual" })
     .eq("id", order.id)
+    .eq("status", order.status)
     .select("*")
-    .single();
+    .maybeSingle();
   if (updateError) return apiError(500, "DB_ERROR", updateError.message);
+  if (!updated) {
+    return apiError(409, "INVALID_TRANSITION", "Order was already confirmed by another request.");
+  }
 
   // Commit inventory for each line item at the default location. RLS
   // restricts inventory_levels writes to owner/manager, so use the
@@ -66,7 +74,20 @@ export async function POST(_request: Request, { params }: RouteContext) {
       .filter((item) => item.variant_id)
       .map((item) => ({ variantId: item.variant_id as string, delta: item.quantity })),
   );
-  if (inventoryError) return apiError(500, "DB_ERROR", inventoryError);
+  if (inventoryError) {
+    // The status flip above already committed. Without a rollback, the order
+    // would be stuck 'confirmed' with stock never reserved (oversell risk)
+    // and no way to retry, since re-POSTing here fails
+    // canTransitionOrderStatus('confirmed','confirmed'). Best-effort revert
+    // to the pre-confirm status so a retry is possible; the original error is
+    // still what's returned to the caller.
+    await supabase
+      .from("orders")
+      .update({ status: order.status, confirmed_at: null, confirmation_method: null })
+      .eq("id", order.id)
+      .eq("status", "confirmed");
+    return apiError(500, "DB_ERROR", inventoryError);
+  }
 
   await supabase.from("order_timeline").insert({
     order_id: order.id,

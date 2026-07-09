@@ -35,11 +35,19 @@ interface PendingMessageRow {
 export function createProcessMessageSend(): Processor<MessageSendJob> {
   return async (job) => {
     const supabase = getServiceClient();
-    await processMessageSend(supabase, job.data.messageId);
+    // BullMQ increments attemptsMade only after this call returns/throws, so
+    // during the processor it is the count of attempts already made before
+    // this one — (attemptsMade + 1) is the 1-indexed number of this attempt.
+    const isLastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+    await processMessageSend(supabase, job.data.messageId, isLastAttempt);
   };
 }
 
-async function processMessageSend(supabase: SupabaseClient, messageId: string): Promise<void> {
+async function processMessageSend(
+  supabase: SupabaseClient,
+  messageId: string,
+  isLastAttempt: boolean,
+): Promise<void> {
   const { data: message, error } = await supabase
     .from("messages")
     .select(
@@ -99,9 +107,18 @@ async function processMessageSend(supabase: SupabaseClient, messageId: string): 
       .eq("id", message.conversation_id);
   } catch (sendError) {
     const reason = errMsg(sendError);
-    await supabase.from("messages").update({ status: "failed", error: reason }).eq("id", messageId);
-    // Rethrow so BullMQ retries per MESSAGE_SEND_JOB_OPTIONS' backoff —
-    // the row's `status`/`error` reflect the most recent attempt either way.
+    // Only mark the row 'failed' once BullMQ has exhausted its retries.
+    // Setting status='failed' on an attempt that will still be retried would
+    // make the next attempt's idempotency check above (status !== 'pending')
+    // skip it — the row would keep the 'failed' status permanently even
+    // though no further send was ever attempted. On a retryable attempt the
+    // row stays 'pending' (error is still recorded for visibility) so the
+    // BullMQ-scheduled retry actually reaches the Graph API.
+    await supabase
+      .from("messages")
+      .update(isLastAttempt ? { status: "failed", error: reason } : { error: reason })
+      .eq("id", messageId);
+    // Rethrow so BullMQ retries per MESSAGE_SEND_JOB_OPTIONS' backoff.
     throw sendError;
   }
 }

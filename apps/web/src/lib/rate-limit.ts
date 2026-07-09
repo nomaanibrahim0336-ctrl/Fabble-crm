@@ -39,11 +39,27 @@ function getConnection(): IORedis | null {
   return globalRef.__fabbleRateLimitConnection;
 }
 
-/** Best-effort client IP from standard proxy headers (Vercel/most LBs set `x-forwarded-for`). */
+/** Cheap IPv4/IPv6 shape check — not a full RFC validator, just enough to reject non-IP junk. */
+const IP_SHAPE = /^[0-9a-fA-F.:]{2,45}$/;
+
+function normalizeIp(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed && IP_SHAPE.test(trimmed) ? trimmed : null;
+}
+
+/**
+ * Best-effort client IP from standard proxy headers. On Vercel, `x-forwarded-for`
+ * is set by their edge network from the real TCP connection (not verbatim
+ * client input) with the true client as the first entry, and `x-real-ip` is a
+ * single-value fallback set the same way — so both are trustworthy for this
+ * platform's rate limiter, but the raw header content is still validated
+ * against `IP_SHAPE` before use: an unvalidated value would let a malformed
+ * or oversized header land straight in the Redis key and error logs.
+ */
 export function getClientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return (forwarded.split(",")[0] ?? "unknown").trim();
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
+  const firstForwarded = forwarded?.split(",")[0];
+  return normalizeIp(firstForwarded) ?? normalizeIp(request.headers.get("x-real-ip")) ?? "unknown";
 }
 
 export interface RateLimitResult {
@@ -70,6 +86,12 @@ export async function checkRateLimit(
     const count = await redis.incr(key);
     if (count === 1) {
       await redis.pexpire(key, windowSeconds * 1000);
+    } else {
+      // Self-heal a key that lost its TTL (e.g. the process crashed between
+      // the INCR and PEXPIRE above on a prior request) — otherwise that
+      // key/IP would be throttled indefinitely instead of just for one window.
+      const ttlMs = await redis.pttl(key);
+      if (ttlMs === -1) await redis.pexpire(key, windowSeconds * 1000);
     }
     if (count > limit) {
       const ttlMs = await redis.pttl(key);

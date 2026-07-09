@@ -250,7 +250,12 @@ export class LeopardsClient {
       error?: string;
       city_list?: { id: number; name: string }[];
     }>("getAllCities", {});
-    if (!result.status) {
+    // Leopards' `status` field is documented as 1/0 but this API is known to
+    // send it as either a number or a numeric string ("0") on error — some
+    // endpoints in this file already guard with Number(...) !== 1 for that
+    // reason. `!result.status` misreads a string "0" as truthy (success),
+    // silently swallowing the error instead of throwing.
+    if (Number(result.status) !== 1) {
       throw new Error(result.error || "Failed to load Leopards city list.");
     }
     return (result.city_list ?? []).map((c) => ({ id: String(c.id), name: c.name ?? "" }));
@@ -287,7 +292,12 @@ export class LeopardsClient {
       destination_city: input.destinationCityId,
       shipment_type: "1",
     });
-    if (!result.status) {
+    // Leopards' `status` field is documented as 1/0 but this API is known to
+    // send it as either a number or a numeric string ("0") on error — some
+    // endpoints in this file already guard with Number(...) !== 1 for that
+    // reason. `!result.status` misreads a string "0" as truthy (success),
+    // silently swallowing the error instead of throwing.
+    if (Number(result.status) !== 1) {
       throw new Error(result.error || "Leopards booking failed.");
     }
     const packet = result.packet_list?.[0];
@@ -308,7 +318,12 @@ export class LeopardsClient {
         history?: { status?: string; remarks?: string; date?: string; time?: string }[];
       }[];
     }>("trackBookedPacket", { track_numbers: cnNumber });
-    if (!result.status) {
+    // Leopards' `status` field is documented as 1/0 but this API is known to
+    // send it as either a number or a numeric string ("0") on error — some
+    // endpoints in this file already guard with Number(...) !== 1 for that
+    // reason. `!result.status` misreads a string "0" as truthy (success),
+    // silently swallowing the error instead of throwing.
+    if (Number(result.status) !== 1) {
       throw new Error(result.error || "Leopards tracking failed.");
     }
     const packet = result.packet_list?.find((p) => p.track_number === cnNumber) ?? result.packet_list?.[0];
@@ -373,7 +388,12 @@ export class LeopardsClient {
         delivery_date?: string;
       }[];
     }>("getBookedPacketLastStatus", { from_date: fromDate, to_date: toDate });
-    if (!result.status) {
+    // Leopards' `status` field is documented as 1/0 but this API is known to
+    // send it as either a number or a numeric string ("0") on error — some
+    // endpoints in this file already guard with Number(...) !== 1 for that
+    // reason. `!result.status` misreads a string "0" as truthy (success),
+    // silently swallowing the error instead of throwing.
+    if (Number(result.status) !== 1) {
       throw new Error(result.error || "Failed to load Leopards status batch.");
     }
     return (result.packet_list ?? []).map((p) => ({
@@ -466,7 +486,12 @@ export class LeopardsClient {
       "getShipmentDetailsByOrderID",
       { shipment_order_id: orderIds },
     );
-    if (!result.status) {
+    // Leopards' `status` field is documented as 1/0 but this API is known to
+    // send it as either a number or a numeric string ("0") on error — some
+    // endpoints in this file already guard with Number(...) !== 1 for that
+    // reason. `!result.status` misreads a string "0" as truthy (success),
+    // silently swallowing the error instead of throwing.
+    if (Number(result.status) !== 1) {
       throw new Error(result.error || "Failed to load shipment details.");
     }
     return result.data ?? [];
@@ -488,7 +513,12 @@ export class LeopardsClient {
         slip_link?: string;
       }[];
     }>("getPaymentDetails", { cn_numbers: cnNumbers.join(",") });
-    if (!result.status) {
+    // Leopards' `status` field is documented as 1/0 but this API is known to
+    // send it as either a number or a numeric string ("0") on error — some
+    // endpoints in this file already guard with Number(...) !== 1 for that
+    // reason. `!result.status` misreads a string "0" as truthy (success),
+    // silently swallowing the error instead of throwing.
+    if (Number(result.status) !== 1) {
       throw new Error(result.error || "Failed to load Leopards payment details.");
     }
     return (result.payment_list ?? []).map((p) => ({
@@ -518,7 +548,12 @@ export class LeopardsClient {
         cash_handling_charges?: string;
       }[];
     }>("getShippingCharges", { cn_numbers: cnNumbers.join(",") });
-    if (!result.status) {
+    // Leopards' `status` field is documented as 1/0 but this API is known to
+    // send it as either a number or a numeric string ("0") on error — some
+    // endpoints in this file already guard with Number(...) !== 1 for that
+    // reason. `!result.status` misreads a string "0" as truthy (success),
+    // silently swallowing the error instead of throwing.
+    if (Number(result.status) !== 1) {
       throw new Error(result.error || "Failed to load Leopards shipping charges.");
     }
     return (result.data ?? []).map((d) => ({
@@ -551,7 +586,12 @@ export class LeopardsClient {
       destination_city: input.destinationCityId,
       cod_amount: input.codAmount.toFixed(2),
     });
-    if (!result.status) {
+    // Leopards' `status` field is documented as 1/0 but this API is known to
+    // send it as either a number or a numeric string ("0") on error — some
+    // endpoints in this file already guard with Number(...) !== 1 for that
+    // reason. `!result.status` misreads a string "0" as truthy (success),
+    // silently swallowing the error instead of throwing.
+    if (Number(result.status) !== 1) {
       throw new Error(result.error || "Failed to load Leopards tariff.");
     }
     const c = result.packet_charges ?? {};
@@ -579,7 +619,12 @@ export class LeopardsClient {
         pay_status_name?: string;
       }[];
     }>("getInvoices", {});
-    if (!result.status) {
+    // Leopards' `status` field is documented as 1/0 but this API is known to
+    // send it as either a number or a numeric string ("0") on error — some
+    // endpoints in this file already guard with Number(...) !== 1 for that
+    // reason. `!result.status` misreads a string "0" as truthy (success),
+    // silently swallowing the error instead of throwing.
+    if (Number(result.status) !== 1) {
       throw new Error(result.error || "Failed to load Leopards invoices.");
     }
     return (result.data ?? []).map((d) => ({
@@ -600,7 +645,12 @@ export class LeopardsClient {
       error?: string;
       data?: Record<string, Record<string, unknown>>;
     }>("getElectronicProofOfDelivery", { cn_number: cnNumber });
-    if (!result.status) {
+    // Leopards' `status` field is documented as 1/0 but this API is known to
+    // send it as either a number or a numeric string ("0") on error — some
+    // endpoints in this file already guard with Number(...) !== 1 for that
+    // reason. `!result.status` misreads a string "0" as truthy (success),
+    // silently swallowing the error instead of throwing.
+    if (Number(result.status) !== 1) {
       throw new Error(result.error || "Failed to load proof of delivery.");
     }
     const entry = result.data?.[cnNumber];
@@ -699,7 +749,12 @@ export class LeopardsClient {
       error?: string;
       bank_list?: { bank_id: number; bank_name_eng: string }[];
     }>("getBankList", {});
-    if (!result.status) {
+    // Leopards' `status` field is documented as 1/0 but this API is known to
+    // send it as either a number or a numeric string ("0") on error — some
+    // endpoints in this file already guard with Number(...) !== 1 for that
+    // reason. `!result.status` misreads a string "0" as truthy (success),
+    // silently swallowing the error instead of throwing.
+    if (Number(result.status) !== 1) {
       throw new Error(result.error || "Failed to load Leopards bank list.");
     }
     return (result.bank_list ?? []).map((b) => ({ bankId: b.bank_id, bankName: b.bank_name_eng }));
@@ -726,7 +781,12 @@ export class LeopardsClient {
         return_address?: string;
       }[];
     }>("getShipperDetails", {});
-    if (!result.status) {
+    // Leopards' `status` field is documented as 1/0 but this API is known to
+    // send it as either a number or a numeric string ("0") on error — some
+    // endpoints in this file already guard with Number(...) !== 1 for that
+    // reason. `!result.status` misreads a string "0" as truthy (success),
+    // silently swallowing the error instead of throwing.
+    if (Number(result.status) !== 1) {
       const message =
         typeof result.error === "string"
           ? result.error

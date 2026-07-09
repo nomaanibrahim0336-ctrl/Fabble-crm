@@ -82,6 +82,35 @@ export async function POST(request: Request) {
     validOrders.push(order);
   }
 
+  // Claim each order atomically BEFORE any courier API call: booking is a
+  // real, non-cancellable external side effect (a physical CN/label), so a
+  // concurrent single-order book-courier request — or this same bulk action
+  // double-submitted — must be closed out here, not after the call. Only
+  // orders whose row we actually flip go on to the courier.
+  const claimedOrders: ValidOrder[] = [];
+  for (const order of validOrders) {
+    const { data: claimed, error: claimError } = await supabase
+      .from("orders")
+      .update({ status: "booked" })
+      .eq("id", order.id)
+      .eq("status", order.status)
+      .select("id")
+      .maybeSingle();
+    if (claimError) {
+      results.push({ order_id: order.id, ok: false, error: claimError.message });
+      continue;
+    }
+    if (!claimed) {
+      results.push({ order_id: order.id, ok: false, error: "Order was already booked by another request." });
+      continue;
+    }
+    claimedOrders.push(order);
+  }
+
+  async function releaseClaim(order: ValidOrder): Promise<void> {
+    await supabase.from("orders").update({ status: order.status }).eq("id", order.id).eq("status", "booked");
+  }
+
   async function finalizeBooking(
     order: ValidOrder,
     booking: { cnNumber: string; labelUrl: string | null },
@@ -98,13 +127,10 @@ export async function POST(request: Request) {
       status_raw: "Booked",
     });
     if (shipmentError) {
+      // The courier already created a real CN — do not release the claim
+      // (that would let a retry book a second, duplicate shipment for the
+      // same CN). Surface the error; reconcile the shipment row manually.
       results.push({ order_id: order.id, ok: false, error: shipmentError.message });
-      return;
-    }
-
-    const { error: updateError } = await supabase.from("orders").update({ status: "booked" }).eq("id", order.id);
-    if (updateError) {
-      results.push({ order_id: order.id, ok: false, error: updateError.message });
       return;
     }
 
@@ -123,10 +149,11 @@ export async function POST(request: Request) {
   // Leopards supports booking many packets in a single API call
   // (`batchBookPacketsv2`), which is far cheaper than one request per order
   // for large batches. Other couriers fall back to the per-order path below.
-  if (courier === "leopards" && validOrders.length > 1) {
+  if (courier === "leopards" && claimedOrders.length > 1) {
     const leopards = await getConnectedLeopardsClient(supabase);
     if (!leopards) {
-      for (const order of validOrders) {
+      for (const order of claimedOrders) {
+        await releaseClaim(order);
         results.push({
           order_id: order.id,
           ok: false,
@@ -138,7 +165,7 @@ export async function POST(request: Request) {
 
     const cityIdCache = new Map<string, string | null>();
     const batchable: { order: ValidOrder; destinationCityId: string }[] = [];
-    for (const order of validOrders) {
+    for (const order of claimedOrders) {
       if (destinationCityId) {
         batchable.push({ order, destinationCityId });
         continue;
@@ -149,6 +176,7 @@ export async function POST(request: Request) {
       }
       const cityId = cityIdCache.get(cityKey);
       if (!cityId) {
+        await releaseClaim(order);
         results.push({ order_id: order.id, ok: false, error: `Could not match shipping city '${order.shipping_city}' to a Leopards city.` });
         continue;
       }
@@ -173,14 +201,19 @@ export async function POST(request: Request) {
         for (const { order } of batchable) {
           const booking = bookingByOrderRef.get(order.order_number ?? order.id);
           if (!booking?.cnNumber) {
+            // No CN was created for this order — safe to release.
+            await releaseClaim(order);
             results.push({ order_id: order.id, ok: false, error: "Leopards batch booking did not return a tracking number for this order." });
             continue;
           }
           await finalizeBooking(order, booking);
         }
       } catch (err) {
+        // The whole batch call failed — no CN was created for any order in
+        // it, so every claim in this batch is safe to release.
         const message = err instanceof Error ? err.message : "Leopards batch booking failed.";
         for (const { order } of batchable) {
+          await releaseClaim(order);
           results.push({ order_id: order.id, ok: false, error: message });
         }
       }
@@ -189,7 +222,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ results });
   }
 
-  for (const order of validOrders) {
+  for (const order of claimedOrders) {
     let booking;
     try {
       booking = await bookCourierShipment(supabase, courier, {
@@ -204,6 +237,7 @@ export async function POST(request: Request) {
         destinationCityId,
       });
     } catch (err) {
+      await releaseClaim(order);
       if (err instanceof CourierUnavailableError || err instanceof UnknownCityError) {
         results.push({ order_id: order.id, ok: false, error: err.message });
         continue;
