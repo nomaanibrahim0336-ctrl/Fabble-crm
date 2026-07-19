@@ -1,6 +1,7 @@
 import {
   decryptCredentials,
   getEncryptionKeyFromEnv,
+  normalizePostExOrderStatus,
   normalizePostExStatus,
   type ShipmentStatus,
   byteaToBuffer,
@@ -44,6 +45,15 @@ export interface TrackingUpdate {
   statusRaw: string;
   description: string;
   timestamp: string;
+}
+
+export interface PostExOrderStatus {
+  trackingNumber: string;
+  orderRefNumber: string;
+  status: ShipmentStatus;
+  statusRaw: string;
+  /** `orderDeliveryDate`, when PostEx includes it — documented as optional. */
+  deliveryDate: string | null;
 }
 
 /**
@@ -142,6 +152,50 @@ export class PostExClient {
         timestamp: new Date().toISOString(),
       };
     });
+  }
+
+  /**
+   * `GET /v1/get-all-order` — lists every order in a date range with its
+   * current overall status, used to bulk-refresh many shipments in one call
+   * instead of tracking each CN individually (mirrors Leopards'
+   * `getLastStatusByDateRange`, used by the "Sync now" bulk action).
+   * `orderStatusID: 0` means "all statuses" per the docs.
+   */
+  async listOrders(fromDate: string, toDate: string): Promise<PostExOrderStatus[]> {
+    const result = await this.request<{
+      statusCode: string;
+      statusMessage?: string;
+      dist?: {
+        trackingResponse?: {
+          trackingNumber?: string;
+          orderRefNumber?: string;
+          transactionStatus?: string;
+          orderDeliveryDate?: string;
+        };
+        trackingNumber?: string;
+      }[];
+    }>("/v1/get-all-order", {
+      method: "GET",
+      body: { orderStatusID: 0, fromDate, toDate },
+    });
+    if (result.statusCode !== "200") {
+      throw new Error(result.statusMessage || "PostEx order list failed.");
+    }
+
+    const orders: PostExOrderStatus[] = [];
+    for (const entry of result.dist ?? []) {
+      const trackingNumber = entry.trackingResponse?.trackingNumber ?? entry.trackingNumber;
+      if (!trackingNumber) continue;
+      const rawStatus = entry.trackingResponse?.transactionStatus ?? "";
+      orders.push({
+        trackingNumber,
+        orderRefNumber: entry.trackingResponse?.orderRefNumber ?? "",
+        status: normalizePostExOrderStatus(rawStatus),
+        statusRaw: rawStatus,
+        deliveryDate: entry.trackingResponse?.orderDeliveryDate ?? null,
+      });
+    }
+    return orders;
   }
 }
 

@@ -165,6 +165,34 @@ export function normalizePostExStatus(rawStatus: string, messageCode?: string): 
 }
 
 /**
+ * Maps PostEx's `transactionStatus` field onto our normalized enum — a
+ * SEPARATE vocabulary from the tracking-history codes above (PostEx Merchant
+ * API Integration Guide v4.1.9 §3.15's "Order Status API" enum). This is the
+ * *overall* order status returned by the List/Track/Order-status APIs, not a
+ * per-event message. Matching is case-insensitive; unmapped values fall back
+ * to `in_transit` so they still surface for review.
+ */
+const POSTEX_ORDER_STATUS_MAP: Record<string, ShipmentStatus> = {
+  "unbooked": "booked",
+  "booked": "booked",
+  "postex warehouse": "in_transit",
+  "picked by postex": "picked",
+  "en-route to postex warehouse": "picked",
+  "out for delivery": "out_for_delivery",
+  "delivered": "delivered",
+  "returned": "returned",
+  "out for return": "return_initiated",
+  "attempted": "failed_attempt",
+  "delivery under review": "failed_attempt",
+  "un-assigned by me": "in_transit",
+  "expired": "cancelled",
+};
+
+export function normalizePostExOrderStatus(rawStatus: string): ShipmentStatus {
+  return POSTEX_ORDER_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
+}
+
+/**
  * Maps TCS's raw consignment status strings onto our normalized enum (spec
  * 5.5.3). Matching is case-insensitive; unmapped raw statuses fall back to
  * `in_transit` so they still surface for review.

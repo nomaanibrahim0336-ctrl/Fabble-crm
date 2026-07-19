@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { canTransitionOrderStatus, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
+import { getConnectedPostExClient } from "@/lib/couriers/postex";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -17,42 +19,38 @@ const SHIPMENT_TO_ORDER_STATUS: Partial<Record<ShipmentStatus, OrderStatus>> = {
   returned: "returned",
 };
 
+/** Minimal shape both couriers' bulk-status calls are reduced to for reconciliation. */
+interface LatestStatus {
+  status: ShipmentStatus;
+  statusRaw: string;
+  deliveryDate: string | null;
+}
+
+interface SyncOutcome {
+  courier: string;
+  scanned: number;
+  updated: number;
+  error?: string;
+}
+
 /**
- * POST /api/shipments/sync — manual "Sync now" bulk refresh for Leopards
- * shipments (spec 5.5). Calls `getBookedPacketLastStatus` once for every
- * non-terminal Leopards shipment booked in the last 30 days, instead of
- * tracking each CN individually, and applies the same status/order-timeline
- * update logic as `/api/shipments/:id/track`.
+ * Applies the same status/order-timeline update logic as
+ * `/api/shipments/:id/track` to every non-terminal shipment of one courier,
+ * given a CN → latest-status lookup already fetched from that courier's API.
  */
-export async function POST() {
-  const check = await requireRole("orders.write");
-  if (!check.ok) return check.response;
-
-  const supabase = createClient();
-  const leopards = await getConnectedLeopardsClient(supabase);
-  if (!leopards) {
-    return apiError(503, "COURIER_UNAVAILABLE", "Leopards is not connected. Connect it in Settings → Integrations.");
-  }
-
-  const fromDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const toDate = new Date().toISOString().slice(0, 10);
-
-  let statuses;
-  try {
-    statuses = await leopards.getLastStatusByDateRange(fromDate, toDate);
-  } catch (err) {
-    return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Courier sync failed.");
-  }
-
-  const byCn = new Map(statuses.map((s) => [s.cnNumber, s]));
-
+async function reconcileCourierShipments(
+  supabase: SupabaseClient,
+  courier: string,
+  byCn: Map<string, LatestStatus>,
+  actorId: string,
+): Promise<SyncOutcome> {
   const { data: shipments, error: loadError } = await supabase
     .from("shipments")
     .select("id, order_id, cn_number, status")
-    .eq("courier", "leopards")
+    .eq("courier", courier)
     .not("status", "in", "(delivered,returned,lost,cancelled)")
     .not("cn_number", "is", null);
-  if (loadError) return apiError(500, "DB_ERROR", loadError.message);
+  if (loadError) return { courier, scanned: 0, updated: 0, error: loadError.message };
 
   let updated = 0;
   for (const shipment of shipments ?? []) {
@@ -84,10 +82,76 @@ export async function POST() {
     await supabase.from("order_timeline").insert({
       order_id: shipment.order_id,
       event: "shipment_status_changed",
-      detail: { courier: "leopards", cn_number: shipment.cn_number, status: latest.status, status_raw: latest.statusRaw },
-      actor: `user:${check.auth.user.id}`,
+      detail: { courier, cn_number: shipment.cn_number, status: latest.status, status_raw: latest.statusRaw },
+      actor: `user:${actorId}`,
     });
   }
 
-  return NextResponse.json({ scanned: shipments?.length ?? 0, updated });
+  return { courier, scanned: shipments?.length ?? 0, updated };
+}
+
+/**
+ * POST /api/shipments/sync — manual "Sync now" bulk refresh (spec 5.5).
+ * Runs for every connected courier that supports a bulk status lookup
+ * (Leopards' `getBookedPacketLastStatus`, PostEx's `get-all-order`) instead
+ * of tracking each CN individually, applying the same status/order-timeline
+ * update logic as `/api/shipments/:id/track`. Couriers that aren't
+ * connected are silently skipped rather than failing the whole sync — the
+ * response reports which couriers actually ran.
+ */
+export async function POST() {
+  const check = await requireRole("orders.write");
+  if (!check.ok) return check.response;
+
+  const supabase = createClient();
+  const fromDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const toDate = new Date().toISOString().slice(0, 10);
+
+  const outcomes: SyncOutcome[] = [];
+
+  const leopards = await getConnectedLeopardsClient(supabase);
+  if (leopards) {
+    try {
+      const statuses = await leopards.getLastStatusByDateRange(fromDate, toDate);
+      const byCn = new Map(statuses.map((s) => [s.cnNumber, s]));
+      outcomes.push(await reconcileCourierShipments(supabase, "leopards", byCn, check.auth.user.id));
+    } catch (err) {
+      outcomes.push({
+        courier: "leopards",
+        scanned: 0,
+        updated: 0,
+        error: err instanceof Error ? err.message : "Leopards sync failed.",
+      });
+    }
+  }
+
+  const postex = await getConnectedPostExClient(supabase);
+  if (postex) {
+    try {
+      const statuses = await postex.listOrders(fromDate, toDate);
+      const byCn = new Map(statuses.map((s) => [s.trackingNumber, s]));
+      outcomes.push(await reconcileCourierShipments(supabase, "postex", byCn, check.auth.user.id));
+    } catch (err) {
+      outcomes.push({
+        courier: "postex",
+        scanned: 0,
+        updated: 0,
+        error: err instanceof Error ? err.message : "PostEx sync failed.",
+      });
+    }
+  }
+
+  if (outcomes.length === 0) {
+    return apiError(
+      503,
+      "COURIER_UNAVAILABLE",
+      "No courier with bulk sync support (Leopards or PostEx) is connected. Connect one in Settings → Integrations.",
+    );
+  }
+
+  return NextResponse.json({
+    scanned: outcomes.reduce((sum, o) => sum + o.scanned, 0),
+    updated: outcomes.reduce((sum, o) => sum + o.updated, 0),
+    couriers: outcomes,
+  });
 }
