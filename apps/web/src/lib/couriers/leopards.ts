@@ -285,12 +285,17 @@ export class LeopardsClient {
       booked_packet_collect_amount: input.codAmount.toFixed(2),
       booked_packet_order_id: input.orderRef,
       order_id: input.orderRef,
-      consignee_name: input.consigneeName,
-      consignee_address: input.consigneeAddress,
-      consignee_phone: input.consigneePhone,
+      // Leopards' real field names for the recipient are "consignment_*",
+      // not "consignee_*" (confirmed against their PHP SDK and matching
+      // batchBookPacketsv2 below) — the old consignee_* keys were silently
+      // ignored by their API, which is why it kept reporting these as
+      // missing even though we were sending values under the wrong keys.
+      consignment_name_eng: input.consigneeName,
+      consignment_email: "",
+      consignment_phone: input.consigneePhone,
+      consignment_address: input.consigneeAddress,
       origin_city: "self",
       destination_city: input.destinationCityId,
-      shipment_type: "1",
       // Leopards' bookPacket requires either a registered shipment_id OR the
       // shipper's name/email/phone/address inline (their "shipment id field
       // is required when shipment name eng is not present" validation, seen
@@ -298,12 +303,17 @@ export class LeopardsClient {
       // resolves to the account's default shipper, and special_instructions
       // is unconditionally required. batchBookPacketsv2 below already sends
       // these; this endpoint was missing them entirely.
-      shipment_id: "self",
       shipment_name_eng: "self",
       shipment_email: "self",
       shipment_phone: "self",
       shipment_address: "self",
       special_instructions: "N/A",
+      // shipment_type removed: not part of Leopards' documented bookPacket
+      // payload (confirmed against their PHP SDK and batchBookPacketsv2
+      // below, neither of which send it) — sending it was rejected live in
+      // production as "Invalid Shipment Type" even though "1" is a valid
+      // value for the *separate* getTariffDetails endpoint. Leopards applies
+      // its account-level default service type when the field is omitted.
     });
     // Leopards' `status` field is documented as 1/0 but this API is known to
     // send it as either a number or a numeric string ("0") on error — some
