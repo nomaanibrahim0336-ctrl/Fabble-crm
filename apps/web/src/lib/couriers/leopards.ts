@@ -291,6 +291,19 @@ export class LeopardsClient {
       origin_city: "self",
       destination_city: input.destinationCityId,
       shipment_type: "1",
+      // Leopards' bookPacket requires either a registered shipment_id OR the
+      // shipper's name/email/phone/address inline (their "shipment id field
+      // is required when shipment name eng is not present" validation, seen
+      // live in production) — "self" is their documented magic value that
+      // resolves to the account's default shipper, and special_instructions
+      // is unconditionally required. batchBookPacketsv2 below already sends
+      // these; this endpoint was missing them entirely.
+      shipment_id: "self",
+      shipment_name_eng: "self",
+      shipment_email: "self",
+      shipment_phone: "self",
+      shipment_address: "self",
+      special_instructions: "N/A",
     });
     // Leopards' `status` field is documented as 1/0 but this API is known to
     // send it as either a number or a numeric string ("0") on error — some
