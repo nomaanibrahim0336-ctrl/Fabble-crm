@@ -9,6 +9,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 const POSTEX_BASE_URL = "https://api.postex.pk/services/integration/api/order";
 
+/**
+ * PostEx's Order Creation API documents `customerPhone` as "Format:
+ * 03xxxxxxxxx" — the local form, not the E.164 form our system normalizes
+ * every phone number to internally (`+923xxxxxxxxx`). Converts back for
+ * this one outbound call.
+ */
+function toPostExLocalPhone(e164Phone: string): string {
+  return e164Phone.startsWith("+92") ? `0${e164Phone.slice(3)}` : e164Phone;
+}
+
 interface PostExCredentials {
   token: string;
   pickup_address_code?: string;
@@ -74,9 +84,14 @@ export class PostExClient {
       body: {
         cityName: input.cityName,
         customerName: input.consigneeName,
-        customerPhone: input.consigneePhone,
+        customerPhone: toPostExLocalPhone(input.consigneePhone),
         deliveryAddress: input.consigneeAddress,
         invoicePayment: input.codAmount,
+        // Mandatory per PostEx's docs (missing here previously) — number of
+        // airway bills to split this order's items into; 1 = single package,
+        // which is every case we book (multi-envelope splitting isn't a
+        // feature this app exposes).
+        invoiceDivision: 1,
         items: input.pieces,
         orderDetail: `Order ${input.orderRef}`,
         orderRefNumber: input.orderRef,
@@ -102,7 +117,7 @@ export class PostExClient {
       dist?: {
         transactionStatusHistory?: {
           transactionStatusMessage?: string;
-          modifiedDatetime?: string;
+          transactionStatusMessageCode?: string;
         }[];
       };
     }>(`/v1/track-order/${encodeURIComponent(cnNumber)}`, { method: "GET" });
@@ -113,12 +128,18 @@ export class PostExClient {
     const history = result.dist?.transactionStatusHistory ?? [];
     return history.map((entry) => {
       const raw = entry.transactionStatusMessage ?? "";
-      const timestamp = entry.modifiedDatetime ? new Date(entry.modifiedDatetime).toISOString() : new Date().toISOString();
       return {
-        status: normalizePostExStatus(raw),
+        status: normalizePostExStatus(raw, entry.transactionStatusMessageCode),
         statusRaw: raw,
         description: raw,
-        timestamp,
+        // PostEx's documented transactionStatusHistory shape only carries
+        // transactionStatusMessage/transactionStatusMessageCode — no
+        // per-event timestamp — so "now" is the best available approximation
+        // for when this poll observed the status, not when it actually
+        // changed. (The previous code read a `modifiedDatetime` field that
+        // isn't part of the documented response and was always undefined,
+        // silently falling back to this same "now" value on every entry.)
+        timestamp: new Date().toISOString(),
       };
     });
   }

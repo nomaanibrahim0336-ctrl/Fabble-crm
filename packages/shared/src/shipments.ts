@@ -116,32 +116,51 @@ export function normalizeLeopardsPushStatus(rawStatus: string): ShipmentStatus {
 }
 
 /**
- * Maps PostEx's raw `transactionStatusMessage` strings onto our normalized
- * enum (spec 5.5.2). Matching is case-insensitive; unmapped raw statuses
- * fall back to `in_transit` so they still surface for review.
+ * Maps PostEx's `transactionStatusHistory[].transactionStatusMessageCode`
+ * onto our normalized enum (PostEx Merchant API Integration Guide v4.1.9
+ * §3.8.3 — the documented code table). Codes are the reliable match key:
+ * they're a small fixed set, unlike the free-text message, which templates
+ * for some codes (e.g. 0013 is "Attempt Made: <reason>", never a fixed
+ * string). "Package on Root" (0004) is PostEx's own wording for in-transit.
  */
-const POSTEX_STATUS_MAP: Record<string, ShipmentStatus> = {
-  "order created": "booked",
-  "order booked": "booked",
-  "picked by postex": "picked",
-  "picked": "picked",
-  "in-transit": "in_transit",
-  "in transit": "in_transit",
-  "arrived at destination hub": "in_transit",
-  "out for delivery": "out_for_delivery",
-  "delivered": "delivered",
-  "order delivered": "delivered",
-  "returned": "returned",
-  "return to shipper": "return_initiated",
-  "unattempted return - in-transit to initiating hub": "return_initiated",
-  "returned to shipper": "returned",
-  "delivery under review": "failed_attempt",
-  "unattempted delivery": "failed_attempt",
-  "consignee unavailable": "failed_attempt",
-  "lost": "lost",
+const POSTEX_STATUS_CODE_MAP: Record<string, ShipmentStatus> = {
+  "0001": "booked", // At Merchant's Warehouse
+  "0002": "returned",
+  "0003": "in_transit", // At PostEx Warehouse
+  "0004": "in_transit", // Package on Root
+  "0005": "delivered",
+  "0006": "returned",
+  "0007": "returned",
+  "0008": "failed_attempt", // Delivery Under Review
+  "0013": "failed_attempt", // Attempt Made: <reason>
 };
 
-export function normalizePostExStatus(rawStatus: string): ShipmentStatus {
+/**
+ * Fallback map on the free-text message, keyed by the exact strings PostEx
+ * documents for the fixed (non-templated) codes above. Only used when no
+ * code is available — prefer passing `messageCode` to
+ * {@link normalizePostExStatus} whenever the API response includes one.
+ */
+const POSTEX_STATUS_MAP: Record<string, ShipmentStatus> = {
+  "at merchant's warehouse": "booked",
+  "at postex warehouse": "in_transit",
+  "package on root": "in_transit",
+  "delivered": "delivered",
+  "returned": "returned",
+  "delivery under review": "failed_attempt",
+};
+
+/**
+ * Normalizes a PostEx tracking event. Prefers `messageCode` (stable,
+ * documented, unambiguous); falls back to matching the free-text message.
+ * Unmapped codes/messages fall back to `in_transit` so they still surface
+ * for review.
+ */
+export function normalizePostExStatus(rawStatus: string, messageCode?: string): ShipmentStatus {
+  if (messageCode) {
+    const byCode = POSTEX_STATUS_CODE_MAP[messageCode.trim()];
+    if (byCode) return byCode;
+  }
   return POSTEX_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
 }
 
