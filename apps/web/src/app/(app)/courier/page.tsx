@@ -2,8 +2,10 @@ import { Truck } from "lucide-react";
 import { can, COURIERS, SHIPMENT_STATUSES, type Courier, type ShipmentStatus } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
+import type { AdviceItem } from "@/app/api/courier/advice/route";
 import { getCurrentProfile } from "@/lib/auth";
-import { getConnectedLeopardsClient, type LeopardsAdviceItem } from "@/lib/couriers/leopards";
+import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
+import { getConnectedPostExClient } from "@/lib/couriers/postex";
 import { createClient } from "@/lib/supabase/server";
 
 import { buildCourierPerformance, type CourierShipmentRow } from "./courier-data";
@@ -64,14 +66,53 @@ export default async function CourierPage({ searchParams = {} }: CourierPageProp
   const supabase = createClient();
 
   if (tab === "action-required") {
-    let adviceItems: LeopardsAdviceItem[] = [];
+    const adviceItems: AdviceItem[] = [];
     let adviceError: string | null = null;
-    const leopards = await getConnectedLeopardsClient(supabase);
-    if (!leopards) {
-      adviceError = "Leopards is not connected. Connect it in Settings → Integrations.";
+    const [leopards, postex] = await Promise.all([
+      getConnectedLeopardsClient(supabase),
+      getConnectedPostExClient(supabase),
+    ]);
+    if (!leopards && !postex) {
+      adviceError = "Neither Leopards nor PostEx is connected. Connect one in Settings → Integrations.";
     } else {
       try {
-        adviceItems = await leopards.getAdviceList();
+        if (leopards) {
+          const leopardsItems = await leopards.getAdviceList();
+          adviceItems.push(
+            ...leopardsItems.map((item) => ({
+              id: String(item.id),
+              courier: "leopards" as const,
+              cnNumber: item.cnNumber,
+              status: item.status,
+              reason: item.reason || item.status,
+              consigneeName: item.consigneeName,
+              consigneeMobile: item.consigneeMobile,
+            })),
+          );
+        }
+        if (postex) {
+          // PostEx has no "list of held packets" endpoint (see
+          // /api/courier/advice's GET handler) — synthesize the queue from
+          // our own already-observed failed-attempt PostEx shipments.
+          const { data: postexShipments } = await supabase
+            .from("shipments")
+            .select("id, cn_number, status_raw, orders(shipping_name, shipping_phone)")
+            .eq("courier", "postex")
+            .eq("status", "failed_attempt")
+            .not("cn_number", "is", null);
+          for (const shipment of postexShipments ?? []) {
+            const order = Array.isArray(shipment.orders) ? shipment.orders[0] : shipment.orders;
+            adviceItems.push({
+              id: shipment.id,
+              courier: "postex",
+              cnNumber: shipment.cn_number as string,
+              status: "failed_attempt",
+              reason: shipment.status_raw || "Delivery attempt failed",
+              consigneeName: order?.shipping_name ?? "",
+              consigneeMobile: order?.shipping_phone ?? "",
+            });
+          }
+        }
       } catch (err) {
         adviceError = err instanceof Error ? err.message : "Failed to load the advice list.";
       }

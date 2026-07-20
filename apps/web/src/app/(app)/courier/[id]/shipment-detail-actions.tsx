@@ -116,7 +116,8 @@ export function ShipmentDetailActions({
 
   const [deleteOpen, setDeleteOpen] = React.useState(false);
 
-  const canCancel = courier === "leopards" && cnNumber && (status === "booked" || status === "picked");
+  const canCancel =
+    (courier === "leopards" || courier === "postex") && cnNumber && (status === "booked" || status === "picked");
 
   async function refreshTracking() {
     setError(null);

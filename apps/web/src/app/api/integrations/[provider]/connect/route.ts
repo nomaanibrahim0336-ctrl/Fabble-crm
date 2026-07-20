@@ -9,6 +9,7 @@ import {
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { LeopardsClient } from "@/lib/couriers/leopards";
+import { PostExClient } from "@/lib/couriers/postex";
 import {
   findIntegrationRow,
   insertAuditLog,
@@ -192,6 +193,25 @@ export async function POST(request: Request, { params }: RouteContext) {
       }
     } catch {
       // Ignore — the account label is cosmetic, not a credential check.
+    }
+  }
+
+  // PostEx (spec 5.5.2): validate the token against the lightweight
+  // Operational Cities endpoint before saving — previously PostEx had no
+  // connect-time check at all, so a bad token silently saved as "Connected"
+  // and only surfaced at the first real booking attempt.
+  if (provider === "postex") {
+    const client = new PostExClient(parsed.data.credentials["token"]!, parsed.data.credentials["pickup_address_code"]);
+    try {
+      await client.getOperationalCities();
+    } catch (error) {
+      return apiError(
+        400,
+        "VALIDATION_ERROR",
+        error instanceof Error
+          ? `Could not verify the PostEx token: ${error.message}`
+          : "Could not verify the PostEx token.",
+      );
     }
   }
 

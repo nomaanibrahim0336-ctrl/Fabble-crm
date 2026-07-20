@@ -157,9 +157,9 @@ export function ShipmentCard({ shipments, canRefresh }: { shipments: ShipmentSum
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-              {shipment.label_url && (
+              {(shipment.label_url || (shipment.courier === "postex" && shipment.cn_number)) && (
                 <Button asChild size="sm" variant="outline">
-                  <a href={shipment.label_url} target="_blank" rel="noreferrer">
+                  <a href={`/api/shipments/${shipment.id}/label`} target="_blank" rel="noreferrer">
                     Print label
                   </a>
                 </Button>

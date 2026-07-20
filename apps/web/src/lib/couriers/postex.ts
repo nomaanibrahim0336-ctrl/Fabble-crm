@@ -56,6 +56,43 @@ export interface PostExOrderStatus {
   deliveryDate: string | null;
 }
 
+export interface PostExOperationalCity {
+  name: string;
+  countryName: string;
+  isPickupCity: boolean;
+  isDeliveryCity: boolean;
+}
+
+export interface PostExPickupAddress {
+  addressCode: string;
+  cityName: string;
+  address: string;
+  contactPersonName: string;
+  phone1: string;
+  phone2: string;
+}
+
+export interface PostExPaymentStatus {
+  orderRefNumber: string;
+  trackingNumber: string;
+  /** Whether the COD payment for this order has been settled to the merchant. */
+  settled: boolean;
+  settlementDate: string | null;
+  upfrontPaymentDate: string | null;
+  cprNumber1: string | null;
+  reservePaymentDate: string | null;
+  cprNumber2: string | null;
+}
+
+export interface PostExShipperAdviceEntry {
+  remarks: string;
+  remarksDate: string;
+  username: string;
+}
+
+/** `statusId` for {@link PostExClient.saveShipperAdvice} — PostEx's own instruction codes. */
+export type PostExAdviceStatusId = 1 | 2; // 1 = Mark Return Requested, 2 = Mark Retry Attempt
+
 /**
  * Minimal PostEx Merchant API client (spec 5.5.2). Booking and tracking
  * against `api.postex.pk`. Auth is a single API token sent in the `token`
@@ -67,7 +104,7 @@ export class PostExClient {
     private readonly pickupAddressCode?: string,
   ) {}
 
-  private async request<T>(path: string, init: { method: "GET" | "POST"; body?: unknown }): Promise<T> {
+  private async request<T>(path: string, init: { method: "GET" | "POST" | "PUT"; body?: unknown }): Promise<T> {
     const response = await fetch(`${POSTEX_BASE_URL}${path}`, {
       method: init.method,
       headers: {
@@ -81,6 +118,27 @@ export class PostExClient {
       throw new Error(`PostEx API request to ${path} failed (${response.status}).`);
     }
     return json;
+  }
+
+  /**
+   * Variant for the two endpoints (Airway Bill, Generate Load Sheet) that
+   * return a raw PDF body rather than the standard `{ statusCode, dist }`
+   * JSON envelope every other endpoint uses.
+   */
+  private async requestPdf(path: string, init: { method: "GET" | "POST"; body?: unknown }): Promise<ArrayBuffer> {
+    const response = await fetch(`${POSTEX_BASE_URL}${path}`, {
+      method: init.method,
+      headers: {
+        "Content-Type": "application/json",
+        token: this.token,
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      throw new Error(`PostEx API request to ${path} failed (${response.status}).${detail ? ` ${detail.slice(0, 300)}` : ""}`);
+    }
+    return response.arrayBuffer();
   }
 
   /** `POST /v3/create-order` — books a COD order and returns the tracking number. */
@@ -196,6 +254,179 @@ export class PostExClient {
       });
     }
     return orders;
+  }
+
+  /** True query-string GET — plain `?key=value` params, no JSON body (the shape most PostEx GET endpoints actually use). */
+  private async getQuery<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+    const query = new URLSearchParams(params);
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return this.request<T>(`${path}${suffix}`, { method: "GET" });
+  }
+
+  /**
+   * `GET /v2/get-operational-city` — cities PostEx actually serves, used to
+   * validate a shipping city before booking (mirrors Leopards' `findCityId`)
+   * so a bad/unsupported city fails fast with a clear message instead of a
+   * cryptic PostEx booking error.
+   */
+  async getOperationalCities(type?: "Pickup" | "Delivery"): Promise<PostExOperationalCity[]> {
+    const result = await this.getQuery<{
+      statusCode: string;
+      statusMessage?: string;
+      dist?: { operationalCityName?: string; countryName?: string; isPickupCity?: boolean | string; isDeliveryCity?: boolean | string }[];
+    }>("/v2/get-operational-city", type ? { operationalCityType: type } : {});
+    if (result.statusCode !== "200") {
+      throw new Error(result.statusMessage || "Failed to load PostEx operational cities.");
+    }
+    return (result.dist ?? []).map((c) => ({
+      name: c.operationalCityName ?? "",
+      countryName: c.countryName ?? "",
+      isPickupCity: c.isPickupCity === true || c.isPickupCity === "true",
+      isDeliveryCity: c.isDeliveryCity === true || c.isDeliveryCity === "true",
+    }));
+  }
+
+  /**
+   * Best-effort fuzzy match of a free-text city name against PostEx's
+   * delivery-serviceable operational cities, mirroring
+   * `LeopardsClient.findCityId`. Returns the matched city name (PostEx books
+   * by name, not by ID) or `null` if nothing matches.
+   */
+  async findOperationalCity(cityName: string): Promise<string | null> {
+    const cities = await this.getOperationalCities("Delivery");
+    const target = cityName.trim().toLowerCase();
+    const exact = cities.find((c) => c.name.trim().toLowerCase() === target);
+    if (exact) return exact.name;
+    const partial = cities.find(
+      (c) => c.name.trim().toLowerCase().includes(target) || target.includes(c.name.trim().toLowerCase()),
+    );
+    return partial?.name ?? null;
+  }
+
+  /** `GET /v1/get-merchant-address` — pickup/return warehouse addresses on file, for the account/settings view. */
+  async getPickupAddresses(cityName?: string): Promise<PostExPickupAddress[]> {
+    const result = await this.getQuery<{
+      statusCode: string;
+      statusMessage?: string;
+      dist?: { phone1?: string; phone2?: string; contactPersonName?: string; cityName?: string; address?: string; addressCode?: string }[];
+    }>("/v1/get-merchant-address", cityName ? { cityName } : {});
+    if (result.statusCode !== "200") {
+      throw new Error(result.statusMessage || "Failed to load PostEx pickup addresses.");
+    }
+    return (result.dist ?? []).map((a) => ({
+      addressCode: a.addressCode ?? "",
+      cityName: a.cityName ?? "",
+      address: a.address ?? "",
+      contactPersonName: a.contactPersonName ?? "",
+      phone1: a.phone1 ?? "",
+      phone2: a.phone2 ?? "",
+    }));
+  }
+
+  /** `PUT /v1/cancel-order` — cancels a not-yet-delivered booking with PostEx. */
+  async cancelOrder(trackingNumber: string): Promise<void> {
+    const result = await this.request<{ statusCode: string; statusMessage?: string }>("/v1/cancel-order", {
+      method: "PUT",
+      body: { trackingNumber },
+    });
+    if (result.statusCode !== "200") {
+      throw new Error(result.statusMessage || "PostEx cancel failed.");
+    }
+  }
+
+  /**
+   * `GET /v1/payment-status/{trackingNumber}` — COD settlement status for
+   * one order, for billing reconciliation (PostEx has no bulk equivalent of
+   * Leopards' `getPaymentDetails`, so this is called per-CN).
+   */
+  async getPaymentStatus(trackingNumber: string): Promise<PostExPaymentStatus> {
+    const result = await this.request<{
+      statusCode: string;
+      statusMessage?: string;
+      dist?: {
+        orderRefNumber?: string;
+        trackingNumber?: string;
+        settle?: boolean;
+        settlementDate?: string;
+        upfrontPaymentDate?: string;
+        cprNumber_1?: string;
+        reservePaymentDate?: string;
+        cprNumber_2?: string;
+      };
+    }>(`/v1/payment-status/${encodeURIComponent(trackingNumber)}`, { method: "GET" });
+    if (result.statusCode !== "200") {
+      throw new Error(result.statusMessage || "Failed to load PostEx payment status.");
+    }
+    const d = result.dist ?? {};
+    return {
+      orderRefNumber: d.orderRefNumber ?? "",
+      trackingNumber: d.trackingNumber ?? trackingNumber,
+      settled: d.settle === true,
+      settlementDate: d.settlementDate || null,
+      upfrontPaymentDate: d.upfrontPaymentDate || null,
+      cprNumber1: d.cprNumber_1 || null,
+      reservePaymentDate: d.reservePaymentDate || null,
+      cprNumber2: d.cprNumber_2 || null,
+    };
+  }
+
+  /**
+   * `PUT /v2/save-shipper-advice` — instructs PostEx on a held/attempted
+   * packet: `statusId` 1 = mark return requested, 2 = mark retry attempt.
+   * PostEx's equivalent of Leopards' `updateShipperAdvice`.
+   */
+  async saveShipperAdvice(trackingNumber: string, statusId: PostExAdviceStatusId, remarks: string): Promise<void> {
+    const result = await this.request<{ statusCode: string; statusMessage?: string }>("/v2/save-shipper-advice", {
+      method: "PUT",
+      body: { trackingNumber, statusId, remarks },
+    });
+    if (result.statusCode !== "200") {
+      throw new Error(result.statusMessage || "Failed to save PostEx shipper advice.");
+    }
+  }
+
+  /** `GET /v1/get-shipper-advice/{trackingNumber}` — history of shipper-advice remarks already submitted for a CN. */
+  async getShipperAdvice(trackingNumber: string): Promise<PostExShipperAdviceEntry[]> {
+    const result = await this.request<{
+      statusCode: string;
+      statusMessage?: string;
+      dist?: { trackingNumber?: string; trackingResponse?: { remarks?: string; remarksDate?: string; username?: string }[] }[];
+    }>(`/v1/get-shipper-advice/${encodeURIComponent(trackingNumber)}`, { method: "GET" });
+    if (result.statusCode !== "200") {
+      throw new Error(result.statusMessage || "Failed to load PostEx shipper advice.");
+    }
+    const entry = result.dist?.find((d) => d.trackingNumber === trackingNumber) ?? result.dist?.[0];
+    return (entry?.trackingResponse ?? []).map((r) => ({
+      remarks: r.remarks ?? "",
+      remarksDate: r.remarksDate ?? "",
+      username: r.username ?? "",
+    }));
+  }
+
+  /**
+   * `GET /v1/get-invoice?trackingNumbers=...` — the printable shipping
+   * label/airway bill PDF for up to 10 CNs in one call (PostEx merges them
+   * into a single PDF itself). Unlike Leopards' `bookPacket`, PostEx's
+   * Order Creation API response carries no persistent label URL — the label
+   * must be fetched on demand via this authenticated endpoint instead.
+   */
+  async getAirwayBillPdf(trackingNumbers: string[]): Promise<ArrayBuffer> {
+    if (trackingNumbers.length === 0) throw new Error("At least one tracking number is required.");
+    if (trackingNumbers.length > 10) throw new Error("PostEx generates an airway bill for at most 10 tracking numbers at a time.");
+    const query = new URLSearchParams({ trackingNumbers: trackingNumbers.join(",") });
+    return this.requestPdf(`/v1/get-invoice?${query.toString()}`, { method: "GET" });
+  }
+
+  /**
+   * `POST /v2/generate-load-sheet` — bundles CNs into a printable pickup
+   * manifest PDF, returned directly (unlike Leopards' two-step
+   * generate-then-download flow, PostEx returns the PDF body immediately).
+   */
+  async generateLoadSheetPdf(trackingNumbers: string[], pickupAddress?: string): Promise<ArrayBuffer> {
+    return this.requestPdf("/v2/generate-load-sheet", {
+      method: "POST",
+      body: { trackingNumbers, ...(pickupAddress ? { pickupAddress } : {}) },
+    });
   }
 }
 

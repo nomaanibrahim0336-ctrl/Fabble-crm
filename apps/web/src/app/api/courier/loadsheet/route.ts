@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
+import { getConnectedPostExClient } from "@/lib/couriers/postex";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -9,10 +10,15 @@ export const dynamic = "force-dynamic";
 const MAX_CN_NUMBERS = 200;
 
 /**
- * POST /api/courier/loadsheet — bundles a batch of CNs into a Leopards load
- * sheet (the manifest handed to the courier's pickup rider) and returns its
- * ID; fetch the printable PDF from `/api/courier/loadsheet/:id`.
- * Body: `{ cn_numbers: string[], courier_name?: string, courier_code?: string }`.
+ * POST /api/courier/loadsheet — bundles a batch of CNs into a load sheet
+ * (the manifest handed to the courier's pickup rider).
+ *
+ * Body: `{ cn_numbers: string[], courier?: "leopards" | "postex", courier_name?: string, courier_code?: string, pickup_address?: string }`.
+ *
+ * Leopards (default): returns `{ load_sheet_id }` JSON; fetch the printable
+ * PDF from `/api/courier/loadsheet/:id`. PostEx's `generate-load-sheet`
+ * returns the PDF body directly with no separate ID — that case responds
+ * with `application/pdf` immediately instead of JSON.
  */
 export async function POST(request: Request) {
   const check = await requireRole("orders.write");
@@ -28,6 +34,28 @@ export async function POST(request: Request) {
   }
 
   const supabase = createClient();
+
+  if (body?.courier === "postex") {
+    const postex = await getConnectedPostExClient(supabase);
+    if (!postex) {
+      return apiError(503, "COURIER_UNAVAILABLE", "PostEx is not connected. Connect it in Settings → Integrations.");
+    }
+    try {
+      const pdf = await postex.generateLoadSheetPdf(
+        cnNumbers as string[],
+        typeof body?.pickup_address === "string" ? body.pickup_address : undefined,
+      );
+      return new Response(pdf, {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": 'attachment; filename="postex-loadsheet.pdf"',
+        },
+      });
+    } catch (err) {
+      return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Failed to generate PostEx load sheet.");
+    }
+  }
+
   const leopards = await getConnectedLeopardsClient(supabase);
   if (!leopards) {
     return apiError(503, "COURIER_UNAVAILABLE", "Leopards is not connected. Connect it in Settings → Integrations.");

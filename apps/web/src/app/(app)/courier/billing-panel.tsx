@@ -50,6 +50,21 @@ interface ShipperDetail {
   bankAccountTitle: string;
 }
 
+interface PostExPaymentStatus {
+  orderRefNumber: string;
+  trackingNumber: string;
+  settled: boolean;
+  settlementDate: string | null;
+  upfrontPaymentDate: string | null;
+}
+
+interface PostExPickupAddress {
+  addressCode: string;
+  cityName: string;
+  address: string;
+  contactPersonName: string;
+}
+
 /**
  * "Billing" tab: financial reconciliation against Leopards — either look up
  * payment/charge details for specific CNs, or browse the list of
@@ -61,9 +76,15 @@ export function BillingPanel() {
   const [charges, setCharges] = React.useState<ShippingCharge[] | null>(null);
   const [invoices, setInvoices] = React.useState<Invoice[] | null>(null);
   const [shipper, setShipper] = React.useState<ShipperDetail | null>(null);
+  const [postexPickupAddresses, setPostexPickupAddresses] = React.useState<PostExPickupAddress[]>([]);
   const [loadingInvoices, setLoadingInvoices] = React.useState(true);
   const [lookupLoading, setLookupLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  const [postexCnInput, setPostexCnInput] = React.useState("");
+  const [postexPayments, setPostexPayments] = React.useState<PostExPaymentStatus[] | null>(null);
+  const [postexLookupLoading, setPostexLookupLoading] = React.useState(false);
+  const [postexError, setPostexError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -71,10 +92,11 @@ export function BillingPanel() {
       try {
         const response = await fetch("/api/courier/account");
         const payload = (await response.json().catch(() => null)) as
-          | { shipper?: ShipperDetail[]; error?: { message?: string } }
+          | { shipper?: ShipperDetail[]; postex_pickup_addresses?: PostExPickupAddress[]; error?: { message?: string } }
           | null;
         if (cancelled || !response.ok) return;
         setShipper(payload?.shipper?.[0] ?? null);
+        setPostexPickupAddresses(payload?.postex_pickup_addresses ?? []);
       } catch {
         // Account info is supplementary; ignore failures silently.
       }
@@ -138,6 +160,36 @@ export function BillingPanel() {
     }
   }
 
+  async function lookupPostExCns() {
+    const cnNumbers = postexCnInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (cnNumbers.length === 0) {
+      setPostexError("Enter one or more PostEx tracking numbers, separated by commas.");
+      return;
+    }
+    setPostexError(null);
+    setPostexLookupLoading(true);
+    try {
+      const response = await fetch(
+        `/api/courier/billing?courier=postex&cn_numbers=${encodeURIComponent(cnNumbers.join(","))}`,
+      );
+      const payload = (await response.json().catch(() => null)) as
+        | { payments?: PostExPaymentStatus[]; error?: { message?: string } }
+        | null;
+      if (!response.ok) {
+        setPostexError(payload?.error?.message ?? `Request failed (${response.status}).`);
+        return;
+      }
+      setPostexPayments(payload?.payments ?? []);
+    } catch {
+      setPostexError("Network error — please try again.");
+    } finally {
+      setPostexLookupLoading(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       {error && (
@@ -163,6 +215,21 @@ export function BillingPanel() {
               <span className="text-muted-foreground">Account:</span> {shipper.bankAccountTitle} ·{" "}
               {shipper.bankAccountNo || "—"}
             </p>
+          </div>
+        </div>
+      )}
+
+      {postexPickupAddresses.length > 0 && (
+        <div className="rounded-md border p-4 text-sm">
+          <p className="mb-2 font-medium">PostEx pickup addresses on file</p>
+          <div className="space-y-2">
+            {postexPickupAddresses.map((addr) => (
+              <p key={addr.addressCode}>
+                <span className="font-medium">{addr.cityName}</span> — {addr.address} (
+                <span className="text-muted-foreground">code: {addr.addressCode || "—"}</span>, contact:{" "}
+                {addr.contactPersonName || "—"})
+              </p>
+            ))}
           </div>
         </div>
       )}
@@ -266,6 +333,64 @@ export function BillingPanel() {
             </TableBody>
           </Table>
         </div>
+      </div>
+
+      <div className="space-y-2 border-t pt-6">
+        <p className="text-sm font-medium">PostEx COD settlement status</p>
+        <p className="text-xs text-muted-foreground">
+          PostEx has no bulk invoice history like Leopards — look up settlement status per tracking number
+          (comma-separated, up to 20 at a time).
+        </p>
+        {postexError && (
+          <p role="alert" className="text-sm text-destructive">
+            {postexError}
+          </p>
+        )}
+        <div className="flex gap-2">
+          <Input
+            placeholder="PostEx tracking numbers, comma-separated"
+            value={postexCnInput}
+            onChange={(e) => setPostexCnInput(e.target.value)}
+            className="max-w-md"
+          />
+          <Button type="button" size="sm" disabled={postexLookupLoading} onClick={lookupPostExCns}>
+            {postexLookupLoading ? "Looking up…" : "Look up"}
+          </Button>
+        </div>
+        {postexPayments && (
+          <div className="rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Tracking #</TableHead>
+                  <TableHead>Order ref</TableHead>
+                  <TableHead>Settled?</TableHead>
+                  <TableHead>Settlement date</TableHead>
+                  <TableHead>Upfront payment date</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {postexPayments.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
+                      No results for those tracking numbers.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  postexPayments.map((p) => (
+                    <TableRow key={p.trackingNumber}>
+                      <TableCell className="font-medium">{p.trackingNumber}</TableCell>
+                      <TableCell>{p.orderRefNumber || "—"}</TableCell>
+                      <TableCell>{p.settled ? "Settled" : "Unsettled"}</TableCell>
+                      <TableCell>{p.settlementDate || "—"}</TableCell>
+                      <TableCell>{p.upfrontPaymentDate || "—"}</TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        )}
       </div>
     </div>
   );

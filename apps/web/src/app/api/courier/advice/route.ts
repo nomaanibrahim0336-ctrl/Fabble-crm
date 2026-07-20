@@ -2,40 +2,104 @@ import { NextResponse } from "next/server";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
+import { getConnectedPostExClient } from "@/lib/couriers/postex";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
+/** Shared shape both couriers' advice queues are reduced to for the UI (see `AdviceTable`). */
+export interface AdviceItem {
+  id: string;
+  courier: "leopards" | "postex";
+  cnNumber: string;
+  status: string;
+  reason: string;
+  consigneeName: string;
+  consigneeMobile: string;
+}
+
 /**
- * GET /api/courier/advice — packets Leopards is holding for our instruction
- * (failed delivery attempts awaiting a decision). This is the "Action
- * Required" queue: each item can be released for another delivery attempt
- * ('RA') or sent back to us ('RT') via POST below.
+ * GET /api/courier/advice — the "Action Required" queue: packets awaiting
+ * our instruction after a failed delivery attempt. Each item can be
+ * released for another delivery attempt ('RA') or sent back to us ('RT')
+ * via POST below.
+ *
+ * Leopards exposes this as a real courier-side queue (`shipperAdviceList`).
+ * PostEx has no equivalent "list of held packets" endpoint — only a
+ * per-tracking-number history of advice already submitted — so its queue is
+ * synthesized from our own database: any PostEx shipment we've already
+ * observed (via tracking sync) sitting in `failed_attempt`.
  */
 export async function GET() {
   const check = await requireRole("view");
   if (!check.ok) return check.response;
 
   const supabase = createClient();
-  const leopards = await getConnectedLeopardsClient(supabase);
-  if (!leopards) {
-    return apiError(503, "COURIER_UNAVAILABLE", "Leopards is not connected. Connect it in Settings → Integrations.");
+  const [leopards, postex] = await Promise.all([
+    getConnectedLeopardsClient(supabase),
+    getConnectedPostExClient(supabase),
+  ]);
+  if (!leopards && !postex) {
+    return apiError(
+      503,
+      "COURIER_UNAVAILABLE",
+      "Neither Leopards nor PostEx is connected. Connect one in Settings → Integrations.",
+    );
   }
 
-  try {
-    const items = await leopards.getAdviceList();
-    return NextResponse.json({ items });
-  } catch (err) {
-    return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Failed to load advice list.");
+  const items: AdviceItem[] = [];
+
+  if (leopards) {
+    try {
+      const leopardsItems = await leopards.getAdviceList();
+      items.push(
+        ...leopardsItems.map((item) => ({
+          id: String(item.id),
+          courier: "leopards" as const,
+          cnNumber: item.cnNumber,
+          status: item.status,
+          reason: item.reason || item.status,
+          consigneeName: item.consigneeName,
+          consigneeMobile: item.consigneeMobile,
+        })),
+      );
+    } catch (err) {
+      return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Failed to load Leopards advice list.");
+    }
   }
+
+  if (postex) {
+    const { data: postexShipments, error: postexError } = await supabase
+      .from("shipments")
+      .select("id, cn_number, status, status_raw, orders(shipping_name, shipping_phone)")
+      .eq("courier", "postex")
+      .eq("status", "failed_attempt")
+      .not("cn_number", "is", null);
+    if (postexError) return apiError(500, "DB_ERROR", postexError.message);
+    for (const shipment of postexShipments ?? []) {
+      const order = Array.isArray(shipment.orders) ? shipment.orders[0] : shipment.orders;
+      items.push({
+        id: shipment.id,
+        courier: "postex",
+        cnNumber: shipment.cn_number as string,
+        status: "failed_attempt",
+        reason: shipment.status_raw || "Delivery attempt failed",
+        consigneeName: order?.shipping_name ?? "",
+        consigneeMobile: order?.shipping_phone ?? "",
+      });
+    }
+  }
+
+  return NextResponse.json({ items });
 }
 
 /**
- * POST /api/courier/advice — instructs Leopards on one or more held packets:
- * `{ items: [{ id, cn_number, status: "RA" | "RT", remarks }] }`. This is
- * the API-native equivalent of filing a complaint to stop a return — 'RT'
- * tells Leopards to send the packet back; 'RA' tells it to attempt delivery
- * again.
+ * POST /api/courier/advice — instructs the relevant courier on one or more
+ * held/attempted packets: `{ items: [{ id, courier, cn_number, status: "RA" | "RT", remarks }] }`.
+ * 'RT' tells the courier to send the packet back to us; 'RA' tells it to
+ * attempt delivery again. Leopards' `id` is its own held-packet id (from
+ * `getAdviceList`); PostEx ignores `id` (its `saveShipperAdvice` only needs
+ * the tracking number) and maps RA/RT onto its own `statusId` (2/1).
  */
 export async function POST(request: Request) {
   const check = await requireRole("orders.write");
@@ -50,7 +114,9 @@ export async function POST(request: Request) {
       (item) =>
         typeof item === "object" &&
         item !== null &&
-        typeof (item as Record<string, unknown>).id === "number" &&
+        typeof (item as Record<string, unknown>).id === "string" &&
+        (item as Record<string, unknown>).courier !== undefined &&
+        ((item as Record<string, unknown>).courier === "leopards" || (item as Record<string, unknown>).courier === "postex") &&
         typeof (item as Record<string, unknown>).cn_number === "string" &&
         ((item as Record<string, unknown>).status === "RA" || (item as Record<string, unknown>).status === "RT") &&
         typeof (item as Record<string, unknown>).remarks === "string",
@@ -59,23 +125,53 @@ export async function POST(request: Request) {
     return apiError(
       400,
       "INVALID_BODY",
-      "'items' must be a non-empty array of { id: number, cn_number: string, status: 'RA' | 'RT', remarks: string }.",
+      "'items' must be a non-empty array of { id: string, courier: 'leopards' | 'postex', cn_number: string, status: 'RA' | 'RT', remarks: string }.",
     );
   }
 
   const supabase = createClient();
-  const leopards = await getConnectedLeopardsClient(supabase);
-  if (!leopards) {
-    return apiError(503, "COURIER_UNAVAILABLE", "Leopards is not connected. Connect it in Settings → Integrations.");
+  const typedItems = items as {
+    id: string;
+    courier: "leopards" | "postex";
+    cn_number: string;
+    status: "RA" | "RT";
+    remarks: string;
+  }[];
+
+  const leopardsItems = typedItems.filter((item) => item.courier === "leopards");
+  const postexItems = typedItems.filter((item) => item.courier === "postex");
+
+  if (leopardsItems.length > 0) {
+    const leopards = await getConnectedLeopardsClient(supabase);
+    if (!leopards) {
+      return apiError(503, "COURIER_UNAVAILABLE", "Leopards is not connected. Connect it in Settings → Integrations.");
+    }
+    try {
+      await leopards.updateAdvice(
+        leopardsItems.map((item) => ({
+          id: Number(item.id),
+          cnNumber: item.cn_number,
+          status: item.status,
+          remarks: item.remarks,
+        })),
+      );
+    } catch (err) {
+      return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Failed to update Leopards advice.");
+    }
   }
 
-  const typedItems = items as { id: number; cn_number: string; status: "RA" | "RT"; remarks: string }[];
-  try {
-    await leopards.updateAdvice(
-      typedItems.map((item) => ({ id: item.id, cnNumber: item.cn_number, status: item.status, remarks: item.remarks })),
-    );
-  } catch (err) {
-    return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Failed to update advice.");
+  if (postexItems.length > 0) {
+    const postex = await getConnectedPostExClient(supabase);
+    if (!postex) {
+      return apiError(503, "COURIER_UNAVAILABLE", "PostEx is not connected. Connect it in Settings → Integrations.");
+    }
+    try {
+      for (const item of postexItems) {
+        await postex.saveShipperAdvice(item.cn_number, item.status === "RT" ? 1 : 2, item.remarks);
+      }
+    } catch (err) {
+      return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Failed to save PostEx shipper advice.");
+    }
   }
 
   for (const item of typedItems) {
@@ -91,7 +187,7 @@ export async function POST(request: Request) {
       await supabase.from("order_timeline").insert({
         order_id: shipment.order_id,
         event: "courier_advice_submitted",
-        detail: { courier: "leopards", cn_number: item.cn_number, status: item.status, remarks: item.remarks },
+        detail: { courier: item.courier, cn_number: item.cn_number, status: item.status, remarks: item.remarks },
         actor: `user:${check.auth.user.id}`,
       });
     }

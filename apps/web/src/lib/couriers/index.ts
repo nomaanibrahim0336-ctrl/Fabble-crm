@@ -57,11 +57,20 @@ export async function bookCourierShipment(
         `${COURIER_DISPLAY_NAMES.postex} is not connected. Connect it in Settings → Integrations.`,
       );
     }
+    // Validate the shipping city against PostEx's own operational-city list
+    // before booking (mirrors the Leopards branch below) — PostEx books by
+    // free-text city name with no ID indirection, but an unserviceable city
+    // otherwise fails only after a live booking attempt with a much less
+    // actionable error.
+    const matchedCity = await postex.findOperationalCity(input.shippingCity);
+    if (!matchedCity) {
+      throw new UnknownCityError(`Could not match shipping city '${input.shippingCity}' to a PostEx operational city.`);
+    }
     return postex.bookShipment({
       consigneeName: input.consigneeName,
       consigneePhone: input.consigneePhone,
       consigneeAddress: input.consigneeAddress,
-      cityName: input.shippingCity,
+      cityName: matchedCity,
       codAmount: input.codAmount,
       pieces: input.pieces,
       orderRef: input.orderRef,

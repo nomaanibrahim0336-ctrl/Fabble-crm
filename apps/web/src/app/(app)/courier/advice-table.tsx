@@ -3,6 +3,8 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 
+import { COURIER_LABELS } from "@fabble/shared";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -14,22 +16,24 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-import type { LeopardsAdviceItem } from "@/lib/couriers/leopards";
+import type { AdviceItem } from "@/app/api/courier/advice/route";
 
 /**
- * "Action Required" tab (Leopards `shipperAdviceList`): packets the courier
- * is holding for our instruction, usually after a failed delivery attempt.
- * For each one we can submit 'RA' (try delivery again) or 'RT' (return to
- * shipper now) with a remark — the API-native equivalent of filing a
- * complaint to stop an unwanted return.
+ * "Action Required" tab: packets a courier is holding for our instruction,
+ * usually after a failed delivery attempt. Covers both Leopards
+ * (`shipperAdviceList`, a real courier-side queue) and PostEx (synthesized
+ * from our own failed-attempt shipments, since PostEx has no equivalent
+ * list endpoint — see the GET handler in `/api/courier/advice`). For each
+ * one we can submit 'RA' (try delivery again) or 'RT' (return to shipper
+ * now) with a remark.
  */
-export function AdviceTable({ items }: { items: LeopardsAdviceItem[] }) {
+export function AdviceTable({ items }: { items: AdviceItem[] }) {
   const router = useRouter();
-  const [remarks, setRemarks] = React.useState<Record<number, string>>({});
-  const [submittingId, setSubmittingId] = React.useState<number | null>(null);
+  const [remarks, setRemarks] = React.useState<Record<string, string>>({});
+  const [submittingId, setSubmittingId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
-  async function submit(item: LeopardsAdviceItem, status: "RA" | "RT") {
+  async function submit(item: AdviceItem, status: "RA" | "RT") {
     const remark = remarks[item.id]?.trim();
     if (!remark) {
       setError("Add a remark before submitting an instruction.");
@@ -41,7 +45,9 @@ export function AdviceTable({ items }: { items: LeopardsAdviceItem[] }) {
       const response = await fetch("/api/courier/advice", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: [{ id: item.id, cn_number: item.cnNumber, status, remarks: remark }] }),
+        body: JSON.stringify({
+          items: [{ id: item.id, courier: item.courier, cn_number: item.cnNumber, status, remarks: remark }],
+        }),
       });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -72,6 +78,7 @@ export function AdviceTable({ items }: { items: LeopardsAdviceItem[] }) {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead>Courier</TableHead>
               <TableHead>CN #</TableHead>
               <TableHead>Consignee</TableHead>
               <TableHead>Reason</TableHead>
@@ -82,13 +89,14 @@ export function AdviceTable({ items }: { items: LeopardsAdviceItem[] }) {
           <TableBody>
             {items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
+                <TableCell colSpan={6} className="text-center text-sm text-muted-foreground">
                   Nothing requires action right now.
                 </TableCell>
               </TableRow>
             ) : (
               items.map((item) => (
-                <TableRow key={item.id}>
+                <TableRow key={`${item.courier}-${item.id}`}>
+                  <TableCell className="text-sm text-muted-foreground">{COURIER_LABELS[item.courier]}</TableCell>
                   <TableCell className="font-medium">{item.cnNumber}</TableCell>
                   <TableCell>
                     <div>{item.consigneeName}</div>

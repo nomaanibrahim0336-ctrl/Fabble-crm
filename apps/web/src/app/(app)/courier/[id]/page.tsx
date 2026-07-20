@@ -209,10 +209,10 @@ export default async function ShipmentDetailPage({ params }: { params: { id: str
               {detail.shipper_address && <p className="text-xs text-muted-foreground">{detail.shipper_address}</p>}
             </div>
           )}
-          {detail.label_url && (
+          {(detail.label_url || (detail.courier === "postex" && detail.cn_number)) && (
             <div className="sm:col-span-2">
               <Button asChild size="sm" variant="outline">
-                <a href={detail.label_url} target="_blank" rel="noreferrer">
+                <a href={`/api/shipments/${detail.id}/label`} target="_blank" rel="noreferrer">
                   Print label
                 </a>
               </Button>
