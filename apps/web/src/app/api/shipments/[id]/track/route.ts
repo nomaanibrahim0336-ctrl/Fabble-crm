@@ -27,7 +27,7 @@ const SHIPMENT_TO_ORDER_STATUS: Partial<Record<ShipmentStatus, OrderStatus>> = {
 
 /**
  * POST /api/shipments/:id/track — refresh tracking for a shipment from its
- * courier (spec 5.5). Currently supports Leopards only. Appends to
+ * courier (spec 5.5). Supports Leopards, PostEx, TCS and Trax. Appends to
  * `tracking_history`, updates `status`/`status_raw`/`last_polled_at` (and
  * `delivered_at`/`returned_at` on terminal statuses), advances the parent
  * order's status when the transition is legal, and writes an

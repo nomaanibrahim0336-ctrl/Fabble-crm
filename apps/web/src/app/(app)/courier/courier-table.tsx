@@ -561,7 +561,7 @@ export function CourierTable({
               shipments.map((shipment) => {
                 const isUnsettled = shipment.status === "delivered" && !shipment.cod_settled;
                 const canCancel =
-                  shipment.courier === "leopards" &&
+                  (shipment.courier === "leopards" || shipment.courier === "postex") &&
                   (shipment.status === "booked" || shipment.status === "picked");
                 return (
                   <TableRow key={shipment.id}>
