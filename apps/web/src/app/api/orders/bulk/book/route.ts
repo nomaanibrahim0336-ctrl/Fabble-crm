@@ -163,30 +163,38 @@ export async function POST(request: Request) {
       return NextResponse.json({ results });
     }
 
-    const cityIdCache = new Map<string, string | null>();
-    const batchable: { order: ValidOrder; destinationCityId: string }[] = [];
+    // Resolve each order's destination city AND that city's own valid
+    // shipment-type list together (see `LeopardsClient.findDestinationCity`)
+    // — a global/guessed shipment_type is what caused a real "Invalid
+    // Shipment Type" booking error previously; each city has its own
+    // allowed values.
+    const allCities = await leopards.getCities();
+    const explicitCity = destinationCityId ? allCities.find((c) => c.id === destinationCityId) : undefined;
+    const cityCache = new Map<string, { id: string; shipmentType?: string } | null>();
+    const batchable: { order: ValidOrder; destinationCityId: string; shipmentType?: string }[] = [];
     for (const order of claimedOrders) {
       if (destinationCityId) {
-        batchable.push({ order, destinationCityId });
+        batchable.push({ order, destinationCityId, shipmentType: explicitCity?.shipmentTypes[0] });
         continue;
       }
       const cityKey = order.shipping_city!.trim().toLowerCase();
-      if (!cityIdCache.has(cityKey)) {
-        cityIdCache.set(cityKey, await leopards.findCityId(order.shipping_city!));
+      if (!cityCache.has(cityKey)) {
+        const matched = await leopards.findDestinationCity(order.shipping_city!);
+        cityCache.set(cityKey, matched ? { id: matched.id, shipmentType: matched.shipmentTypes[0] } : null);
       }
-      const cityId = cityIdCache.get(cityKey);
-      if (!cityId) {
+      const resolved = cityCache.get(cityKey);
+      if (!resolved) {
         await releaseClaim(order);
         results.push({ order_id: order.id, ok: false, error: `Could not match shipping city '${order.shipping_city}' to a Leopards city.` });
         continue;
       }
-      batchable.push({ order, destinationCityId: cityId });
+      batchable.push({ order, destinationCityId: resolved.id, shipmentType: resolved.shipmentType });
     }
 
     if (batchable.length > 0) {
       try {
         const bookings = await leopards.batchBookPackets(
-          batchable.map(({ order, destinationCityId }) => ({
+          batchable.map(({ order, destinationCityId, shipmentType }) => ({
             consigneeName: order.shipping_name!,
             consigneeAddress: order.shipping_address!,
             consigneePhone: order.shipping_phone!,
@@ -195,6 +203,7 @@ export async function POST(request: Request) {
             weightGrams,
             pieces,
             orderRef: order.order_number ?? order.id,
+            shipmentType,
           })),
         );
         const bookingByOrderRef = new Map(bookings.map((b) => [b.orderRef, b]));

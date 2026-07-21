@@ -20,6 +20,19 @@ interface LeopardsCredentials {
 export interface LeopardsCity {
   id: string;
   name: string;
+  /**
+   * Shipment type codes valid for THIS city specifically — confirmed
+   * against Leopards' own official WooCommerce plugin (v2.0.3), whose UI
+   * repopulates its shipment-type dropdown every time the destination city
+   * changes. `bookPacket`'s optional `shipment_type` field must be one of
+   * a city's own values, not a global constant — sending an arbitrary one
+   * (e.g. always "1") is what previously caused a live "Invalid Shipment
+   * Type" booking error, which is why this field was omitted entirely
+   * until now.
+   */
+  shipmentTypes: string[];
+  allowAsOrigin: boolean;
+  allowAsDestination: boolean;
 }
 
 export interface LeopardsBookingInput {
@@ -31,6 +44,8 @@ export interface LeopardsBookingInput {
   weightGrams: number;
   pieces: number;
   orderRef: string;
+  /** One of the destination city's own `shipmentTypes` (see {@link LeopardsCity}). Omitted from the request entirely when not given. */
+  shipmentType?: string;
 }
 
 export interface LeopardsBookingResult {
@@ -170,6 +185,8 @@ export interface LeopardsBatchBookingInput {
   weightGrams: number;
   pieces: number;
   orderRef: string;
+  /** One of the destination city's own `shipmentTypes` (see {@link LeopardsCity}). Omitted from the request entirely when not given. */
+  shipmentType?: string;
 }
 
 export interface LeopardsBatchBookingResult {
@@ -248,7 +265,13 @@ export class LeopardsClient {
     const result = await this.post<{
       status: number;
       error?: string;
-      city_list?: { id: number; name: string }[];
+      city_list?: {
+        id: number;
+        name: string;
+        shipment_type?: (string | number)[];
+        allow_as_origin?: boolean | string | number;
+        allow_as_destination?: boolean | string | number;
+      }[];
     }>("getAllCities", {});
     // Leopards' `status` field is documented as 1/0 but this API is known to
     // send it as either a number or a numeric string ("0") on error — some
@@ -258,19 +281,43 @@ export class LeopardsClient {
     if (Number(result.status) !== 1) {
       throw new Error(result.error || "Failed to load Leopards city list.");
     }
-    return (result.city_list ?? []).map((c) => ({ id: String(c.id), name: c.name ?? "" }));
+    return (result.city_list ?? []).map((c) => ({
+      id: String(c.id),
+      name: c.name ?? "",
+      shipmentTypes: (c.shipment_type ?? []).map((t) => String(t)),
+      allowAsOrigin: c.allow_as_origin === true || c.allow_as_origin === "true" || c.allow_as_origin === 1,
+      allowAsDestination:
+        c.allow_as_destination === true || c.allow_as_destination === "true" || c.allow_as_destination === 1,
+    }));
   }
 
   /** Best-effort fuzzy match of a free-text city name against the Leopards city list. */
   async findCityId(cityName: string): Promise<string | null> {
+    return (await this.findDestinationCity(cityName))?.id ?? null;
+  }
+
+  /**
+   * Best-effort fuzzy match of a free-text city name against Leopards' city
+   * list, returning the full matched city (id, name, and — critically —
+   * that city's own valid `shipmentTypes`, needed to book without
+   * triggering an "Invalid Shipment Type" error). Prefers cities marked
+   * `allowAsDestination`; falls back to the unfiltered list only if no
+   * destination-eligible city matches, so a genuinely bookable city is
+   * never missed over an overly strict filter.
+   */
+  async findDestinationCity(cityName: string): Promise<LeopardsCity | null> {
     const cities = await this.getCities();
     const target = cityName.trim().toLowerCase();
-    const exact = cities.find((c) => c.name.trim().toLowerCase() === target);
-    if (exact) return exact.id;
-    const partial = cities.find(
-      (c) => c.name.trim().toLowerCase().includes(target) || target.includes(c.name.trim().toLowerCase()),
-    );
-    return partial?.id ?? null;
+    const match = (pool: LeopardsCity[]): LeopardsCity | null => {
+      const exact = pool.find((c) => c.name.trim().toLowerCase() === target);
+      if (exact) return exact;
+      const partial = pool.find(
+        (c) => c.name.trim().toLowerCase().includes(target) || target.includes(c.name.trim().toLowerCase()),
+      );
+      return partial ?? null;
+    };
+    const destinationCities = cities.filter((c) => c.allowAsDestination);
+    return match(destinationCities) ?? match(cities);
   }
 
   /** `bookPacket/format/json/` — books a COD packet and returns the consignment number. */
@@ -308,12 +355,15 @@ export class LeopardsClient {
       shipment_phone: "self",
       shipment_address: "self",
       special_instructions: "N/A",
-      // shipment_type removed: not part of Leopards' documented bookPacket
-      // payload (confirmed against their PHP SDK and batchBookPacketsv2
-      // below, neither of which send it) — sending it was rejected live in
-      // production as "Invalid Shipment Type" even though "1" is a valid
-      // value for the *separate* getTariffDetails endpoint. Leopards applies
-      // its account-level default service type when the field is omitted.
+      // shipment_type IS a real bookPacket field — confirmed against
+      // Leopards' own official WooCommerce plugin — but valid values are
+      // PER DESTINATION CITY, not a global constant. Sending an arbitrary
+      // value (e.g. always "1") is what previously caused a live "Invalid
+      // Shipment Type" error, so this is only included when the caller has
+      // resolved a value from that specific city's own `shipmentTypes`
+      // (see `findDestinationCity`) — omitted entirely otherwise, which
+      // makes Leopards apply the account's default service type.
+      ...(input.shipmentType ? { shipment_type: input.shipmentType } : {}),
     });
     // Leopards' `status` field is documented as 1/0 but this API is known to
     // send it as either a number or a numeric string ("0") on error — some
@@ -862,6 +912,9 @@ export class LeopardsClient {
         consignment_phone: input.consigneePhone,
         consignment_address: input.consigneeAddress,
         special_instructions: "N/A",
+        // See the comment in `bookShipment` — only sent when resolved from
+        // this specific destination city's own valid values.
+        ...(input.shipmentType ? { shipment_type: input.shipmentType } : {}),
       })),
     });
     if (Number(result.status) !== 1) {

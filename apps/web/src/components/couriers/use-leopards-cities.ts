@@ -5,9 +5,19 @@ import * as React from "react";
 export interface LeopardsCity {
   id: string;
   name: string;
+  shipmentTypes: string[];
+  allowAsOrigin: boolean;
+  allowAsDestination: boolean;
 }
 
-/** Fetches Leopards' full city list (lazily, once `enabled` is true) for use in a city-picker dropdown. */
+/**
+ * Fetches Leopards' city list (lazily, once `enabled` is true) for use in
+ * the "Book courier" dialog's destination-city dropdown. Filtered to
+ * `allowAsDestination` cities so a booking can't be attempted against a
+ * city Leopards doesn't actually deliver to — falls back to the unfiltered
+ * list if that filter would leave nothing (defensive, in case the flag is
+ * ever absent for an account).
+ */
 export function useLeopardsCities(enabled: boolean) {
   const [cities, setCities] = React.useState<LeopardsCity[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -26,7 +36,9 @@ export function useLeopardsCities(enabled: boolean) {
           setError(payload?.error?.message ?? "Failed to load the Leopards city list.");
           return;
         }
-        setCities(payload?.cities ?? []);
+        const all = payload?.cities ?? [];
+        const destinations = all.filter((c) => c.allowAsDestination);
+        setCities(destinations.length > 0 ? destinations : all);
       } catch {
         if (!cancelled) setError("Network error — please try again.");
       }

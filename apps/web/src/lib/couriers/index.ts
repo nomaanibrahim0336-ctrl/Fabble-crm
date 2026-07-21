@@ -125,7 +125,20 @@ export async function bookCourierShipment(
     );
   }
 
-  const cityId = input.destinationCityId || (await leopards.findCityId(input.shippingCity));
+  // Resolve the destination city AND its own valid shipment-type list
+  // together (see `LeopardsClient.findDestinationCity`) — a global/guessed
+  // shipment_type value is what caused a real "Invalid Shipment Type"
+  // booking error previously; each city has its own allowed values.
+  let cityId = input.destinationCityId;
+  let shipmentType: string | undefined;
+  if (cityId) {
+    const cities = await leopards.getCities();
+    shipmentType = cities.find((c) => c.id === cityId)?.shipmentTypes[0];
+  } else {
+    const matched = await leopards.findDestinationCity(input.shippingCity);
+    cityId = matched?.id ?? "";
+    shipmentType = matched?.shipmentTypes[0];
+  }
   if (!cityId) {
     throw new UnknownCityError(`Could not match shipping city '${input.shippingCity}' to a Leopards city.`);
   }
@@ -139,5 +152,6 @@ export async function bookCourierShipment(
     weightGrams: input.weightGrams,
     pieces: input.pieces,
     orderRef: input.orderRef,
+    shipmentType,
   });
 }
