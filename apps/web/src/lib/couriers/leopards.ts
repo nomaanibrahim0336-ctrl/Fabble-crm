@@ -375,7 +375,15 @@ export class LeopardsClient {
     }
     const packet = result.packet_list?.[0];
     if (!packet?.track_number) {
-      throw new Error("Leopards booking response did not include a tracking number.");
+      // Leopards reported success (status: 1) but the packet list was
+      // empty or had no track_number — a genuinely unexplained response
+      // shape, not a normal validation failure (those come back as
+      // status: 0 with an error string). Include the raw response instead
+      // of a flat generic message, so if this recurs there's real evidence
+      // to diagnose from rather than another guess.
+      throw new Error(
+        `Leopards booking response did not include a tracking number. Raw response: ${JSON.stringify(result)}`,
+      );
     }
     return { cnNumber: packet.track_number, labelUrl: packet.slip_link ?? null };
   }
@@ -931,8 +939,13 @@ export class LeopardsClient {
       })),
     });
     if (Number(result.status) !== 1) {
-      const message = typeof result.error === "string" ? result.error : "Leopards batch booking failed.";
-      throw new Error(message);
+      const message =
+        typeof result.error === "string"
+          ? result.error
+          : result.error
+            ? Object.values(result.error).join(", ")
+            : "Leopards batch booking failed.";
+      throw new Error(message || "Leopards batch booking failed.");
     }
     return (result.data ?? []).map((d) => ({
       orderRef: d.booked_packet_order_id ?? "",

@@ -210,9 +210,15 @@ export async function POST(request: Request) {
         for (const { order } of batchable) {
           const booking = bookingByOrderRef.get(order.order_number ?? order.id);
           if (!booking?.cnNumber) {
-            // No CN was created for this order — safe to release.
+            // No CN was created for this order — safe to release. Include
+            // whatever Leopards did return (even if empty) rather than a
+            // flat generic message, so a recurrence has real evidence.
             await releaseClaim(order);
-            results.push({ order_id: order.id, ok: false, error: "Leopards batch booking did not return a tracking number for this order." });
+            results.push({
+              order_id: order.id,
+              ok: false,
+              error: `Leopards batch booking did not return a tracking number for this order. Response: ${JSON.stringify(booking ?? null)}`,
+            });
             continue;
           }
           await finalizeBooking(order, booking);
