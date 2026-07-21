@@ -5,6 +5,25 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+interface PendingPickupShipment {
+  cnNumber: string;
+  orderRef: string;
+  codAmount: number;
+  bookingDate: string;
+}
+
+function isoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
 
 /**
  * "Load Sheets" tab: bundles CNs into a printable pickup manifest. Leopards
@@ -20,6 +39,13 @@ export function LoadsheetPanel() {
   const [pdfUrl, setPdfUrl] = React.useState<string | null>(null);
   const [generating, setGenerating] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  const [rangeFrom, setRangeFrom] = React.useState(() => isoDate(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)));
+  const [rangeTo, setRangeTo] = React.useState(() => isoDate(new Date()));
+  const [pendingShipments, setPendingShipments] = React.useState<PendingPickupShipment[] | null>(null);
+  const [pendingTotalAmount, setPendingTotalAmount] = React.useState(0);
+  const [pendingLoading, setPendingLoading] = React.useState(false);
+  const [pendingError, setPendingError] = React.useState<string | null>(null);
 
   async function generate() {
     const cnNumbers = cnInput
@@ -64,6 +90,35 @@ export function LoadsheetPanel() {
     }
   }
 
+  async function loadPendingShipments() {
+    setPendingError(null);
+    setPendingShipments(null);
+    setPendingLoading(true);
+    try {
+      const response = await fetch(
+        `/api/courier/pending-pickup?courier=${courier}&from=${encodeURIComponent(rangeFrom)}&to=${encodeURIComponent(rangeTo)}`,
+      );
+      const payload = (await response.json().catch(() => null)) as
+        | { shipments?: PendingPickupShipment[]; totalAmount?: number; error?: { message?: string } }
+        | null;
+      if (!response.ok) {
+        setPendingError(payload?.error?.message ?? `Request failed (${response.status}).`);
+        return;
+      }
+      setPendingShipments(payload?.shipments ?? []);
+      setPendingTotalAmount(payload?.totalAmount ?? 0);
+    } catch {
+      setPendingError("Network error — please try again.");
+    } finally {
+      setPendingLoading(false);
+    }
+  }
+
+  function useThesePendingShipments() {
+    if (!pendingShipments || pendingShipments.length === 0) return;
+    setCnInput(pendingShipments.map((s) => s.cnNumber).join(", "));
+  }
+
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
@@ -76,20 +131,92 @@ export function LoadsheetPanel() {
         </p>
       )}
 
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="space-y-1">
-          <label className="text-xs text-muted-foreground" htmlFor="loadsheet-courier">
-            Courier
-          </label>
-          <Select
-            id="loadsheet-courier"
-            value={courier}
-            onChange={(e) => setCourier(e.target.value as "leopards" | "postex")}
-          >
-            <option value="leopards">Leopards</option>
-            <option value="postex">PostEx</option>
-          </Select>
+      <div className="space-y-1">
+        <label className="text-xs text-muted-foreground" htmlFor="loadsheet-courier">
+          Courier
+        </label>
+        <Select
+          id="loadsheet-courier"
+          value={courier}
+          className="max-w-[10rem]"
+          onChange={(e) => {
+            setCourier(e.target.value as "leopards" | "postex");
+            setPendingShipments(null);
+            setPendingError(null);
+          }}
+        >
+          <option value="leopards">Leopards</option>
+          <option value="postex">PostEx</option>
+        </Select>
+      </div>
+
+      <div className="space-y-2 rounded-md border p-4">
+        <p className="text-sm font-medium">Find shipments by date range (booked, not yet picked up)</p>
+        <p className="text-xs text-muted-foreground">
+          The same "booked but not picked" view {courier === "leopards" ? "Leopards'" : "PostEx's"} own portal shows for
+          this date range, with a running total — pick a batch here instead of typing individual CN numbers.
+        </p>
+        {pendingError && (
+          <p role="alert" className="text-sm text-destructive">
+            {pendingError}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Input type="date" value={rangeFrom} onChange={(e) => setRangeFrom(e.target.value)} className="max-w-[10rem]" />
+          <span className="text-sm text-muted-foreground">to</span>
+          <Input type="date" value={rangeTo} onChange={(e) => setRangeTo(e.target.value)} className="max-w-[10rem]" />
+          <Button type="button" size="sm" variant="outline" disabled={pendingLoading} onClick={loadPendingShipments}>
+            {pendingLoading ? "Loading…" : "Find shipments"}
+          </Button>
         </div>
+
+        {pendingShipments && (
+          <div className="space-y-2">
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>CN #</TableHead>
+                    <TableHead>Booking date</TableHead>
+                    <TableHead className="text-right">COD amount</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {pendingShipments.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={3} className="text-center text-sm text-muted-foreground">
+                        Nothing booked-but-not-picked in that range.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    pendingShipments.map((s) => (
+                      <TableRow key={s.cnNumber}>
+                        <TableCell className="font-medium">{s.cnNumber}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">{s.bookingDate || "—"}</TableCell>
+                        <TableCell className="text-right">{s.codAmount}</TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+            {pendingShipments.length > 0 && (
+              <div className="flex items-center justify-between text-sm">
+                <p>
+                  <span className="font-medium">{pendingShipments.length}</span> shipment
+                  {pendingShipments.length === 1 ? "" : "s"} · total COD{" "}
+                  <span className="font-medium">{pendingTotalAmount}</span>
+                </p>
+                <Button type="button" size="sm" onClick={useThesePendingShipments}>
+                  Use these {pendingShipments.length} shipments below
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-end gap-2">
         <Input
           placeholder="CN / tracking numbers, comma or space-separated"
           value={cnInput}
