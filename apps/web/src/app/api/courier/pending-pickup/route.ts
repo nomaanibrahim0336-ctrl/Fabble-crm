@@ -42,6 +42,10 @@ interface PendingPickupShipment {
  * since picked it up but nothing has triggered a tracking refresh yet, it
  * will still show here until "Refresh tracking"/"Sync now" catches up —
  * but that's a known, bounded risk, not a silent wrong-endpoint omission.
+ * Also excludes any shipment already stamped with `loadsheet_generated_at`
+ * (set by `POST /api/courier/loadsheet` on success) — once a CN has been
+ * bundled into a printed manifest it shouldn't keep reappearing in later
+ * searches over the same date range.
  */
 export async function GET(request: Request) {
   const check = await requireRole("view");
@@ -100,6 +104,9 @@ export async function GET(request: Request) {
     .eq("courier", "leopards")
     .eq("status", "booked")
     .not("cn_number", "is", null)
+    // Already bundled into a printed load sheet — exclude it so it doesn't
+    // keep reappearing on every later search over a range that covers it.
+    .is("loadsheet_generated_at", null)
     .gte("created_at", `${fromDate}T00:00:00.000Z`)
     .lt("created_at", toDateExclusive.toISOString());
   if (loadError) return apiError(500, "DB_ERROR", loadError.message);

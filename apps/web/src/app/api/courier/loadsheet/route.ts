@@ -67,6 +67,15 @@ export async function POST(request: Request) {
       typeof body?.courier_name === "string" ? body.courier_name : "self",
       typeof body?.courier_code === "string" ? body.courier_code : "self",
     );
+    // Stamp every bundled shipment so "Find shipments by date range" (Load
+    // Sheets tab) stops surfacing it in future searches — without this, a
+    // CN that's already on a printed manifest kept reappearing every time
+    // the same date range was searched again.
+    await supabase
+      .from("shipments")
+      .update({ loadsheet_generated_at: new Date().toISOString() })
+      .eq("courier", "leopards")
+      .in("cn_number", cnNumbers as string[]);
     return NextResponse.json({ load_sheet_id: loadSheetId });
   } catch (err) {
     return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Failed to generate load sheet.");

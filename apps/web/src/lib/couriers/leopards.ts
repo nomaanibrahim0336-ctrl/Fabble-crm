@@ -206,6 +206,23 @@ export class LeopardsClient {
     private readonly apiPassword: string,
   ) {}
 
+  /**
+   * Status codes worth one automatic retry — gateway/proxy-layer failures
+   * (Leopards runs behind Cloudflare/"CloudWAF") that are typically
+   * transient, unlike a 4xx which won't succeed on retry.
+   */
+  private static readonly RETRYABLE_STATUS = new Set([502, 503, 504]);
+
+  /** Wraps `fetch`, retrying once after a short backoff on a retryable gateway status. */
+  private async fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
+    const first = await fetch(url, init);
+    if (first.ok || !LeopardsClient.RETRYABLE_STATUS.has(first.status)) {
+      return first;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    return fetch(url, init);
+  }
+
   /** Parses a Leopards response, raising an error that includes the response body when the request failed. */
   private async parseResponse<T>(path: string, response: Response): Promise<T> {
     const text = await response.text();
@@ -217,6 +234,16 @@ export class LeopardsClient {
       }
     })();
     if (!response.ok || json === null) {
+      // A gateway/proxy failure (e.g. Cloudflare's "504 Gateway Time-out")
+      // returns an HTML error page, not JSON — dumping that markup straight
+      // into the error was unreadable. Extract just the <title> (where
+      // these pages put the actual reason) instead.
+      if (text.trim().startsWith("<")) {
+        const reason = text.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim();
+        throw new Error(
+          `Leopards API request to ${path} failed (${response.status}${reason ? `: ${reason}` : ""}). Leopards' service appears to be temporarily unavailable — try again in a moment.`,
+        );
+      }
       const detail = text.trim().slice(0, 500);
       throw new Error(
         `Leopards API request to ${path} failed (${response.status}).${detail ? ` ${detail}` : ""}`,
@@ -231,7 +258,7 @@ export class LeopardsClient {
       api_password: this.apiPassword,
       ...params,
     });
-    const response = await fetch(`${LEOPARDS_BASE_URL}/${path}/format/json/`, {
+    const response = await this.fetchWithRetry(`${LEOPARDS_BASE_URL}/${path}/format/json/`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: body.toString(),
@@ -246,13 +273,13 @@ export class LeopardsClient {
       api_password: this.apiPassword,
       ...params,
     });
-    const response = await fetch(`${LEOPARDS_BASE_URL}/${path}/format/json/?${query.toString()}`);
+    const response = await this.fetchWithRetry(`${LEOPARDS_BASE_URL}/${path}/format/json/?${query.toString()}`, {});
     return this.parseResponse<T>(path, response);
   }
 
   /** Raw-JSON-body variant, used by the endpoints whose payload is a nested object/array. */
   private async postJson<T>(path: string, body: Record<string, unknown>): Promise<T> {
-    const response = await fetch(`${LEOPARDS_BASE_URL}/${path}/format/json/`, {
+    const response = await this.fetchWithRetry(`${LEOPARDS_BASE_URL}/${path}/format/json/`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ api_key: this.apiKey, api_password: this.apiPassword, ...body }),
@@ -837,7 +864,7 @@ export class LeopardsClient {
 
   /** `downloadLoadSheet/` (PDF response) — fetches the printable load sheet for a previously generated sheet ID. */
   async downloadLoadSheetPdf(loadSheetId: string): Promise<ArrayBuffer> {
-    const response = await fetch(`${LEOPARDS_BASE_URL}/downloadLoadSheet/`, {
+    const response = await this.fetchWithRetry(`${LEOPARDS_BASE_URL}/downloadLoadSheet/`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -848,7 +875,9 @@ export class LeopardsClient {
       }),
     });
     if (!response.ok) {
-      throw new Error(`Leopards load sheet download failed (${response.status}).`);
+      throw new Error(
+        `Leopards load sheet download failed (${response.status}).${LeopardsClient.RETRYABLE_STATUS.has(response.status) ? " Leopards' service appears to be temporarily unavailable — try again in a moment." : ""}`,
+      );
     }
     return response.arrayBuffer();
   }
