@@ -389,9 +389,50 @@ export function CourierTable({
     router.refresh();
   }
 
-  const showCheckboxes = tab === "cod" && canSettle;
+  const isCancellable = React.useCallback(
+    (s: ShipmentRow) =>
+      (s.courier === "leopards" || s.courier === "postex") &&
+      (s.status === "booked" || s.status === "picked") &&
+      !!s.cn_number,
+    [],
+  );
+
+  async function bulkCancel() {
+    // Guard against a stale cross-tab selection: only submit ids that are
+    // actually cancellable on the current page.
+    const cancellableIds = new Set(shipments.filter(isCancellable).map((s) => s.id));
+    const ids = Array.from(selected).filter((id) => cancellableIds.has(id));
+    if (ids.length === 0) return;
+    setError(null);
+    setSettling(true);
+    const result = await postJson("/api/shipments/bulk/cancel", "POST", { shipment_ids: ids });
+    setSettling(false);
+    if (!result.ok) {
+      const message = result.error ?? "Something went wrong.";
+      setError(message);
+      toast.error(message);
+      return;
+    }
+    const failed = (result.data as { failed?: number } | undefined)?.failed ?? 0;
+    const cancelled = (result.data as { cancelled?: number } | undefined)?.cancelled ?? ids.length;
+    if (failed > 0) toast.warning(`Cancelled ${cancelled}; ${failed} could not be cancelled.`);
+    else toast.success(`Cancelled ${cancelled} booking(s).`);
+    setSelected(new Set());
+    router.refresh();
+  }
+
+  // Clear any selection when switching tabs so a settle-tab pick can never be
+  // submitted to the cancel action (or vice versa).
+  React.useEffect(() => {
+    setSelected(new Set());
+  }, [tab]);
+
+  const settleMode = tab === "cod" && canSettle;
+  const cancelMode = tab === "all" && canWrite;
+  const showCheckboxes = settleMode || cancelMode;
   const unsettled = shipments.filter((s) => s.status === "delivered" && !s.cod_settled);
   const expectedTotal = unsettled.reduce((sum, s) => sum + (Number(s.cod_amount) || 0), 0);
+  const cancellableCount = shipments.filter(isCancellable).length;
 
   return (
     <div className="space-y-4">
@@ -526,11 +567,28 @@ export function CourierTable({
         </p>
       )}
 
-      {showCheckboxes && unsettled.length > 0 && (
+      {settleMode && unsettled.length > 0 && (
         <div className="flex items-center gap-2">
           <Button type="button" size="sm" disabled={selected.size === 0 || settling} onClick={markSettled}>
             {settling ? "Marking…" : `Mark ${selected.size || ""} settled`}
           </Button>
+        </div>
+      )}
+
+      {cancelMode && cancellableCount > 0 && (
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            disabled={selected.size === 0 || settling}
+            onClick={bulkCancel}
+          >
+            {settling ? "Cancelling…" : `Cancel ${selected.size || ""} booking(s)`}
+          </Button>
+          <span className="text-xs text-muted-foreground">
+            Only booked / picked Leopards & PostEx shipments can be cancelled.
+          </span>
         </div>
       )}
 
@@ -560,19 +618,18 @@ export function CourierTable({
             ) : (
               shipments.map((shipment) => {
                 const isUnsettled = shipment.status === "delivered" && !shipment.cod_settled;
-                const canCancel =
-                  (shipment.courier === "leopards" || shipment.courier === "postex") &&
-                  (shipment.status === "booked" || shipment.status === "picked");
+                const canCancel = isCancellable(shipment);
+                const selectable = settleMode ? isUnsettled : cancelMode ? canCancel : false;
                 return (
                   <TableRow key={shipment.id}>
                     {showCheckboxes && (
                       <TableCell>
-                        {isUnsettled && (
+                        {selectable && (
                           <input
                             type="checkbox"
                             checked={selected.has(shipment.id)}
                             onChange={() => toggleSelected(shipment.id)}
-                            aria-label="Select for settlement"
+                            aria-label={settleMode ? "Select for settlement" : "Select to cancel"}
                           />
                         )}
                       </TableCell>

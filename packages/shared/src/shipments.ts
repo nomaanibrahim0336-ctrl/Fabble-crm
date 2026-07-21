@@ -10,6 +10,33 @@ export const COURIERS = ["leopards", "tcs", "postex", "trax", "mnp", "other"] as
 
 export type Courier = (typeof COURIERS)[number];
 
+/**
+ * Public customer-facing tracking page URL for a courier + CN, or `null`
+ * when that courier has no public tracking page we can deep-link into.
+ * These are the couriers' standard public tracking-page URL formats — if a
+ * courier ever changes its query-parameter name, it's a one-line change
+ * here. Distinct from our internal `/api/shipments/:id/track` refresh (which
+ * pulls status via the merchant API); this is the link a customer/agent
+ * opens to see the shipment on the courier's own website.
+ */
+export function courierTrackingUrl(courier: Courier, cnNumber: string | null | undefined): string | null {
+  const cn = (cnNumber ?? "").trim();
+  if (!cn) return null;
+  const encoded = encodeURIComponent(cn);
+  switch (courier) {
+    case "leopards":
+      return `https://www.leopardscourier.com/tracking?tracking_number=${encoded}`;
+    case "postex":
+      return `https://postex.pk/tracking?trackingNumber=${encoded}`;
+    case "tcs":
+      return `https://www.tcsexpress.com/track/${encoded}`;
+    case "trax":
+      return `https://track.trax.pk/${encoded}`;
+    default:
+      return null;
+  }
+}
+
 export const COURIER_LABELS: Record<Courier, string> = {
   leopards: "Leopards",
   tcs: "TCS",

@@ -9,6 +9,7 @@ import {
   type BookableCourier,
   type CourierBookingResult,
 } from "@/lib/couriers";
+import { insertAuditLog } from "@/lib/integrations";
 import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
 
@@ -51,11 +52,17 @@ export async function POST(request: Request, { params }: RouteContext) {
   const supabase = createClient();
   const { data: order, error: loadError } = await supabase
     .from("orders")
-    .select("id, order_number, status, total, shipping_name, shipping_phone, shipping_address, shipping_city")
+    .select("id, order_number, status, total, payment_method, shipping_name, shipping_phone, shipping_address, shipping_city")
     .eq("id", params.id)
     .maybeSingle();
   if (loadError) return apiError(500, "DB_ERROR", loadError.message);
   if (!order) return apiError(404, "NOT_FOUND", "Order not found.");
+
+  // Only a COD order tells the courier to collect money on delivery. For any
+  // other payment method (bank transfer / card / easypaisa / jazzcash), the
+  // customer has already paid, so the courier's collect-amount must be 0 —
+  // otherwise the rider would try to collect the full order total again.
+  const codAmount = order.payment_method === "cod" ? Number(order.total ?? 0) : 0;
 
   if (!canTransitionOrderStatus(order.status, "booked")) {
     return apiError(409, "INVALID_TRANSITION", `Order in status '${order.status}' cannot be booked.`);
@@ -92,7 +99,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       consigneePhone: order.shipping_phone,
       consigneeAddress: order.shipping_address,
       shippingCity: order.shipping_city,
-      codAmount: Number(order.total ?? 0),
+      codAmount,
       weightGrams,
       pieces,
       orderRef: order.order_number ?? order.id,
@@ -103,13 +110,23 @@ export async function POST(request: Request, { params }: RouteContext) {
     // Release the claim so the order is bookable again — the courier call
     // itself never went through.
     await supabase.from("orders").update({ status: order.status }).eq("id", order.id).eq("status", "booked");
+    const message = err instanceof Error ? err.message : "Courier booking failed.";
+    // Persist the failure so it's visible after the toast is gone — surfaced
+    // on Settings → System Health's "Recent courier booking activity".
+    await insertAuditLog(supabase, {
+      user_id: check.auth.user.id,
+      action: "courier.book_failed",
+      entity_type: "order",
+      entity_id: order.id,
+      after: { courier, order_number: order.order_number, error: message },
+    });
     if (err instanceof CourierUnavailableError) {
       return apiError(503, "COURIER_UNAVAILABLE", err.message);
     }
     if (err instanceof UnknownCityError) {
       return apiError(400, "UNKNOWN_CITY", err.message);
     }
-    return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Courier booking failed.");
+    return apiError(502, "COURIER_ERROR", message);
   }
 
   const { data: shipment, error: shipmentError } = await supabase
@@ -119,7 +136,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       courier,
       cn_number: booking.cnNumber,
       label_url: booking.labelUrl,
-      cod_amount: order.total,
+      cod_amount: codAmount,
       weight_grams: weightGrams,
       pieces,
       status: "booked",
@@ -142,6 +159,14 @@ export async function POST(request: Request, { params }: RouteContext) {
     event: "shipment_booked",
     detail: { courier, cn_number: booking.cnNumber },
     actor: `user:${check.auth.user.id}`,
+  });
+
+  await insertAuditLog(supabase, {
+    user_id: check.auth.user.id,
+    action: "courier.booked",
+    entity_type: "order",
+    entity_id: order.id,
+    after: { courier, order_number: order.order_number, cn_number: booking.cnNumber, cod_amount: codAmount },
   });
 
   await enqueueAutomationTrigger({ trigger: "shipment.booked", entityId: order.id });

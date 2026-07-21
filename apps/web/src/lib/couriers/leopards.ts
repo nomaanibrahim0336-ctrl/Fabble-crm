@@ -209,9 +209,10 @@ export class LeopardsClient {
   /**
    * Status codes worth one automatic retry — gateway/proxy-layer failures
    * (Leopards runs behind Cloudflare/"CloudWAF") that are typically
-   * transient, unlike a 4xx which won't succeed on retry.
+   * transient, unlike a 4xx which won't succeed on retry. 429 (rate limited)
+   * is included: the short backoff below often clears a burst limit.
    */
-  private static readonly RETRYABLE_STATUS = new Set([502, 503, 504]);
+  private static readonly RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
 
   /** Wraps `fetch`, retrying once after a short backoff on a retryable gateway status. */
   private async fetchWithRetry(url: string, init: RequestInit): Promise<Response> {

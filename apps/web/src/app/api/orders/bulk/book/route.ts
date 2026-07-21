@@ -2,10 +2,20 @@ import { NextResponse } from "next/server";
 import { canTransitionOrderStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { bookCourierShipment, CourierUnavailableError, UnknownCityError, type BookableCourier } from "@/lib/couriers";
+import { bookCourierShipment, type BookableCourier } from "@/lib/couriers";
 import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
+import { insertAuditLog } from "@/lib/integrations";
 import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
+
+/**
+ * The courier's collect-on-delivery amount: the order total for a COD order,
+ * 0 for any already-paid method (bank transfer / card / easypaisa / jazzcash)
+ * so the rider doesn't try to collect money the customer already paid.
+ */
+function codCollectAmount(order: { total: number | string | null; payment_method: string | null }): number {
+  return order.payment_method === "cod" ? Number(order.total ?? 0) : 0;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +65,7 @@ export async function POST(request: Request) {
 
   const { data: orders, error: loadError } = await supabase
     .from("orders")
-    .select("id, order_number, status, total, shipping_name, shipping_phone, shipping_address, shipping_city")
+    .select("id, order_number, status, total, payment_method, shipping_name, shipping_phone, shipping_address, shipping_city")
     .in("id", orderIds as string[]);
   if (loadError) return apiError(500, "DB_ERROR", loadError.message);
 
@@ -120,7 +130,7 @@ export async function POST(request: Request) {
       courier,
       cn_number: booking.cnNumber,
       label_url: booking.labelUrl,
-      cod_amount: order.total,
+      cod_amount: codCollectAmount(order),
       weight_grams: weightGrams,
       pieces,
       status: "booked",
@@ -141,9 +151,28 @@ export async function POST(request: Request) {
       actor: `user:${actorId}`,
     });
 
+    await insertAuditLog(supabase, {
+      user_id: actorId,
+      action: "courier.booked",
+      entity_type: "order",
+      entity_id: order.id,
+      after: { courier, order_number: order.order_number, cn_number: booking.cnNumber, cod_amount: codCollectAmount(order), source: "bulk" },
+    });
+
     await enqueueAutomationTrigger({ trigger: "shipment.booked", entityId: order.id });
 
     results.push({ order_id: order.id, ok: true, cn_number: booking.cnNumber });
+  }
+
+  /** Records a failed courier booking to the audit trail (surfaced in System Health). */
+  async function logBookFailure(order: ValidOrder, error: string): Promise<void> {
+    await insertAuditLog(supabase, {
+      user_id: actorId,
+      action: "courier.book_failed",
+      entity_type: "order",
+      entity_id: order.id,
+      after: { courier, order_number: order.order_number, error, source: "bulk" },
+    });
   }
 
   // Leopards supports booking many packets in a single API call
@@ -199,7 +228,7 @@ export async function POST(request: Request) {
             consigneeAddress: order.shipping_address!,
             consigneePhone: order.shipping_phone!,
             destinationCityId,
-            codAmount: Number(order.total ?? 0),
+            codAmount: codCollectAmount(order),
             weightGrams,
             pieces,
             orderRef: order.order_number ?? order.id,
@@ -229,6 +258,7 @@ export async function POST(request: Request) {
         const message = err instanceof Error ? err.message : "Leopards batch booking failed.";
         for (const { order } of batchable) {
           await releaseClaim(order);
+          await logBookFailure(order, message);
           results.push({ order_id: order.id, ok: false, error: message });
         }
       }
@@ -245,7 +275,7 @@ export async function POST(request: Request) {
         consigneePhone: order.shipping_phone!,
         consigneeAddress: order.shipping_address!,
         shippingCity: order.shipping_city!,
-        codAmount: Number(order.total ?? 0),
+        codAmount: codCollectAmount(order),
         weightGrams,
         pieces,
         orderRef: order.order_number ?? order.id,
@@ -253,11 +283,9 @@ export async function POST(request: Request) {
       });
     } catch (err) {
       await releaseClaim(order);
-      if (err instanceof CourierUnavailableError || err instanceof UnknownCityError) {
-        results.push({ order_id: order.id, ok: false, error: err.message });
-        continue;
-      }
-      results.push({ order_id: order.id, ok: false, error: err instanceof Error ? err.message : "Courier booking failed." });
+      const message = err instanceof Error ? err.message : "Courier booking failed.";
+      await logBookFailure(order, message);
+      results.push({ order_id: order.id, ok: false, error: message });
       continue;
     }
 

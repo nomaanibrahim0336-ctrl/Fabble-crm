@@ -1,9 +1,25 @@
-import { ORDER_CHANNELS, ORDER_STATUSES, type OrderChannel, type OrderStatus } from "@fabble/shared";
+import {
+  courierTrackingUrl,
+  ORDER_CHANNELS,
+  ORDER_STATUSES,
+  SHIPMENT_STATUS_LABELS,
+  type Courier,
+  type OrderChannel,
+  type OrderStatus,
+  type ShipmentStatus,
+} from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { applyOrderFilters } from "@/lib/query-filters";
 import { createClient } from "@/lib/supabase/server";
 import { buildXlsx, xlsxHeaders } from "@/lib/xlsx";
+
+interface ShipmentEmbed {
+  courier: Courier;
+  cn_number: string | null;
+  status: ShipmentStatus | null;
+  created_at: string;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +48,7 @@ export async function GET(request: Request) {
   let query = supabase
     .from("orders")
     .select(
-      "order_number, status, channel, payment_method, payment_status, total, shipping_name, shipping_phone, shipping_city, created_at",
+      "order_number, status, channel, payment_method, payment_status, total, shipping_name, shipping_phone, shipping_city, created_at, shipments(courier, cn_number, status, created_at)",
     )
     .order("created_at", { ascending: false });
 
@@ -40,6 +56,32 @@ export async function GET(request: Request) {
 
   const { data, error } = await query;
   if (error) return apiError(500, "DB_ERROR", error.message);
+
+  const rows = (data ?? []).map((order) => {
+    // An order can have more than one shipment (e.g. a re-book) — take the
+    // most recent, which is the CN/status currently in force.
+    const shipments = ((order.shipments ?? []) as ShipmentEmbed[])
+      .slice()
+      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    const latest = shipments[0];
+    const trackingUrl = latest ? courierTrackingUrl(latest.courier, latest.cn_number) : null;
+    return {
+      order_number: order.order_number,
+      status: order.status,
+      channel: order.channel,
+      payment_method: order.payment_method,
+      payment_status: order.payment_status,
+      total: order.total,
+      shipping_name: order.shipping_name,
+      shipping_phone: order.shipping_phone,
+      shipping_city: order.shipping_city,
+      courier: latest?.courier ?? "",
+      cn_number: latest?.cn_number ?? "",
+      shipment_status: latest?.status ? SHIPMENT_STATUS_LABELS[latest.status] : "",
+      tracking_url: trackingUrl ?? "",
+      created_at: order.created_at,
+    };
+  });
 
   const buffer = await buildXlsx("Orders", [
     { header: "Order #", key: "order_number", width: 16 },
@@ -51,8 +93,12 @@ export async function GET(request: Request) {
     { header: "Customer", key: "shipping_name", width: 20 },
     { header: "Phone", key: "shipping_phone", width: 16 },
     { header: "City", key: "shipping_city", width: 16 },
+    { header: "Courier", key: "courier", width: 12 },
+    { header: "CN #", key: "cn_number", width: 18 },
+    { header: "Shipment status", key: "shipment_status", width: 16 },
+    { header: "Tracking URL", key: "tracking_url", width: 40 },
     { header: "Created at", key: "created_at", width: 22 },
-  ], data ?? []);
+  ], rows);
 
   return new Response(new Uint8Array(buffer), { headers: xlsxHeaders("orders.xlsx") });
 }

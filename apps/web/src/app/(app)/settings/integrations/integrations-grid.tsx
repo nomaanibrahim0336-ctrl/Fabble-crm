@@ -101,6 +101,30 @@ export function IntegrationsGrid({
   const [shopDomain, setShopDomain] = React.useState("");
   const [shopifyError, setShopifyError] = React.useState<string | null>(null);
   const [shopifySubmitting, setShopifySubmitting] = React.useState(false);
+  // Per-provider "Test connection" result (null = never tested this session).
+  const [testResult, setTestResult] = React.useState<
+    Record<string, { ok: boolean; message: string }>
+  >({});
+  const [testingProvider, setTestingProvider] = React.useState<string | null>(null);
+
+  async function testConnection(provider: string) {
+    setTestingProvider(provider);
+    setTestResult((prev) => {
+      const next = { ...prev };
+      delete next[provider];
+      return next;
+    });
+    const result = await postJson(`/api/integrations/${provider}/test`);
+    const detail = (result.data?.detail as string | undefined) ?? undefined;
+    const unverified = result.data?.unverified === true;
+    setTestResult((prev) => ({
+      ...prev,
+      [provider]: result.ok
+        ? { ok: true, message: `${unverified ? "⚠ " : "✓ "}${detail ?? "Connection OK."}` }
+        : { ok: false, message: `✕ ${result.error ?? "Connection test failed."}` },
+    }));
+    setTestingProvider(null);
+  }
 
   const unhealthy = integrations.filter(
     (i) => i.status === "error" || i.status === "expired",
@@ -272,7 +296,7 @@ export function IntegrationsGrid({
                   <p className="text-destructive">{integration.last_error}</p>
                 )}
               </CardContent>
-              <CardFooter className="gap-2 pt-0">
+              <CardFooter className="flex-wrap gap-2 pt-0">
                 {integration.status === "disconnected" && (
                   <Button
                     size="sm"
@@ -305,6 +329,16 @@ export function IntegrationsGrid({
                     Sync now
                   </Button>
                 )}
+                {isConnected && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={isPending || testingProvider === integration.provider}
+                    onClick={() => testConnection(integration.provider)}
+                  >
+                    {testingProvider === integration.provider ? "Testing…" : "Test connection"}
+                  </Button>
+                )}
                 {(isConnected || needsReconnect) && (
                   <Button
                     variant="outline"
@@ -321,6 +355,15 @@ export function IntegrationsGrid({
                     Disconnect
                   </Button>
                 )}
+                {(() => {
+                  const tr = testResult[integration.provider];
+                  if (!tr) return null;
+                  return (
+                    <p className={`basis-full text-xs ${tr.ok ? "text-green-600" : "text-destructive"}`}>
+                      {tr.message}
+                    </p>
+                  );
+                })()}
               </CardFooter>
             </Card>
           );

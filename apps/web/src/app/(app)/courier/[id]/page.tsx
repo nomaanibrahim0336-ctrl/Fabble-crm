@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { can, COURIER_LABELS, SHIPMENT_STATUS_LABELS, type Courier, type ShipmentStatus } from "@fabble/shared";
+import { can, COURIER_LABELS, courierTrackingUrl, SHIPMENT_STATUS_LABELS, type Courier, type ShipmentStatus } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -209,13 +209,24 @@ export default async function ShipmentDetailPage({ params }: { params: { id: str
               {detail.shipper_address && <p className="text-xs text-muted-foreground">{detail.shipper_address}</p>}
             </div>
           )}
-          {(detail.label_url || (detail.courier === "postex" && detail.cn_number)) && (
-            <div className="sm:col-span-2">
-              <Button asChild size="sm" variant="outline">
-                <a href={`/api/shipments/${detail.id}/label`} target="_blank" rel="noreferrer">
-                  Print label
-                </a>
-              </Button>
+          {(detail.label_url ||
+            (detail.courier === "postex" && detail.cn_number) ||
+            courierTrackingUrl(detail.courier, detail.cn_number)) && (
+            <div className="flex flex-wrap gap-2 sm:col-span-2">
+              {(detail.label_url || (detail.courier === "postex" && detail.cn_number)) && (
+                <Button asChild size="sm" variant="outline">
+                  <a href={`/api/shipments/${detail.id}/label`} target="_blank" rel="noreferrer">
+                    Print label
+                  </a>
+                </Button>
+              )}
+              {courierTrackingUrl(detail.courier, detail.cn_number) && (
+                <Button asChild size="sm" variant="outline">
+                  <a href={courierTrackingUrl(detail.courier, detail.cn_number)!} target="_blank" rel="noreferrer">
+                    Track on {COURIER_LABELS[detail.courier]} ↗
+                  </a>
+                </Button>
+              )}
             </div>
           )}
         </CardContent>

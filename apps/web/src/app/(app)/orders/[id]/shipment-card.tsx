@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   COURIER_LABELS,
+  courierTrackingUrl,
   SHIPMENT_STATUS_LABELS,
   type Courier,
   type ShipmentStatus,
@@ -179,6 +180,13 @@ export function ShipmentCard({ shipments, canRefresh }: { shipments: ShipmentSum
                   onClick={() => refreshTracking(shipment.id)}
                 >
                   {pendingId === shipment.id ? "Refreshing…" : "Refresh tracking"}
+                </Button>
+              )}
+              {courierTrackingUrl(shipment.courier, shipment.cn_number) && (
+                <Button asChild size="sm" variant="outline">
+                  <a href={courierTrackingUrl(shipment.courier, shipment.cn_number)!} target="_blank" rel="noreferrer">
+                    Track on {COURIER_LABELS[shipment.courier]} ↗
+                  </a>
                 </Button>
               )}
               {shipment.courier === "leopards" && shipment.cn_number && (

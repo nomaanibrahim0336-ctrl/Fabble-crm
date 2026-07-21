@@ -34,6 +34,18 @@ interface FailedWebhookRow {
   created_at: string;
 }
 
+interface CourierBookingLogRow {
+  id: string;
+  action: string;
+  after: {
+    courier?: string;
+    order_number?: string;
+    cn_number?: string;
+    error?: string;
+  } | null;
+  created_at: string;
+}
+
 /**
  * Settings → System Health (spec 11, Phase 4): integration connectivity at a
  * glance plus the webhook dead-letter list (`webhook_events.status = 'failed'`).
@@ -72,6 +84,14 @@ export default async function SystemHealthPage() {
     .limit(50)
     .returns<FailedWebhookRow[]>();
   if (failedError) throw new Error(failedError.message);
+
+  const { data: courierBookingLog } = await supabase
+    .from("audit_log")
+    .select("id, action, after, created_at")
+    .in("action", ["courier.booked", "courier.book_failed"])
+    .order("created_at", { ascending: false })
+    .limit(50)
+    .returns<CourierBookingLogRow[]>();
 
   const couriers = integrations.filter((i) => COURIER_PROVIDERS.includes(i.provider));
 
@@ -153,6 +173,55 @@ export default async function SystemHealthPage() {
               ))}
             </TableBody>
           </Table>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Recent courier booking activity</CardTitle>
+          <CardDescription>
+            Every courier booking attempt and its outcome (spec 11). Failures persist here after the on-screen toast is
+            gone. Most recent 50.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {courierBookingLog && courierBookingLog.length > 0 ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Outcome</TableHead>
+                  <TableHead>Courier</TableHead>
+                  <TableHead>Order</TableHead>
+                  <TableHead>CN # / Error</TableHead>
+                  <TableHead>When</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {courierBookingLog.map((row) => {
+                  const failed = row.action === "courier.book_failed";
+                  return (
+                    <TableRow key={row.id}>
+                      <TableCell>
+                        {failed ? (
+                          <Badge variant="destructive">Failed</Badge>
+                        ) : (
+                          <Badge className="bg-green-100 text-green-800 hover:bg-green-100">Booked</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="capitalize">{row.after?.courier ?? "—"}</TableCell>
+                      <TableCell>{row.after?.order_number ?? "—"}</TableCell>
+                      <TableCell className="max-w-md truncate text-muted-foreground">
+                        {failed ? row.after?.error ?? "—" : row.after?.cn_number ?? "—"}
+                      </TableCell>
+                      <TableCell>{new Date(row.created_at).toLocaleString("en-PK")}</TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          ) : (
+            <p className="text-sm text-muted-foreground">No courier bookings recorded yet.</p>
+          )}
         </CardContent>
       </Card>
 
