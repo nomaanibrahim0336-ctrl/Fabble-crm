@@ -2,7 +2,7 @@ import type { Courier } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { getConnectedLeopardsClient } from "./leopards";
-import { getConnectedPostExClient } from "./postex";
+import { getConnectedPostExClient, type PostExOrderType } from "./postex";
 import { getConnectedTCSClient } from "./tcs";
 import { getConnectedTraxClient } from "./trax";
 
@@ -19,6 +19,8 @@ export interface CourierBookingRequest {
   orderRef: string;
   /** Leopards-only: a city ID picked from the courier's own city list, bypassing the fuzzy `findCityId` match. */
   destinationCityId?: string;
+  /** PostEx-only: defaults to "Normal" (a standard forward delivery) when omitted. */
+  postexOrderType?: PostExOrderType;
 }
 
 export interface CourierBookingResult {
@@ -74,6 +76,7 @@ export async function bookCourierShipment(
       codAmount: input.codAmount,
       pieces: input.pieces,
       orderRef: input.orderRef,
+      orderType: input.postexOrderType,
     });
   }
 

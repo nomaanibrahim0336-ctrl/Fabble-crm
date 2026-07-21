@@ -55,7 +55,9 @@ export function ShipmentCard({ shipments, canRefresh }: { shipments: ShipmentSum
   const router = useRouter();
   const [pendingId, setPendingId] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [openPanel, setOpenPanel] = React.useState<{ shipmentId: string; kind: "pod" | "activity" } | null>(null);
+  const [openPanel, setOpenPanel] = React.useState<{ shipmentId: string; kind: "pod" | "activity" | "advice-history" } | null>(
+    null,
+  );
   const [panels, setPanels] = React.useState<Record<string, PanelEntry>>({});
 
   if (shipments.length === 0) return null;
@@ -78,7 +80,7 @@ export function ShipmentCard({ shipments, canRefresh }: { shipments: ShipmentSum
     }
   }
 
-  async function togglePanel(shipmentId: string, kind: "pod" | "activity") {
+  async function togglePanel(shipmentId: string, kind: "pod" | "activity" | "advice-history") {
     const key = `${shipmentId}:${kind}`;
     if (openPanel?.shipmentId === shipmentId && openPanel.kind === kind) {
       setOpenPanel(null);
@@ -102,10 +104,15 @@ export function ShipmentCard({ shipments, canRefresh }: { shipments: ShipmentSum
               label,
               value: String(value ?? "—"),
             }))
-          : ((payload?.entries as Record<string, unknown>[]) ?? []).map((entry, i) => ({
-              label: `Entry ${i + 1}`,
-              value: `${entry.status ?? ""} — ${entry.shipperRemarks || entry.reason || ""} (${entry.courDate ?? ""})`,
-            }));
+          : kind === "advice-history"
+            ? ((payload?.entries as Record<string, unknown>[]) ?? []).map((entry, i) => ({
+                label: `Remark ${i + 1}`,
+                value: `${entry.remarks ?? ""} — ${entry.username ?? ""} (${entry.remarksDate ?? ""})`,
+              }))
+            : ((payload?.entries as Record<string, unknown>[]) ?? []).map((entry, i) => ({
+                label: `Entry ${i + 1}`,
+                value: `${entry.status ?? ""} — ${entry.shipperRemarks || entry.reason || ""} (${entry.courDate ?? ""})`,
+              }));
       setPanels((prev) => ({ ...prev, [key]: { loading: false, error: null, rows } }));
     } catch {
       setPanels((prev) => ({ ...prev, [key]: { loading: false, error: "Network error — please try again.", rows: null } }));
@@ -183,6 +190,11 @@ export function ShipmentCard({ shipments, canRefresh }: { shipments: ShipmentSum
                     Proof of delivery
                   </Button>
                 </>
+              )}
+              {shipment.courier === "postex" && shipment.cn_number && (
+                <Button size="sm" variant="outline" onClick={() => togglePanel(shipment.id, "advice-history")}>
+                  Advice history
+                </Button>
               )}
             </div>
             {openPanel?.shipmentId === shipment.id &&

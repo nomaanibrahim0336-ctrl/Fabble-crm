@@ -41,6 +41,9 @@ export async function POST(request: Request, { params }: RouteContext) {
       ? requestedCourier
       : "leopards";
   const destinationCityId = typeof body?.destination_city_id === "string" ? body.destination_city_id : undefined;
+  const requestedOrderType = body?.postex_order_type;
+  const postexOrderType =
+    requestedOrderType === "Reverse" || requestedOrderType === "Replacement" ? requestedOrderType : undefined;
   if (!weightGrams || !Number.isFinite(weightGrams) || weightGrams <= 0) {
     return apiError(400, "INVALID_BODY", "'weight_grams' must be a positive number.");
   }
@@ -94,6 +97,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       pieces,
       orderRef: order.order_number ?? order.id,
       destinationCityId,
+      postexOrderType,
     });
   } catch (err) {
     // Release the claim so the order is bookable again — the courier call

@@ -25,6 +25,17 @@ interface PostExCredentials {
   pickup_address_code?: string;
 }
 
+/**
+ * PostEx's Order Types API (`get-order-types`) lists the account's supported
+ * types as "Normal" / "Reversed" / "Replacement", but the Order Creation
+ * API's own `orderType` field documents the value it actually accepts as
+ * "Normal" / "Reverse" / "Replacement" (singular, not "Reversed") — the two
+ * sections of PostEx's own guide disagree on the exact spelling. This type
+ * follows the Order Creation API's field docs (§3.5.2), since that's the
+ * value actually submitted when booking.
+ */
+export type PostExOrderType = "Normal" | "Reverse" | "Replacement";
+
 export interface PostExBookingInput {
   consigneeName: string;
   consigneePhone: string;
@@ -33,6 +44,14 @@ export interface PostExBookingInput {
   codAmount: number;
   pieces: number;
   orderRef: string;
+  /**
+   * Defaults to "Normal" (a standard forward delivery) when omitted.
+   * "Reverse"/"Replacement" book a return-pickup or replacement job with
+   * PostEx directly — the rest of this app's order status machine has no
+   * concept of those flows, so picking one here only affects what PostEx
+   * itself does with the shipment, not how the Orders module tracks it.
+   */
+  orderType?: PostExOrderType;
 }
 
 export interface PostExBookingResult {
@@ -92,6 +111,28 @@ export interface PostExShipperAdviceEntry {
 
 /** `statusId` for {@link PostExClient.saveShipperAdvice} — PostEx's own instruction codes. */
 export type PostExAdviceStatusId = 1 | 2; // 1 = Mark Return Requested, 2 = Mark Retry Attempt
+
+export interface PostExUnbookedOrder {
+  trackingNumber: string;
+  orderRefNumber: string;
+  customerName: string;
+  customerPhone: string;
+  cityName: string;
+  invoicePayment: number;
+  transactionDate: string;
+}
+
+export interface CreatePostExPickupAddressInput {
+  address: string;
+  /** 1 = Return, 2 = Pickup. */
+  addressTypeId: 1 | 2;
+  cityName: string;
+  contactPersonName: string;
+  phone1: string;
+  phone2: string;
+  phone3?: string;
+  wareHouseManagerName?: string;
+}
 
 /**
  * Minimal PostEx Merchant API client (spec 5.5.2). Booking and tracking
@@ -163,7 +204,7 @@ export class PostExClient {
         items: input.pieces,
         orderDetail: `Order ${input.orderRef}`,
         orderRefNumber: input.orderRef,
-        orderType: "Normal",
+        orderType: input.orderType ?? "Normal",
         pickupAddressCode: this.pickupAddressCode,
       },
     });
@@ -427,6 +468,76 @@ export class PostExClient {
       method: "POST",
       body: { trackingNumbers, ...(pickupAddress ? { pickupAddress } : {}) },
     });
+  }
+
+  /** `GET /v1/get-order-types` — the order types this PostEx account can book (Normal/Reverse/Replacement). */
+  async getOrderTypes(): Promise<string[]> {
+    const result = await this.getQuery<{ statusCode: string; statusMessage?: string; dist?: string[] }>(
+      "/v1/get-order-types",
+    );
+    if (result.statusCode !== "200") {
+      throw new Error(result.statusMessage || "Failed to load PostEx order types.");
+    }
+    return result.dist ?? [];
+  }
+
+  /**
+   * `GET /v2/get-unbooked-orders` — orders PostEx has created but not yet
+   * picked up, queried directly from PostEx rather than our own DB. Useful
+   * as a reconciliation check: an order that shows here but has no matching
+   * `shipments` row locally (or vice versa) means the two systems have
+   * drifted, the same class of issue the Leopards orphaned-CN incident this
+   * session diagnosed manually.
+   */
+  async getUnbookedOrders(fromDate: string, toDate: string, cityName?: string): Promise<PostExUnbookedOrder[]> {
+    const result = await this.request<{
+      statusCode: string;
+      statusMessage?: string;
+      dist?: {
+        trackingNumber?: string;
+        orderRefNumber?: string;
+        customerName?: string;
+        customerPhone?: string;
+        cityName?: string;
+        invoicePayment?: number;
+        transactionDate?: string;
+      }[];
+    }>("/v2/get-unbooked-orders", {
+      method: "GET",
+      body: { startDate: fromDate, endDate: toDate, ...(cityName ? { cityName } : {}) },
+    });
+    if (result.statusCode !== "200") {
+      throw new Error(result.statusMessage || "Failed to load PostEx un-booked orders.");
+    }
+    return (result.dist ?? []).map((d) => ({
+      trackingNumber: d.trackingNumber ?? "",
+      orderRefNumber: d.orderRefNumber ?? "",
+      customerName: d.customerName ?? "",
+      customerPhone: d.customerPhone ?? "",
+      cityName: d.cityName ?? "",
+      invoicePayment: d.invoicePayment ?? 0,
+      transactionDate: d.transactionDate ?? "",
+    }));
+  }
+
+  /** `POST /v2/create-merchant-address` — registers a new pickup/return warehouse address with PostEx. */
+  async createPickupAddress(input: CreatePostExPickupAddressInput): Promise<void> {
+    const result = await this.request<{ statusCode: string; statusMessage?: string }>("/v2/create-merchant-address", {
+      method: "POST",
+      body: {
+        address: input.address,
+        addressTypeId: input.addressTypeId,
+        cityName: input.cityName,
+        contactPersonName: input.contactPersonName,
+        phone1: input.phone1,
+        phone2: input.phone2,
+        ...(input.phone3 ? { phone3: input.phone3 } : {}),
+        ...(input.wareHouseManagerName ? { wareHouseManagerName: input.wareHouseManagerName } : {}),
+      },
+    });
+    if (result.statusCode !== "200") {
+      throw new Error(result.statusMessage || "Failed to create PostEx pickup address.");
+    }
   }
 }
 

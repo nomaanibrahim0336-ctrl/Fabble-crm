@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -65,6 +66,20 @@ interface PostExPickupAddress {
   contactPersonName: string;
 }
 
+interface PostExUnbookedOrder {
+  trackingNumber: string;
+  orderRefNumber: string;
+  customerName: string;
+  customerPhone: string;
+  cityName: string;
+  invoicePayment: number;
+  transactionDate: string;
+}
+
+function isoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
 /**
  * "Billing" tab: financial reconciliation against Leopards — either look up
  * payment/charge details for specific CNs, or browse the list of
@@ -85,6 +100,25 @@ export function BillingPanel() {
   const [postexPayments, setPostexPayments] = React.useState<PostExPaymentStatus[] | null>(null);
   const [postexLookupLoading, setPostexLookupLoading] = React.useState(false);
   const [postexError, setPostexError] = React.useState<string | null>(null);
+
+  const [unbookedFrom, setUnbookedFrom] = React.useState(() => isoDate(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)));
+  const [unbookedTo, setUnbookedTo] = React.useState(() => isoDate(new Date()));
+  const [unbookedOrders, setUnbookedOrders] = React.useState<PostExUnbookedOrder[] | null>(null);
+  const [unbookedLoading, setUnbookedLoading] = React.useState(false);
+  const [unbookedError, setUnbookedError] = React.useState<string | null>(null);
+
+  const [addAddressOpen, setAddAddressOpen] = React.useState(false);
+  const [addAddressForm, setAddAddressForm] = React.useState({
+    address: "",
+    address_type_id: "2",
+    city_name: "",
+    contact_person_name: "",
+    phone1: "",
+    phone2: "",
+  });
+  const [addAddressPending, setAddAddressPending] = React.useState(false);
+  const [addAddressError, setAddAddressError] = React.useState<string | null>(null);
+  const [addAddressSuccess, setAddAddressSuccess] = React.useState(false);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -190,6 +224,67 @@ export function BillingPanel() {
     }
   }
 
+  async function lookupUnbookedOrders() {
+    setUnbookedError(null);
+    setUnbookedLoading(true);
+    try {
+      const response = await fetch(
+        `/api/courier/unbooked?from=${encodeURIComponent(unbookedFrom)}&to=${encodeURIComponent(unbookedTo)}`,
+      );
+      const payload = (await response.json().catch(() => null)) as
+        | { orders?: PostExUnbookedOrder[]; error?: { message?: string } }
+        | null;
+      if (!response.ok) {
+        setUnbookedError(payload?.error?.message ?? `Request failed (${response.status}).`);
+        return;
+      }
+      setUnbookedOrders(payload?.orders ?? []);
+    } catch {
+      setUnbookedError("Network error — please try again.");
+    } finally {
+      setUnbookedLoading(false);
+    }
+  }
+
+  async function submitAddAddress(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAddAddressError(null);
+    setAddAddressSuccess(false);
+    setAddAddressPending(true);
+    try {
+      const response = await fetch("/api/courier/pickup-address", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          address: addAddressForm.address,
+          address_type_id: Number(addAddressForm.address_type_id),
+          city_name: addAddressForm.city_name,
+          contact_person_name: addAddressForm.contact_person_name,
+          phone1: addAddressForm.phone1,
+          phone2: addAddressForm.phone2,
+        }),
+      });
+      const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+      if (!response.ok) {
+        setAddAddressError(payload?.error?.message ?? `Request failed (${response.status}).`);
+        return;
+      }
+      setAddAddressSuccess(true);
+      setAddAddressForm({ address: "", address_type_id: "2", city_name: "", contact_person_name: "", phone1: "", phone2: "" });
+      setAddAddressOpen(false);
+      // Refresh the account panel's pickup-address list.
+      const accountResponse = await fetch("/api/courier/account");
+      const accountPayload = (await accountResponse.json().catch(() => null)) as
+        | { postex_pickup_addresses?: PostExPickupAddress[] }
+        | null;
+      if (accountResponse.ok) setPostexPickupAddresses(accountPayload?.postex_pickup_addresses ?? []);
+    } catch {
+      setAddAddressError("Network error — please try again.");
+    } finally {
+      setAddAddressPending(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       {error && (
@@ -219,9 +314,14 @@ export function BillingPanel() {
         </div>
       )}
 
-      {postexPickupAddresses.length > 0 && (
-        <div className="rounded-md border p-4 text-sm">
-          <p className="mb-2 font-medium">PostEx pickup addresses on file</p>
+      <div className="rounded-md border p-4 text-sm">
+        <div className="mb-2 flex items-center justify-between">
+          <p className="font-medium">PostEx pickup addresses on file</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => setAddAddressOpen((v) => !v)}>
+            {addAddressOpen ? "Cancel" : "Add address"}
+          </Button>
+        </div>
+        {postexPickupAddresses.length > 0 ? (
           <div className="space-y-2">
             {postexPickupAddresses.map((addr) => (
               <p key={addr.addressCode}>
@@ -231,8 +331,129 @@ export function BillingPanel() {
               </p>
             ))}
           </div>
+        ) : (
+          !addAddressOpen && <p className="text-muted-foreground">No PostEx pickup addresses on file yet.</p>
+        )}
+
+        {addAddressOpen && (
+          <form onSubmit={submitAddAddress} className="mt-4 space-y-3 border-t pt-4">
+            {addAddressError && (
+              <p role="alert" className="text-sm text-destructive">
+                {addAddressError}
+              </p>
+            )}
+            {addAddressSuccess && <p className="text-sm text-emerald-600">Pickup address created.</p>}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input
+                placeholder="Warehouse address"
+                value={addAddressForm.address}
+                onChange={(e) => setAddAddressForm((f) => ({ ...f, address: e.target.value }))}
+                required
+                className="sm:col-span-2"
+              />
+              <Input
+                placeholder="City"
+                value={addAddressForm.city_name}
+                onChange={(e) => setAddAddressForm((f) => ({ ...f, city_name: e.target.value }))}
+                required
+              />
+              <Select
+                value={addAddressForm.address_type_id}
+                onChange={(e) => setAddAddressForm((f) => ({ ...f, address_type_id: e.target.value }))}
+              >
+                <option value="2">Pickup</option>
+                <option value="1">Return</option>
+              </Select>
+              <Input
+                placeholder="Contact person name"
+                value={addAddressForm.contact_person_name}
+                onChange={(e) => setAddAddressForm((f) => ({ ...f, contact_person_name: e.target.value }))}
+                required
+              />
+              <Input
+                placeholder="Phone 1"
+                value={addAddressForm.phone1}
+                onChange={(e) => setAddAddressForm((f) => ({ ...f, phone1: e.target.value }))}
+                required
+              />
+              <Input
+                placeholder="Phone 2"
+                value={addAddressForm.phone2}
+                onChange={(e) => setAddAddressForm((f) => ({ ...f, phone2: e.target.value }))}
+                required
+              />
+            </div>
+            <Button type="submit" size="sm" disabled={addAddressPending}>
+              {addAddressPending ? "Creating…" : "Create pickup address"}
+            </Button>
+          </form>
+        )}
+      </div>
+
+      <div className="space-y-2">
+        <p className="text-sm font-medium">PostEx un-booked orders (created but not yet picked up)</p>
+        <p className="text-xs text-muted-foreground">
+          Queried live from PostEx, not our own database — a reconciliation check for orders that drifted between the
+          two systems.
+        </p>
+        {unbookedError && (
+          <p role="alert" className="text-sm text-destructive">
+            {unbookedError}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            type="date"
+            value={unbookedFrom}
+            onChange={(e) => setUnbookedFrom(e.target.value)}
+            className="max-w-[10rem]"
+          />
+          <span className="text-sm text-muted-foreground">to</span>
+          <Input type="date" value={unbookedTo} onChange={(e) => setUnbookedTo(e.target.value)} className="max-w-[10rem]" />
+          <Button type="button" size="sm" disabled={unbookedLoading} onClick={lookupUnbookedOrders}>
+            {unbookedLoading ? "Looking up…" : "Look up"}
+          </Button>
         </div>
-      )}
+        {unbookedOrders && (
+          <div className="rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Tracking #</TableHead>
+                  <TableHead>Order ref</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>City</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead>Created</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {unbookedOrders.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center text-sm text-muted-foreground">
+                      No un-booked orders in that range.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  unbookedOrders.map((o) => (
+                    <TableRow key={o.trackingNumber}>
+                      <TableCell className="font-medium">{o.trackingNumber}</TableCell>
+                      <TableCell>{o.orderRefNumber || "—"}</TableCell>
+                      <TableCell>
+                        <div>{o.customerName}</div>
+                        <div className="text-xs text-muted-foreground">{o.customerPhone}</div>
+                      </TableCell>
+                      <TableCell>{o.cityName || "—"}</TableCell>
+                      <TableCell className="text-right">{o.invoicePayment}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{o.transactionDate || "—"}</TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </div>
 
       <div className="space-y-2">
         <p className="text-sm font-medium">Look up payment & charges by CN</p>

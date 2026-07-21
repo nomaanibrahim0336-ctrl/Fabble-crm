@@ -87,10 +87,11 @@ export function normalizeLeopardsStatus(rawStatus: string): ShipmentStatus {
 
 /**
  * Maps Leopards' Push API short status codes (per their "Shipment Journey"
- * table) onto our normalized enum. Distinct from {@link LEOPARDS_STATUS_MAP},
- * which matches the full descriptive strings used by the polling endpoints.
- * Matching is case-insensitive; unmapped codes fall back to `in_transit` so
- * they still surface for review.
+ * table, LCS Push API Documentation v1.0) onto our normalized enum.
+ * Distinct from {@link LEOPARDS_STATUS_MAP}, which matches the full
+ * descriptive strings used by the polling endpoints. Matching is
+ * case-insensitive; unmapped codes fall back to `in_transit` so they still
+ * surface for review.
  */
 const LEOPARDS_PUSH_STATUS_MAP: Record<string, ShipmentStatus> = {
   rc: "booked",
@@ -98,7 +99,7 @@ const LEOPARDS_PUSH_STATUS_MAP: Record<string, ShipmentStatus> = {
   dp: "in_transit",
   ar: "in_transit",
   ac: "out_for_delivery",
-  dv: "delivered",
+  dv: "delivered", // "Delivered" (terminal) — the actual customer delivery.
   pn1: "failed_attempt",
   pn2: "failed_attempt",
   ro: "return_initiated",
@@ -108,7 +109,13 @@ const LEOPARDS_PUSH_STATUS_MAP: Record<string, ShipmentStatus> = {
   rw: "returned",
   dw: "returned",
   rs: "returned",
-  dr: "delivered",
+  // "Delivered to Vendor" (terminal) — despite the name, this is a RETURN
+  // completion (the parcel delivered back to us, the vendor/shipper), a
+  // distinct terminal status from "dv" (delivered to the customer). Was
+  // previously mapped to "delivered", which would misrecord a returned
+  // parcel as a successful customer delivery (wrong delivered_at timestamp,
+  // wrong order status transition, inflated delivery-rate metrics).
+  dr: "returned",
 };
 
 export function normalizeLeopardsPushStatus(rawStatus: string): ShipmentStatus {

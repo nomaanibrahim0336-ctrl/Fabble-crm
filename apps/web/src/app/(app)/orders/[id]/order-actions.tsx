@@ -17,7 +17,22 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { matchLeopardsCityId, useLeopardsCities } from "@/components/couriers/use-leopards-cities";
+import { matchLeopardsCityId, useLeopardsCities, usePostExOrderTypes } from "@/components/couriers/use-leopards-cities";
+
+/**
+ * PostEx's Order Types API (`get-order-types`) lists its account-level types
+ * as "Normal"/"Reversed"/"Replacement", but the Order Creation API's own
+ * `orderType` field documents the value it actually accepts as
+ * "Normal"/"Reverse"/"Replacement" (singular) — the two sections of PostEx's
+ * guide disagree on the exact spelling. This maps the displayed value to the
+ * one actually submitted when booking.
+ */
+const POSTEX_ORDER_TYPE_VALUE: Record<string, "Normal" | "Reverse" | "Replacement"> = {
+  Normal: "Normal",
+  Reversed: "Reverse",
+  Reverse: "Reverse",
+  Replacement: "Replacement",
+};
 
 async function postJson(
   url: string,
@@ -68,7 +83,9 @@ export function OrderActions({
   const [courier, setCourier] = React.useState<"leopards" | "postex" | "tcs" | "trax">("leopards");
   const [bookError, setBookError] = React.useState<string | null>(null);
   const [destinationCityId, setDestinationCityId] = React.useState("");
+  const [postexOrderType, setPostexOrderType] = React.useState("Normal");
   const { cities: leopardsCities, error: citiesError } = useLeopardsCities(bookOpen && courier === "leopards");
+  const { types: postexOrderTypes } = usePostExOrderTypes(bookOpen && courier === "postex");
 
   React.useEffect(() => {
     if (leopardsCities && !destinationCityId) {
@@ -131,6 +148,7 @@ export function OrderActions({
       pieces: piecesValue,
       courier,
       destination_city_id: courier === "leopards" && destinationCityId ? destinationCityId : undefined,
+      postex_order_type: courier === "postex" ? (POSTEX_ORDER_TYPE_VALUE[postexOrderType] ?? "Normal") : undefined,
     });
     setPending(false);
     if (!result.ok) {
@@ -339,6 +357,27 @@ export function OrderActions({
                   {citiesError && <p className="text-sm text-destructive">{citiesError}</p>}
                   <p className="text-xs text-muted-foreground">
                     Order's saved city: {shippingCity ?? "—"}. Pre-selected from Leopards' city list when it matches.
+                  </p>
+                </div>
+              )}
+              {courier === "postex" && (
+                <div className="space-y-2">
+                  <Label htmlFor="book-postex-order-type">Order type</Label>
+                  <Select
+                    id="book-postex-order-type"
+                    value={postexOrderType}
+                    onChange={(e) => setPostexOrderType(e.target.value)}
+                  >
+                    {(postexOrderTypes ?? ["Normal", "Reversed", "Replacement"]).map((type) => (
+                      <option key={type} value={type}>
+                        {type}
+                      </option>
+                    ))}
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    "Normal" is a standard forward delivery — leave this unless PostEx should treat the shipment as a
+                    return pickup or replacement. This app's own order status flow always tracks the order as a
+                    normal delivery regardless of what's picked here.
                   </p>
                 </div>
               )}

@@ -52,3 +52,35 @@ export function matchLeopardsCityId(cities: LeopardsCity[] | null, shippingCity:
   });
   return partial?.id ?? "";
 }
+
+/** Fetches PostEx's order types (lazily, once `enabled` is true) for the "Book courier" dialog's order-type picker. */
+export function usePostExOrderTypes(enabled: boolean) {
+  const [types, setTypes] = React.useState<string[] | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!enabled || types) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/courier/order-types");
+        const payload = (await response.json().catch(() => null)) as
+          | { types?: string[]; error?: { message?: string } }
+          | null;
+        if (cancelled) return;
+        if (!response.ok) {
+          setError(payload?.error?.message ?? "Failed to load PostEx order types.");
+          return;
+        }
+        setTypes(payload?.types ?? []);
+      } catch {
+        if (!cancelled) setError("Network error — please try again.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, types]);
+
+  return { types, error };
+}

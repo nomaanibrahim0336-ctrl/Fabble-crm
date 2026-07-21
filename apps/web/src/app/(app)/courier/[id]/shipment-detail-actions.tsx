@@ -93,7 +93,7 @@ export function ShipmentDetailActions({
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const [openPanel, setOpenPanel] = React.useState<"pod" | "activity" | null>(null);
+  const [openPanel, setOpenPanel] = React.useState<"pod" | "activity" | "advice-history" | "verify" | null>(null);
   const [panels, setPanels] = React.useState<Record<string, PanelEntry>>({});
 
   const [editOpen, setEditOpen] = React.useState(false);
@@ -149,7 +149,7 @@ export function ShipmentDetailActions({
     router.refresh();
   }
 
-  async function togglePanel(kind: "pod" | "activity") {
+  async function togglePanel(kind: "pod" | "activity" | "advice-history" | "verify") {
     if (openPanel === kind) {
       setOpenPanel(null);
       return;
@@ -172,10 +172,24 @@ export function ShipmentDetailActions({
               label,
               value: String(value ?? "—"),
             }))
-          : ((payload?.entries as Record<string, unknown>[]) ?? []).map((entry, i) => ({
-              label: `Entry ${i + 1}`,
-              value: `${entry.status ?? ""} — ${entry.shipperRemarks || entry.reason || ""} (${entry.courDate ?? ""})`,
-            }));
+          : kind === "advice-history"
+            ? ((payload?.entries as Record<string, unknown>[]) ?? []).map((entry, i) => ({
+                label: `Remark ${i + 1}`,
+                value: `${entry.remarks ?? ""} — ${entry.username ?? ""} (${entry.remarksDate ?? ""})`,
+              }))
+            : kind === "verify"
+              ? [
+                  { label: "Our CN #", value: String(payload?.our_cn_number ?? "—") },
+                  ...Object.entries((payload?.record as Record<string, unknown>) ?? {}).map(([label, value]) => ({
+                    label: `Leopards: ${label}`,
+                    value: String(value ?? "—"),
+                  })),
+                  ...(payload?.record ? [] : [{ label: "Result", value: "Leopards has no record for this order." }]),
+                ]
+              : ((payload?.entries as Record<string, unknown>[]) ?? []).map((entry, i) => ({
+                  label: `Entry ${i + 1}`,
+                  value: `${entry.status ?? ""} — ${entry.shipperRemarks || entry.reason || ""} (${entry.courDate ?? ""})`,
+                }));
       setPanels((prev) => ({ ...prev, [kind]: { loading: false, error: null, rows } }));
     } catch {
       setPanels((prev) => ({ ...prev, [kind]: { loading: false, error: "Network error — please try again.", rows: null } }));
@@ -268,7 +282,15 @@ export function ShipmentDetailActions({
               <Button type="button" size="sm" variant="outline" onClick={() => togglePanel("pod")}>
                 Proof of delivery
               </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => togglePanel("verify")}>
+                Verify with Leopards
+              </Button>
             </>
+          )}
+          {courier === "postex" && cnNumber && (
+            <Button type="button" size="sm" variant="outline" onClick={() => togglePanel("advice-history")}>
+              Advice history
+            </Button>
           )}
           {canWrite && canCancel && (
             <Button type="button" size="sm" variant="outline" disabled={pending} onClick={cancelShipment}>
