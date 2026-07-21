@@ -791,8 +791,21 @@ export class LeopardsClient {
       load_sheet_id?: string;
     }>("generateLoadSheet", { cn_numbers: cnNumbers, courier_name: courierName, courier_code: courierCode });
     if (Number(result.status) !== 1 || !result.load_sheet_id) {
-      const message = typeof result.error === "string" ? result.error : "Failed to generate Leopards load sheet.";
-      throw new Error(message);
+      // Leopards' own official plugin requires courier_name/courier_code to
+      // be real, non-empty values entered by the merchant (the pickup
+      // rider's name and an internal code they assign) before it will even
+      // submit — they are NOT a magic "self" default the way some bookPacket
+      // fields are. Surface the real error object (this endpoint, like
+      // cancelBookedPackets/getShipperDetails, can return error as an
+      // object keyed by field) instead of a generic message that hides
+      // whether that's actually what Leopards is rejecting.
+      const message =
+        typeof result.error === "string"
+          ? result.error
+          : result.error
+            ? Object.values(result.error).join(", ")
+            : "Failed to generate Leopards load sheet.";
+      throw new Error(message || "Failed to generate Leopards load sheet.");
     }
     return result.load_sheet_id;
   }

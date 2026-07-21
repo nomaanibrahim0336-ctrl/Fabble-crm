@@ -35,6 +35,8 @@ export function LoadsheetPanel() {
   const [courier, setCourier] = React.useState<"leopards" | "postex">("leopards");
   const [cnInput, setCnInput] = React.useState("");
   const [pickupAddress, setPickupAddress] = React.useState("");
+  const [riderName, setRiderName] = React.useState("");
+  const [riderCode, setRiderCode] = React.useState("");
   const [loadSheetId, setLoadSheetId] = React.useState<string | null>(null);
   const [pdfUrl, setPdfUrl] = React.useState<string | null>(null);
   const [generating, setGenerating] = React.useState(false);
@@ -56,6 +58,14 @@ export function LoadsheetPanel() {
       setError("Enter one or more CN numbers, separated by commas.");
       return;
     }
+    // Leopards' own official plugin refuses to submit without these — they're
+    // real values the merchant enters (the pickup rider's name and an
+    // internal code), not a magic default. Sending a placeholder like "self"
+    // here previously failed against the real API.
+    if (courier === "leopards" && (!riderName.trim() || !riderCode.trim())) {
+      setError("Enter the pickup rider's name and code — Leopards requires both to generate a load sheet.");
+      return;
+    }
     setError(null);
     setLoadSheetId(null);
     if (pdfUrl) URL.revokeObjectURL(pdfUrl);
@@ -68,6 +78,7 @@ export function LoadsheetPanel() {
         body: JSON.stringify({
           cn_numbers: cnNumbers,
           courier,
+          ...(courier === "leopards" ? { courier_name: riderName.trim(), courier_code: riderCode.trim() } : {}),
           ...(courier === "postex" && pickupAddress.trim() ? { pickup_address: pickupAddress.trim() } : {}),
         }),
       });
@@ -224,6 +235,22 @@ export function LoadsheetPanel() {
           onChange={(e) => setCnInput(e.target.value)}
           className="max-w-lg"
         />
+        {courier === "leopards" && (
+          <>
+            <Input
+              placeholder="Rider name (required)"
+              value={riderName}
+              onChange={(e) => setRiderName(e.target.value)}
+              className="max-w-[10rem]"
+            />
+            <Input
+              placeholder="Rider code (required)"
+              value={riderCode}
+              onChange={(e) => setRiderCode(e.target.value)}
+              className="max-w-[10rem]"
+            />
+          </>
+        )}
         {courier === "postex" && (
           <Input
             placeholder="Pickup address (optional)"
