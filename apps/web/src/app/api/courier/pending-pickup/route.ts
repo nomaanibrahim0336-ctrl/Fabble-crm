@@ -17,17 +17,31 @@ interface PendingPickupShipment {
 /**
  * GET /api/courier/pending-pickup?courier=leopards|postex&from=&to= —
  * every shipment booked with the courier in a date range that hasn't been
- * picked up yet, plus a total count/COD value — the same "booked but not
- * picked" summary Leopards' own merchant portal shows on its Load Sheet
- * page, and PostEx's on its Un-booked Orders page. Feeds directly into
+ * picked up yet, plus a total count/COD value. Feeds directly into
  * "Generate load sheet" so a batch can be built from a date range instead
  * of typing individual CN numbers.
  *
- * Leopards: `getBookedPacketLastStatus` returns every packet booked in the
- * range at its LATEST status — filtered here to `status === "booked"`
- * (booked, not yet picked/in transit/delivered/etc).
- * PostEx: `get-unbooked-orders` already returns only not-yet-picked orders
- * for the range, no filtering needed.
+ * PostEx: `get-unbooked-orders` — Leopards' own documented behaviour for
+ * "orders created in this range with status Un-booked" (PostEx Merchant
+ * API Integration Guide §3.6), so it's called live.
+ *
+ * Leopards: sourced from OUR OWN `shipments` table, NOT a live Leopards
+ * call. This was originally built on `getBookedPacketLastStatus`, but that
+ * endpoint is undocumented anywhere in Leopards' own official plugin (it
+ * appears nowhere in their WooCommerce integration's source) and was
+ * confirmed live to silently omit a shipment that had genuinely been
+ * sitting in "Booked" status, untouched, well within the queried range —
+ * its name and behaviour both point to it being a STATUS-CHANGE activity
+ * report ("last status" pushed in that window), not a booking-date report,
+ * so a packet with no status activity since booking never appears in it
+ * regardless of range width. Rather than keep guessing at an unverified
+ * endpoint's real filter semantics, this uses the booking record we
+ * actually control: any `leopards` shipment we booked in the range whose
+ * cached status is still `booked`. The one tradeoff is the same staleness
+ * every other "booked" badge in this app already has — if the courier has
+ * since picked it up but nothing has triggered a tracking refresh yet, it
+ * will still show here until "Refresh tracking"/"Sync now" catches up —
+ * but that's a known, bounded risk, not a silent wrong-endpoint omission.
  */
 export async function GET(request: Request) {
   const check = await requireRole("view");
@@ -67,27 +81,43 @@ export async function GET(request: Request) {
     }
   }
 
-  const leopards = await getConnectedLeopardsClient(supabase);
-  if (!leopards) {
+  // Keep the "must be connected" gate even though this path is DB-only
+  // below — showing local rows for a courier that isn't even connected
+  // would be confusing and inconsistent with the rest of the Courier UI.
+  const leopardsConnected = (await getConnectedLeopardsClient(supabase)) !== null;
+  if (!leopardsConnected) {
     return apiError(503, "COURIER_UNAVAILABLE", "Leopards is not connected. Connect it in Settings → Integrations.");
   }
-  try {
-    const statuses = await leopards.getLastStatusByDateRange(fromDate, toDate);
-    const shipments: PendingPickupShipment[] = statuses
-      .filter((s) => s.status === "booked")
-      .map((s) => ({
-        cnNumber: s.cnNumber,
-        orderRef: "",
-        codAmount: Number(s.codValue) || 0,
-        bookingDate: s.bookingDate,
-      }));
-    return NextResponse.json({
-      courier,
-      shipments,
-      totalCount: shipments.length,
-      totalAmount: shipments.reduce((sum, s) => sum + s.codAmount, 0),
-    });
-  } catch (err) {
-    return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Failed to load Leopards booked-packet status.");
-  }
+
+  // `to` is a plain date (yyyy-mm-dd); make it inclusive of the whole day
+  // when comparing against created_at's timestamp.
+  const toDateExclusive = new Date(`${toDate}T00:00:00.000Z`);
+  toDateExclusive.setUTCDate(toDateExclusive.getUTCDate() + 1);
+
+  const { data: shipmentRows, error: loadError } = await supabase
+    .from("shipments")
+    .select("cn_number, cod_amount, created_at, orders(order_number)")
+    .eq("courier", "leopards")
+    .eq("status", "booked")
+    .not("cn_number", "is", null)
+    .gte("created_at", `${fromDate}T00:00:00.000Z`)
+    .lt("created_at", toDateExclusive.toISOString());
+  if (loadError) return apiError(500, "DB_ERROR", loadError.message);
+
+  const shipments: PendingPickupShipment[] = (shipmentRows ?? []).map((row) => {
+    const order = Array.isArray(row.orders) ? row.orders[0] : row.orders;
+    return {
+      cnNumber: row.cn_number as string,
+      orderRef: order?.order_number ?? "",
+      codAmount: Number(row.cod_amount) || 0,
+      bookingDate: row.created_at.slice(0, 10),
+    };
+  });
+
+  return NextResponse.json({
+    courier,
+    shipments,
+    totalCount: shipments.length,
+    totalAmount: shipments.reduce((sum, s) => sum + s.codAmount, 0),
+  });
 }

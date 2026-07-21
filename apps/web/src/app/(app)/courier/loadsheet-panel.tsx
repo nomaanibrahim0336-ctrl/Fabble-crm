@@ -153,8 +153,9 @@ export function LoadsheetPanel() {
       <div className="space-y-2 rounded-md border p-4">
         <p className="text-sm font-medium">Find shipments by date range (booked, not yet picked up)</p>
         <p className="text-xs text-muted-foreground">
-          The same "booked but not picked" view {courier === "leopards" ? "Leopards'" : "PostEx's"} own portal shows for
-          this date range, with a running total — pick a batch here instead of typing individual CN numbers.
+          {courier === "postex"
+            ? "PostEx's own \"un-booked orders\" list for this date range, with a running total — pick a batch here instead of typing individual CN numbers."
+            : "Our own records of what's still booked with Leopards for this date range, with a running total — pick a batch here instead of typing individual CN numbers. Run \"Refresh tracking\" first on any shipment you suspect has moved on, since this reflects our last-known status, not a live Leopards lookup."}
         </p>
         {pendingError && (
           <p role="alert" className="text-sm text-destructive">
