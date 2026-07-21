@@ -325,6 +325,20 @@ export class LeopardsClient {
     const result = await this.post<{
       status: number;
       error?: string;
+      // Confirmed against a real live response AND Leopards' own official
+      // plugin (`leopards_book_packet()` reads `$curl_response->track_number`
+      // directly): bookPacket's success response puts `track_number`/
+      // `slip_link` at the TOP LEVEL, with no `packet_list` wrapper at all.
+      // The previous packet_list-only parsing meant every successful
+      // booking was read as a failure — the order's claim got released and
+      // the real CN was never saved, orphaning a live shipment on
+      // Leopards' side (confirmed live: CN KI7539184698, order #1001; the
+      // same failure mode as the earlier HUB-1001/KI7539140126 incident,
+      // which was worked around with a manual SQL reconciliation rather
+      // than fixed at the root cause). `packet_list` is kept as a fallback
+      // in case some account/response variant does wrap it after all.
+      track_number?: string;
+      slip_link?: string;
       packet_list?: { track_number?: string; slip_link?: string }[];
     }>("bookPacket", {
       booked_packet_weight: String(Math.max(1, Math.round(input.weightGrams / 1000))),
@@ -373,11 +387,14 @@ export class LeopardsClient {
     if (Number(result.status) !== 1) {
       throw new Error(result.error || "Leopards booking failed.");
     }
-    const packet = result.packet_list?.[0];
-    if (!packet?.track_number) {
-      // Leopards reported success (status: 1) but the packet list was
-      // empty or had no track_number — a genuinely unexplained response
-      // shape, not a normal validation failure (those come back as
+    // Top-level fields are the real, confirmed shape (see the comment
+    // above); packet_list is a defensive fallback only.
+    const trackNumber = result.track_number || result.packet_list?.[0]?.track_number;
+    const slipLink = result.slip_link ?? result.packet_list?.[0]?.slip_link ?? null;
+    if (!trackNumber) {
+      // Leopards reported success (status: 1) but neither the top-level
+      // fields nor packet_list had a track_number — a genuinely unexplained
+      // response shape, not a normal validation failure (those come back as
       // status: 0 with an error string). Include the raw response instead
       // of a flat generic message, so if this recurs there's real evidence
       // to diagnose from rather than another guess.
@@ -385,7 +402,7 @@ export class LeopardsClient {
         `Leopards booking response did not include a tracking number. Raw response: ${JSON.stringify(result)}`,
       );
     }
-    return { cnNumber: packet.track_number, labelUrl: packet.slip_link ?? null };
+    return { cnNumber: trackNumber, labelUrl: slipLink };
   }
 
   /** `trackBookedPacket/format/json/` — returns the normalized tracking history for a CN. */
