@@ -18,10 +18,41 @@ npx playwright install chromium
 cp .env.example .env   # fill in BASE_URL + real TEST_USER_*/TEST_MANAGER_* creds
 ```
 
-`TEST_USER_*` needs only `view`-level access (read-heavy specs).
-`TEST_MANAGER_*` needs write capabilities (`orders.write`, `inventory.adjust`,
-`integrations.manage`) -- see `packages/shared/src/rbac.ts` for the app's
-real capability matrix; this suite does not define its own.
+`TEST_USER_*` needs only `view`-level access (read-heavy specs, and doubles
+as the "denied" side of the RBAC boundary specs). `TEST_MANAGER_*` needs
+manager-level write capabilities (`orders.write`, `inventory.adjust`,
+`customers.write`, `inbox.send`, `ads.write`, `automations.edit`). The
+optional `TEST_OWNER_*` is only needed for the three owner-only capabilities
+(`orders.delete`, `products.delete`, `integrations.manage`) -- see
+`packages/shared/src/rbac.ts` for the app's real capability matrix; this
+suite does not define its own. `team.manage` has no API route at all (it's
+enforced only inside the `/settings/team` Server Component/Server Action),
+so it's covered by `tests/e2e/rbac.e2e.spec.ts`'s UI-hiding check instead of
+an API contract test.
+
+## Module coverage
+
+| Module | API contract | E2E |
+|---|---|---|
+| Orders | `api/auth-and-orders.api.spec.ts` | `e2e/orders.e2e.spec.ts` |
+| Courier / Shipments (Leopards) | `api/courier.api.spec.ts` | -- |
+| Courier / Shipments (PostEx) | `api/postex.api.spec.ts` | -- |
+| Inventory | `api/inventory.api.spec.ts` | `e2e/inventory.e2e.spec.ts` |
+| Customers | `api/customers.api.spec.ts` | `e2e/customers.e2e.spec.ts` |
+| Conversations / Inbox / Canned responses | `api/conversations.api.spec.ts` | `e2e/inbox.e2e.spec.ts` |
+| Automations | `api/automations.api.spec.ts` | `e2e/automations.e2e.spec.ts` |
+| Ads | `api/ads.api.spec.ts` | `e2e/ads.e2e.spec.ts` |
+| WhatsApp templates | `api/wa-templates.api.spec.ts` | -- (covered indirectly via the canned-response/template picker in `inbox.e2e.spec.ts`) |
+| Settings / Branding | `api/settings-branding.api.spec.ts` | `e2e/settings-branding.e2e.spec.ts` |
+| RBAC boundary (all capabilities) | `api/rbac-boundary.api.spec.ts` | `e2e/rbac.e2e.spec.ts` |
+| Webhooks (Leopards/Shopify/WhatsApp) + ManyChat inbound | `api/webhooks.api.spec.ts` | -- (external receivers, no UI) |
+
+**Still not covered** (out of scope for this pass -- flagged, not silently
+skipped): destructive-confirm follow-through (actual delete/cancel
+completion), live courier booking completion, visual/accessibility/
+cross-browser testing, and performance/load testing of the deployed app
+under real HTTP traffic (this session's earlier load testing exercised the
+Postgres/SQL layer directly via `pgbench`, not the Next.js API layer).
 
 ## Running
 
