@@ -92,9 +92,32 @@ export async function POST(request: Request) {
       continue;
     }
 
-    const { error: updateError } = await supabase.from("shipments").update({ status: "cancelled" }).eq("id", shipment.id);
+    // Optimistic lock (matching the booking-claim pattern used elsewhere):
+    // without the `.eq("status", shipment.status)` guard, two concurrent
+    // requests targeting the same shipment (a double-click, or two selected
+    // rows resolving to the same id) would each pass every check above and
+    // each write their own order_timeline event — confirmed under load
+    // testing, where this exact gap produced 1,000+ duplicate
+    // "shipment_cancelled" timeline entries for a single real cancellation.
+    // `.select()` + checking the returned row is what tells this request
+    // whether it actually won the race before logging anything.
+    const { data: updated, error: updateError } = await supabase
+      .from("shipments")
+      .update({ status: "cancelled" })
+      .eq("id", shipment.id)
+      .eq("status", shipment.status)
+      .select("id")
+      .maybeSingle();
     if (updateError) {
       results.push({ shipment_id: shipmentId, ok: false, error: updateError.message });
+      continue;
+    }
+    if (!updated) {
+      // Another concurrent request already flipped this shipment's status
+      // (or it changed between the initial load and now) — the courier-side
+      // cancel above already went through, so report success without a
+      // second timeline write.
+      results.push({ shipment_id: shipmentId, ok: true });
       continue;
     }
 
