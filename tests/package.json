@@ -1,0 +1,15 @@
+{
+  "name": "@fabble/qa-audit-tests",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Standalone API-to-UI wiring test suite. Lives outside apps/web and packages/shared on purpose — it exercises the running app over the network (HTTP + a real browser) instead of importing app source, so it can never modify or need to modify application code.",
+  "scripts": {
+    "test:api": "playwright test --project=api",
+    "test:e2e": "playwright test --project=e2e",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.48.0",
+    "dotenv": "^16.4.5"
+  }
+}
