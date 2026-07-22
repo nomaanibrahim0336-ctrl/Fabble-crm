@@ -187,17 +187,24 @@ export function OrderActions({
       )}
       <div className="flex flex-wrap gap-2">
         {canEdit && (
-          <Button size="sm" variant="outline" disabled={pending} onClick={() => router.push(`/orders/${orderId}/edit`)}>
+          <Button
+            data-testid="order-edit-button"
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => router.push(`/orders/${orderId}/edit`)}
+          >
             Edit order
           </Button>
         )}
         {canConfirm && (
-          <Button size="sm" disabled={pending} onClick={confirm}>
+          <Button data-testid="order-confirm-button" size="sm" disabled={pending} onClick={confirm}>
             Confirm order
           </Button>
         )}
         {canBookCourier && (
           <Button
+            data-testid="order-book-courier-button"
             size="sm"
             variant="outline"
             disabled={pending}
@@ -214,6 +221,7 @@ export function OrderActions({
         )}
         {canCancel && (
           <Button
+            data-testid="order-cancel-button"
             size="sm"
             variant="outline"
             disabled={pending}
@@ -228,6 +236,7 @@ export function OrderActions({
         )}
         {canDelete && (
           <Button
+            data-testid="order-delete-button"
             size="sm"
             variant="destructive"
             disabled={pending}
@@ -260,7 +269,7 @@ export function OrderActions({
               <Button type="button" variant="outline" onClick={() => setDeleteOpen(false)} disabled={pending}>
                 Close
               </Button>
-              <Button type="button" variant="destructive" disabled={pending} onClick={deleteOrder}>
+              <Button data-testid="order-delete-confirm-button" type="button" variant="destructive" disabled={pending} onClick={deleteOrder}>
                 {pending ? "Deleting…" : "Delete order"}
               </Button>
             </DialogFooter>
@@ -302,7 +311,7 @@ export function OrderActions({
                 >
                   Close
                 </Button>
-                <Button type="submit" variant="destructive" disabled={pending}>
+                <Button data-testid="order-cancel-confirm-button" type="submit" variant="destructive" disabled={pending}>
                   {pending ? "Cancelling…" : "Cancel order"}
                 </Button>
               </DialogFooter>
@@ -414,7 +423,7 @@ export function OrderActions({
                 <Button type="button" variant="outline" onClick={() => setBookOpen(false)} disabled={pending}>
                   Close
                 </Button>
-                <Button type="submit" disabled={pending}>
+                <Button data-testid="order-book-courier-confirm-button" type="submit" disabled={pending}>
                   {pending ? "Booking…" : "Book courier"}
                 </Button>
               </DialogFooter>

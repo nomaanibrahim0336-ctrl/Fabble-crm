@@ -399,6 +399,7 @@ export function ThreadView({
               ) : null}
               <div className="flex gap-2">
                 <Textarea
+                  data-testid="inbox-reply-textarea"
                   value={composerText}
                   onChange={(e) => setComposerText(e.target.value)}
                   placeholder="Type a message…"
@@ -410,7 +411,12 @@ export function ThreadView({
                     }
                   }}
                 />
-                <Button onClick={handleSendReply} disabled={sending || !composerText.trim()}>
+                <Button
+                  data-testid="inbox-send-reply-button"
+                  aria-label="Send message"
+                  onClick={handleSendReply}
+                  disabled={sending || !composerText.trim()}
+                >
                   <Send className="h-4 w-4" />
                 </Button>
               </div>
@@ -452,12 +458,19 @@ export function ThreadView({
           {tab === "note" ? (
             <div className="flex gap-2">
               <Textarea
+                data-testid="inbox-note-textarea"
                 value={noteText}
                 onChange={(e) => setNoteText(e.target.value)}
                 placeholder="Add an internal note (not visible to the customer)…"
                 className="min-h-[44px] flex-1"
               />
-              <Button onClick={handleSendNote} disabled={sending || !noteText.trim()} variant="secondary">
+              <Button
+                data-testid="inbox-send-note-button"
+                aria-label="Add internal note"
+                onClick={handleSendNote}
+                disabled={sending || !noteText.trim()}
+                variant="secondary"
+              >
                 <StickyNote className="h-4 w-4" />
               </Button>
             </div>

@@ -26,6 +26,9 @@ export default function SettingsPage() {
           <Link href="/settings/templates">Templates</Link>
         </Button>
         <Button variant="outline" asChild>
+          <Link href="/settings/canned-responses">Canned responses</Link>
+        </Button>
+        <Button variant="outline" asChild>
           <Link href="/settings/system-health">System Health</Link>
         </Button>
       </div>

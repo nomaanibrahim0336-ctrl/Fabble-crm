@@ -131,7 +131,7 @@ export function AdsTable({
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         {canWrite && (
-          <Button variant="outline" size="sm" onClick={handleSync} disabled={syncing}>
+          <Button data-testid="ads-sync-button" variant="outline" size="sm" onClick={handleSync} disabled={syncing}>
             {syncing ? "Syncing…" : "Sync now"}
           </Button>
         )}
@@ -202,6 +202,7 @@ export function AdsTable({
                       {canWrite ? (
                         <div className="flex justify-end gap-2">
                           <Button
+                            data-testid={`ads-status-toggle-${campaign.id}`}
                             variant="outline"
                             size="sm"
                             disabled={busyId === campaign.id}
@@ -209,7 +210,7 @@ export function AdsTable({
                           >
                             {campaign.status === "ACTIVE" ? "Pause" : "Resume"}
                           </Button>
-                          <Button variant="outline" size="sm" onClick={() => setBudgetTarget(campaign)}>
+                          <Button data-testid={`ads-budget-${campaign.id}`} variant="outline" size="sm" onClick={() => setBudgetTarget(campaign)}>
                             Budget
                           </Button>
                         </div>
@@ -242,7 +243,7 @@ export function AdsTable({
               <Button variant="outline" onClick={() => setStatusTarget(null)} disabled={busyId === statusTarget.id}>
                 Cancel
               </Button>
-              <Button onClick={confirmStatusToggle} disabled={busyId === statusTarget.id}>
+              <Button data-testid="ads-status-confirm-button" onClick={confirmStatusToggle} disabled={busyId === statusTarget.id}>
                 {busyId === statusTarget.id ? <ThunderLoader className="mr-2 h-4 w-4" /> : null}
                 {busyId === statusTarget.id ? "Saving…" : "Confirm"}
               </Button>
@@ -358,7 +359,7 @@ function BudgetDialog({
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button data-testid="ads-budget-save-button" type="submit" disabled={saving}>
               {saving ? <ThunderLoader className="mr-2 h-4 w-4" /> : null}
               {saving ? "Saving…" : "Save"}
             </Button>

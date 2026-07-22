@@ -145,7 +145,7 @@ export function AutomationsList({
     <div className="space-y-4">
       {canEdit && (
         <div className="flex justify-end">
-          <Button onClick={() => setEditing("new")}>New rule</Button>
+          <Button data-testid="automations-new-rule-button" onClick={() => setEditing("new")}>New rule</Button>
         </div>
       )}
 
@@ -184,15 +184,16 @@ export function AutomationsList({
               ))}
             </CardContent>
             <CardFooter className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => setRunsRule(rule)}>
+              <Button data-testid={`automation-view-runs-${rule.id}`} variant="outline" size="sm" onClick={() => setRunsRule(rule)}>
                 View runs
               </Button>
               {canEdit && (
                 <>
-                  <Button variant="outline" size="sm" onClick={() => setEditing(rule)}>
+                  <Button data-testid={`automation-edit-${rule.id}`} variant="outline" size="sm" onClick={() => setEditing(rule)}>
                     Edit
                   </Button>
                   <Button
+                    data-testid={`automation-toggle-${rule.id}`}
                     variant="outline"
                     size="sm"
                     disabled={busyId === rule.id}
@@ -201,6 +202,7 @@ export function AutomationsList({
                     {rule.is_active ? "Deactivate" : "Activate"}
                   </Button>
                   <Button
+                    data-testid={`automation-delete-${rule.id}`}
                     variant="destructive"
                     size="sm"
                     disabled={busyId === rule.id}
@@ -355,7 +357,7 @@ function RuleDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button data-testid="automation-save-button" type="submit" disabled={saving}>
               {saving ? "Saving…" : "Save"}
             </Button>
           </DialogFooter>

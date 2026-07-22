@@ -101,13 +101,14 @@ export function CustomersTable({
             </label>
             <Input
               id="customers-search"
+              data-testid="customers-search-input"
               placeholder="Name, phone or city"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-56"
             />
           </div>
-          <Button type="submit" variant="outline" size="sm">
+          <Button data-testid="customers-search-button" type="submit" variant="outline" size="sm">
             Search
           </Button>
         </form>

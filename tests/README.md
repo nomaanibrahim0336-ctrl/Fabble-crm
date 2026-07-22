@@ -47,12 +47,48 @@ an API contract test.
 | RBAC boundary (all capabilities) | `api/rbac-boundary.api.spec.ts` | `e2e/rbac.e2e.spec.ts` |
 | Webhooks (Leopards/Shopify/WhatsApp) + ManyChat inbound | `api/webhooks.api.spec.ts` | -- (external receivers, no UI) |
 
-**Still not covered** (out of scope for this pass -- flagged, not silently
-skipped): destructive-confirm follow-through (actual delete/cancel
-completion), live courier booking completion, visual/accessibility/
-cross-browser testing, and performance/load testing of the deployed app
-under real HTTP traffic (this session's earlier load testing exercised the
-Postgres/SQL layer directly via `pgbench`, not the Next.js API layer).
+**Since the previous pass**, the read-only constraint was explicitly lifted
+by the project owner and these gaps were closed with real application code
+changes (not just more tests):
+
+- **Canned responses management UI** (`apps/web/src/app/(app)/settings/canned-responses/`)
+  -- fixes the confirmed orphaned-endpoint finding (`DELETE /api/canned-responses/[id]`
+  had zero UI trigger). New page wired to the existing GET/POST/DELETE
+  routes; no route.ts changes were needed. Covered by
+  `api/canned-responses.api.spec.ts` and `e2e/canned-responses.e2e.spec.ts`
+  (a real create -> verify -> delete cycle, not just dialog-open).
+- **`data-testid` attributes** added to the interactive elements this suite
+  exercises across Orders, Inventory, Customers, Automations, Ads,
+  Branding, and the Inbox composer (whose Send/note buttons were
+  previously icon-only with no accessible name at all -- also given
+  `aria-label`s as a genuine, if small, accessibility fix). The app still
+  has no test-id *convention*; these are additions scoped to what this
+  suite touches, not a repo-wide sweep.
+- **Destructive-confirm completion** (`e2e/destructive-actions.e2e.spec.ts`)
+  -- "Delete order" and "Delete item" are now followed through to
+  completion (not just dialog-open) against fixtures the test creates and
+  destroys itself via the real API, requiring `TEST_OWNER_*` since both
+  `orders.delete` and `products.delete` are owner-only.
+- **Cross-browser** -- `e2e-firefox`/`e2e-webkit` Playwright projects added
+  (`npm run test:e2e:cross-browser`; run `npx playwright install firefox
+  webkit` first).
+- **Accessibility** -- `e2e/a11y.e2e.spec.ts` runs an axe-core scan (WCAG
+  2 A/AA, critical+serious impact only) across the app's main authenticated
+  pages.
+
+**Still not covered**: live courier booking completion (no sandbox
+Leopards/PostEx credentials available), and real-HTTP-layer load/performance
+testing of the deployed Next.js app. The latter needs a working Supabase
+backend (Postgres + PostgREST + GoTrue Auth) for the app to run against;
+this session's earlier load testing exercised the Postgres/SQL layer
+directly via `pgbench` against a bare local Postgres with stubbed
+`auth.uid()`, which is not the same as HTTP traffic hitting real route.ts
+handlers. Standing up a local Supabase stack requires Docker, which is not
+available in this sandbox (`dockerd` cannot start here). The only real,
+reachable Supabase backend is the project's live production instance --
+load-testing that carries real cost/rate-limit/data-pollution risk and is
+pending an explicit decision from the project owner on scope (skip / small
+bounded read-only test / full production load test).
 
 ## Running
 

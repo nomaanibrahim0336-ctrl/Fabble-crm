@@ -45,5 +45,27 @@ export default defineConfig({
         storageState: path.resolve(__dirname, ".auth/user.json"),
       },
     },
+    // Cross-browser coverage for the same e2e specs. Opt-in via
+    // `npm run test:e2e:cross-browser` rather than the default `test:e2e`
+    // run, since most CI/dev setups only have Chromium installed --
+    // `npx playwright install firefox webkit` is required first.
+    {
+      name: "e2e-firefox",
+      testMatch: /e2e\/.*\.e2e\.spec\.ts/,
+      dependencies: ["e2e-setup"],
+      use: {
+        ...devices["Desktop Firefox"],
+        storageState: path.resolve(__dirname, ".auth/user.json"),
+      },
+    },
+    {
+      name: "e2e-webkit",
+      testMatch: /e2e\/.*\.e2e\.spec\.ts/,
+      dependencies: ["e2e-setup"],
+      use: {
+        ...devices["Desktop Safari"],
+        storageState: path.resolve(__dirname, ".auth/user.json"),
+      },
+    },
   ],
 });

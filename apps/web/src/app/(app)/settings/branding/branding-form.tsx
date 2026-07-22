@@ -205,12 +205,14 @@ export function BrandingForm({
             <div className="flex flex-wrap gap-2">
               <input
                 ref={fileRef}
+                data-testid="branding-logo-file-input"
                 type="file"
                 accept="image/png,image/jpeg,image/webp,image/gif"
                 className="hidden"
                 onChange={onFileChange}
               />
               <Button
+                data-testid="branding-logo-upload-button"
                 type="button"
                 variant="outline"
                 disabled={uploading}
@@ -220,7 +222,7 @@ export function BrandingForm({
                 {logoUrl ? "Replace logo" : "Upload logo"}
               </Button>
               {logoUrl ? (
-                <Button type="button" variant="outline" disabled={uploading} onClick={removeLogo}>
+                <Button data-testid="branding-logo-remove-button" type="button" variant="outline" disabled={uploading} onClick={removeLogo}>
                   <Trash2 className="h-4 w-4" />
                   Remove
                 </Button>
@@ -254,12 +256,14 @@ export function BrandingForm({
             <div className="flex flex-wrap gap-2">
               <input
                 ref={bgFileRef}
+                data-testid="branding-background-file-input"
                 type="file"
                 accept="image/png,image/jpeg,image/webp,image/gif"
                 className="hidden"
                 onChange={onBackgroundFileChange}
               />
               <Button
+                data-testid="branding-background-upload-button"
                 type="button"
                 variant="outline"
                 disabled={bgUploading}
@@ -269,7 +273,7 @@ export function BrandingForm({
                 {backgroundImageUrl ? "Replace image" : "Upload image"}
               </Button>
               {backgroundImageUrl ? (
-                <Button type="button" variant="outline" disabled={bgUploading} onClick={removeBackground}>
+                <Button data-testid="branding-background-remove-button" type="button" variant="outline" disabled={bgUploading} onClick={removeBackground}>
                   <Trash2 className="h-4 w-4" />
                   Remove
                 </Button>
@@ -329,7 +333,7 @@ export function BrandingForm({
                 placeholder="Ecommerce Operations Hub"
               />
             </div>
-            <Button type="submit" disabled={savingText} className="gap-2">
+            <Button data-testid="branding-save-changes-button" type="submit" disabled={savingText} className="gap-2">
               {savingText ? <ThunderLoader className="h-4 w-4" /> : null}
               Save changes
             </Button>

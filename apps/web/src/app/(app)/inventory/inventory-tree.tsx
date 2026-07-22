@@ -463,6 +463,7 @@ export function InventoryTree({
 
         {canWrite && (
           <Button
+            data-testid="inventory-add-item-button"
             type="button"
             size="sm"
             onClick={() => {
@@ -617,7 +618,7 @@ export function InventoryTree({
                                         <TableCell className="text-right">
                                           <div className="flex justify-end gap-1">
                                             {canAdjust && (
-                                              <Button type="button" size="sm" variant="outline" onClick={() => openAdjust(target)}>
+                                              <Button data-testid={`inventory-adjust-${target.variantId}`} type="button" size="sm" variant="outline" onClick={() => openAdjust(target)}>
                                                 Adjust
                                               </Button>
                                             )}
@@ -633,6 +634,7 @@ export function InventoryTree({
                                             )}
                                             {canDelete && (
                                               <Button
+                                                data-testid={`inventory-delete-${target.variantId}`}
                                                 type="button"
                                                 size="sm"
                                                 variant="ghost"
@@ -741,7 +743,7 @@ export function InventoryTree({
               <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)} disabled={pending}>
                 Cancel
               </Button>
-              <Button type="button" variant="destructive" disabled={pending} onClick={confirmDelete}>
+              <Button data-testid="inventory-delete-confirm-button" type="button" variant="destructive" disabled={pending} onClick={confirmDelete}>
                 {pending ? "Deleting…" : "Delete"}
               </Button>
             </DialogFooter>
@@ -795,7 +797,7 @@ export function InventoryTree({
                 <Button type="button" variant="outline" onClick={() => setAdjustTarget(null)} disabled={pending}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={pending}>
+                <Button data-testid="inventory-adjust-save-button" type="submit" disabled={pending}>
                   {pending ? "Saving…" : "Save"}
                 </Button>
               </DialogFooter>
