@@ -1,8 +1,8 @@
 {
   "root": true,
   "parser": "@typescript-eslint/parser",
-  "plugins": ["@typescript-eslint"],
-  "extends": ["eslint:recommended", "plugin:@typescript-eslint/recommended"],
+  "plugins": ["@typescript-eslint", "security"],
+  "extends": ["eslint:recommended", "plugin:@typescript-eslint/recommended", "plugin:security/recommended-legacy"],
   "env": { "node": true, "es2022": true },
   "ignorePatterns": ["dist", ".next", "node_modules", "coverage"],
   "rules": {
