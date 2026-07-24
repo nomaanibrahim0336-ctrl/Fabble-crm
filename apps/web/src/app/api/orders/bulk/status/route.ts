@@ -7,6 +7,7 @@ import {
 } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { releaseInventoryOnReturn } from "@/lib/inventory";
 import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
@@ -95,9 +96,29 @@ export async function POST(request: Request) {
           ? { status: targetStatus, cancelled_reason: reason }
           : { status: targetStatus };
 
-    const { error: updateError } = await supabase.from("orders").update(update).eq("id", orderId);
+    // Optimistic lock: without `.eq("status", order.status)`, two concurrent
+    // bulk-status requests touching an overlapping set of orders could each
+    // pass the canTransitionOrderStatus check above and each adjust
+    // committed inventory below for the same order -- double-committing or
+    // double-releasing stock. Matches the claim pattern already used by
+    // book-courier/confirm/cancel; this bulk route never had it.
+    const { data: updatedRow, error: updateError } = await supabase
+      .from("orders")
+      .update(update)
+      .eq("id", orderId)
+      .eq("status", order.status)
+      .select("id")
+      .maybeSingle();
     if (updateError) {
       results.push({ order_id: orderId, ok: false, error: updateError.message });
+      continue;
+    }
+    if (!updatedRow) {
+      results.push({
+        order_id: orderId,
+        ok: false,
+        error: "Order status changed before this request could apply.",
+      });
       continue;
     }
 
@@ -107,6 +128,14 @@ export async function POST(request: Request) {
       } else if (targetStatus === "cancelled" && INVENTORY_COMMITTED_STATUSES.includes(order.status)) {
         await adjustCommitted(admin, orderId, defaultLocation.id, -1);
       }
+    }
+    if (targetStatus === "returned") {
+      // The committed-inventory hold placed at confirm-time is never
+      // released except on cancel -- a manual mark-as-returned means the
+      // stock is physically back, so release it here too (mirrors the
+      // courier-driven return paths in webhooks/leopards, shipments/sync,
+      // shipments/[id]/track).
+      await releaseInventoryOnReturn(admin, orderId);
     }
 
     await supabase.from("order_timeline").insert({

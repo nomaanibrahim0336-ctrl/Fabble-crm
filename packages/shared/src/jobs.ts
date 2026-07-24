@@ -120,6 +120,17 @@ export interface ReconcileScanJob {
 }
 
 /**
+ * Repeatable job (spec 5.5's active-polling fallback): every 3h, the
+ * worker polls Leopards for the latest status of every non-terminal
+ * shipment, so a missed/failed Push API webhook self-heals instead of
+ * leaving a shipment stuck reporting a stale status indefinitely.
+ */
+export const COURIER_TRACKING_POLL_JOB_NAME = "courier-tracking-poll";
+
+/** Every 3 hours. */
+export const COURIER_TRACKING_POLL_CRON = "0 */3 * * *";
+
+/**
  * Repeatable job (spec 5.2): every 3 hours, scans `integrations` for
  * connected `meta_ads` accounts and enqueues an `insights-sync` job
  * ({@link SyncJob}) for each, pulling fresh campaigns + insights.

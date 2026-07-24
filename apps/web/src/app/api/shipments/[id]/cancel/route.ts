@@ -54,11 +54,28 @@ export async function POST(_request: Request, { params }: RouteContext) {
     return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Courier cancel failed.");
   }
 
-  const { error: updateError } = await supabase
+  // Optimistic lock (matching the booking-claim pattern used elsewhere, and
+  // the bulk/cancel route): without the `.eq("status", shipment.status)`
+  // guard, two concurrent requests targeting the same shipment (a
+  // double-click, or a retry) would each pass every check above and each
+  // write their own order_timeline event -- confirmed under load testing
+  // against this exact gap in the bulk route, where it produced 1,000+
+  // duplicate "shipment_cancelled" entries for one real cancellation. This
+  // single-shipment route had the same gap but never got the fix.
+  const { data: updated, error: updateError } = await supabase
     .from("shipments")
     .update({ status: "cancelled" })
-    .eq("id", shipment.id);
+    .eq("id", shipment.id)
+    .eq("status", shipment.status)
+    .select("id")
+    .maybeSingle();
   if (updateError) return apiError(500, "DB_ERROR", updateError.message);
+  if (!updated) {
+    // Another concurrent request already flipped this shipment's status --
+    // the courier-side cancel above already went through, so report
+    // success without a second timeline write.
+    return NextResponse.json({ cancelled: true });
+  }
 
   await supabase.from("order_timeline").insert({
     order_id: shipment.order_id,

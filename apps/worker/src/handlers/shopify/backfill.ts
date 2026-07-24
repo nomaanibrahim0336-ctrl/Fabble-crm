@@ -260,7 +260,14 @@ export async function runShopifyReconcile(
   await backfillInventoryLevels(client, supabase);
 }
 
-/** Thin wrapper so the worker's sync-job processor can log+rethrow uniformly. */
+/**
+ * Thin wrapper so the worker's sync-job processor can log+rethrow uniformly.
+ * Mirrors the Meta Ads insights-sync handler's error surfacing
+ * (handlers/meta/sync.ts): previously this only logged and rethrew, never
+ * updating `integrations.last_error`/`last_sync_at` -- so a Shopify
+ * backfill/reconcile that had been silently dying in BullMQ's failed set
+ * for days could still show as healthy in Settings -> System Health.
+ */
 export async function runShopifySync(
   supabase: SupabaseClient,
   integrationId: string,
@@ -275,6 +282,15 @@ export async function runShopifySync(
     }
   } catch (error) {
     log("error", `shopify ${mode} failed`, { integrationId, error: errMsg(error) });
+    await supabase
+      .from("integrations")
+      .update({ last_error: errMsg(error).slice(0, 1000) })
+      .eq("id", integrationId);
     throw error;
   }
+
+  await supabase
+    .from("integrations")
+    .update({ last_sync_at: new Date().toISOString(), last_error: null })
+    .eq("id", integrationId);
 }

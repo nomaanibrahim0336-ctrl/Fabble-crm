@@ -17,7 +17,8 @@ export async function GET() {
   const { data, error } = await supabase
     .from("canned_responses")
     .select("id, title, body, language, created_at")
-    .order("title", { ascending: true });
+    .order("title", { ascending: true })
+    .limit(500);
   if (error) return apiError(500, "DB_ERROR", error.message);
 
   return NextResponse.json({ canned_responses: data ?? [] });

@@ -30,6 +30,9 @@ export async function GET(request: Request) {
       "'weight_grams' (positive number), 'origin_city' and 'destination_city' are required.",
     );
   }
+  if (!Number.isFinite(codAmount) || codAmount < 0) {
+    return apiError(400, "INVALID_QUERY", "'cod_amount' must be a non-negative number.");
+  }
 
   const supabase = createClient();
   const leopards = await getConnectedLeopardsClient(supabase);

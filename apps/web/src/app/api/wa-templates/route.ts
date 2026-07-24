@@ -21,7 +21,8 @@ export async function GET(request: Request) {
   let query = supabase
     .from("wa_templates")
     .select("id, name, language, category, body, variables, meta_template_id, status, updated_at")
-    .order("name", { ascending: true });
+    .order("name", { ascending: true })
+    .limit(500);
 
   if (status) query = query.eq("status", status);
 

@@ -1,4 +1,4 @@
-import { Worker, type Job, type Processor, type Queue } from "bullmq";
+import { Worker, type Processor, type Queue } from "bullmq";
 import type IORedis from "ioredis";
 import {
   QUEUE_NAMES,
@@ -7,7 +7,6 @@ import {
   webhookIngestBackoffDelay,
   type AutomationQueueJob,
   type MessageSendJob,
-  type QueueName,
   type SyncJob,
   type SyncQueueJob,
   type WebhookIngestJob,
@@ -15,6 +14,7 @@ import {
 
 import { createProcessAutomationJob } from "./handlers/automations";
 import { dispatchWebhookEvent } from "./handlers";
+import { runCourierTrackingPoll } from "./handlers/courier-tracking-poll";
 import { createProcessMessageSend } from "./handlers/message-send";
 import { runMetaInsightsSync, runMetaTokenRefresh } from "./handlers/meta/sync";
 import { runShopifySync } from "./handlers/shopify/backfill";
@@ -228,15 +228,11 @@ function createProcessSyncJob(syncJobsQueue: Queue<SyncQueueJob>): Processor<Syn
   };
 }
 
-/**
- * Stub processor for queues not yet implemented (courier-tracking-poll).
- * Real processing logic lands in a later step.
- */
-function stubProcessor(queueName: QueueName) {
-  return async (job: Job): Promise<void> => {
-    console.log(
-      `[${queueName}] received job ${job.id ?? "?"} (${job.name}) - stub processor, no-op`,
-    );
+/** Builds the `courier-tracking-poll` processor (spec 5.5). */
+function createProcessCourierTrackingPoll(): Processor {
+  return async () => {
+    const supabase = getServiceClient();
+    await runCourierTrackingPoll(supabase);
   };
 }
 
@@ -270,19 +266,18 @@ export function registerWorkers(
     connection,
   });
 
-  const stubQueueNames: QueueName[] = [QUEUE_NAMES.COURIER_TRACKING_POLL];
+  const courierTrackingPollWorker = new Worker(
+    QUEUE_NAMES.COURIER_TRACKING_POLL,
+    createProcessCourierTrackingPoll(),
+    { connection },
+  );
 
   const workers = [
     webhookIngestWorker,
     syncJobsWorker,
     automationsWorker,
     messageSendWorker,
-    ...stubQueueNames.map(
-      (queueName) =>
-        new Worker(queueName, stubProcessor(queueName), {
-          connection,
-        }),
-    ),
+    courierTrackingPollWorker,
   ];
 
   for (const worker of workers) {

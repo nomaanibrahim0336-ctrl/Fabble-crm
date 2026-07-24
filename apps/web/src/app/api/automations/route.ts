@@ -36,7 +36,8 @@ export async function GET() {
   const { data: rules, error } = await supabase
     .from("automation_rules")
     .select("id, name, trigger, conditions, actions, is_active, run_count, created_at, updated_at")
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .limit(500);
   if (error) return apiError(500, "DB_ERROR", error.message);
 
   return NextResponse.json({ rules: rules ?? [] });

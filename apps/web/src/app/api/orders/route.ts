@@ -101,6 +101,12 @@ export async function POST(request: Request) {
   if (!body) return apiError(400, "INVALID_BODY", "Request body must be JSON.");
 
   const { phone, full_name, city, address, channel, payment_method, internal_notes, override_blocked } = body;
+  if ("shipping_fee" in body && (typeof body.shipping_fee !== "number" || !Number.isFinite(body.shipping_fee) || body.shipping_fee < 0)) {
+    return apiError(400, "INVALID_BODY", "'shipping_fee' must be a non-negative finite number.");
+  }
+  if ("discount" in body && (typeof body.discount !== "number" || !Number.isFinite(body.discount) || body.discount < 0)) {
+    return apiError(400, "INVALID_BODY", "'discount' must be a non-negative finite number.");
+  }
   const shippingFee = typeof body.shipping_fee === "number" ? body.shipping_fee : 0;
   const discount = typeof body.discount === "number" ? body.discount : 0;
   const items = body.items;

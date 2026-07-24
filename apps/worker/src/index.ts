@@ -4,6 +4,8 @@ import {
   AUTOMATION_NO_CONFIRMATION_SCAN_JOB_NAME,
   CART_ABANDONED_SCAN_CRON,
   CART_ABANDONED_SCAN_JOB_NAME,
+  COURIER_TRACKING_POLL_CRON,
+  COURIER_TRACKING_POLL_JOB_NAME,
   DAILY_SUMMARY_CRON,
   DAILY_SUMMARY_JOB_NAME,
   META_INSIGHTS_SYNC_CRON,
@@ -91,8 +93,17 @@ async function main(): Promise<void> {
   );
   console.log(`Scheduled daily WhatsApp summary (${DAILY_SUMMARY_CRON})`);
 
-  // NOTE: cron-based repeatable jobs for "courier-tracking-poll" will be
-  // scheduled here in a later step.
+  // Spec 5.5: every 3h, poll Leopards for the latest status of every
+  // non-terminal shipment -- the active-polling fallback for a missed or
+  // failed Push API webhook. `queues.courierTrackingPoll` already exists;
+  // this was previously never scheduled, so the queue's worker (also
+  // previously a no-op stub, now a real processor) sat idle forever.
+  await queues.courierTrackingPoll.upsertJobScheduler(
+    COURIER_TRACKING_POLL_JOB_NAME,
+    { pattern: COURIER_TRACKING_POLL_CRON },
+    { name: COURIER_TRACKING_POLL_JOB_NAME, data: {} },
+  );
+  console.log(`Scheduled courier tracking poll (${COURIER_TRACKING_POLL_CRON})`);
 
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`Received ${signal}, shutting down...`);

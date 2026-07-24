@@ -144,6 +144,17 @@ export async function upsertOrderFromShopify(
   return { orderId, isNew: !existing };
 }
 
+/**
+ * Replaces `order_items` for a Shopify order. Previously this deleted every
+ * existing row FIRST, then did variant lookups and the insert -- if the
+ * insert failed partway (a real, observed failure mode: variant lookup or
+ * insert errors after the delete already committed), the order was left
+ * with zero line items. Now the new rows are read/built and inserted
+ * FIRST, and only the now-stale old rows (tracked by id before the insert)
+ * are deleted afterward -- a failure here leaves old+new rows briefly
+ * coexisting (extra data, safely re-runnable) rather than losing every
+ * line item on the order.
+ */
 async function replaceOrderItems(
   supabase: SupabaseClient,
   orderId: string,
@@ -151,14 +162,22 @@ async function replaceOrderItems(
 ): Promise<void> {
   const lineItems = order.line_items ?? [];
 
-  const { error: deleteError } = await supabase
+  const { data: existingItems, error: existingError } = await supabase
     .from("order_items")
-    .delete()
+    .select("id")
     .eq("order_id", orderId);
-  if (deleteError) {
-    throw new Error(`clear order_items failed: ${deleteError.message}`);
+  if (existingError) {
+    throw new Error(`load existing order_items failed: ${existingError.message}`);
   }
-  if (lineItems.length === 0) return;
+  const staleIds = (existingItems ?? []).map((row) => (row as { id: string }).id);
+
+  if (lineItems.length === 0) {
+    if (staleIds.length > 0) {
+      const { error: deleteError } = await supabase.from("order_items").delete().in("id", staleIds);
+      if (deleteError) throw new Error(`clear order_items failed: ${deleteError.message}`);
+    }
+    return;
+  }
 
   const variantIds = lineItems
     .map((item) => toIdString(item.variant_id))
@@ -194,6 +213,13 @@ async function replaceOrderItems(
   const { error: insertError } = await supabase.from("order_items").insert(rows);
   if (insertError) {
     throw new Error(`insert order_items failed: ${insertError.message}`);
+  }
+
+  if (staleIds.length > 0) {
+    const { error: deleteError } = await supabase.from("order_items").delete().in("id", staleIds);
+    if (deleteError) {
+      throw new Error(`clear stale order_items failed: ${deleteError.message}`);
+    }
   }
 }
 

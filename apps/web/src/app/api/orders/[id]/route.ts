@@ -127,15 +127,15 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 
   let shippingFee = Number(order.shipping_fee ?? 0);
   if ("shipping_fee" in body) {
-    if (typeof body.shipping_fee !== "number" || body.shipping_fee < 0) {
-      return apiError(400, "INVALID_BODY", "'shipping_fee' must be a non-negative number.");
+    if (typeof body.shipping_fee !== "number" || !Number.isFinite(body.shipping_fee) || body.shipping_fee < 0) {
+      return apiError(400, "INVALID_BODY", "'shipping_fee' must be a non-negative finite number.");
     }
     shippingFee = body.shipping_fee;
   }
   let discount = Number(order.discount ?? 0);
   if ("discount" in body) {
-    if (typeof body.discount !== "number" || body.discount < 0) {
-      return apiError(400, "INVALID_BODY", "'discount' must be a non-negative number.");
+    if (typeof body.discount !== "number" || !Number.isFinite(body.discount) || body.discount < 0) {
+      return apiError(400, "INVALID_BODY", "'discount' must be a non-negative finite number.");
     }
     discount = body.discount;
   }
