@@ -9,6 +9,7 @@ import {
 } from "@fabble/shared";
 
 import { getConnectedLeopardsCredentials, verifyLeopardsPushSecret } from "@/lib/couriers/leopards";
+import { releaseInventoryOnReturn } from "@/lib/inventory";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -120,6 +121,12 @@ export async function POST(request: Request) {
     const targetOrderStatus = SHIPMENT_TO_ORDER_STATUS[status];
     if (order && targetOrderStatus && canTransitionOrderStatus(order.status, targetOrderStatus)) {
       await supabase.from("orders").update({ status: targetOrderStatus }).eq("id", order.id);
+      // The committed-inventory hold placed at confirm-time is never
+      // released except on cancel -- a courier-confirmed return means the
+      // stock is physically back, so release it here too.
+      if (targetOrderStatus === "returned") {
+        await releaseInventoryOnReturn(supabase, order.id);
+      }
     }
 
     await supabase.from("order_timeline").insert({

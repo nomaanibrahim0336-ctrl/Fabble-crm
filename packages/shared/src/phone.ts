@@ -17,6 +17,8 @@
  *       `923XXXXXXXXX`    country code without `+`, 12 digits
  *       `+923XXXXXXXXX`   already E.164
  *       `00923XXXXXXXXX`  international dialing prefix, 14 digits
+ *       `+9203XXXXXXXXX`  country code with the local trunk `0` kept (a
+ *                         common real typing mistake, e.g. "+92-0300-...")
  *   - PK landlines (e.g. `021...` Karachi) are NOT mobile numbers and are
  *     rejected — the identity key is a WhatsApp-capable mobile number.
  *   - Inputs with an explicit non-PK country code (`+`) are passed through
@@ -26,6 +28,18 @@
 
 /** Generic E.164 sanity check: 8–15 digits, no leading zero. */
 const GENERIC_E164_DIGITS_REGEX = /^[1-9]\d{7,14}$/;
+
+/**
+ * Strips a spurious local trunk `0` kept after the `92` country code (e.g.
+ * a customer typing `+92-0300-1234567` instead of `+92-300-1234567` —
+ * common enough in practice that rejecting it outright silently breaks
+ * identity resolution for real customers). Only strips when doing so
+ * yields a plausible 10-digit mobile subscriber number; otherwise returns
+ * the input unchanged so the existing length check still rejects it.
+ */
+function stripLeadingTrunkZero(rest: string): string {
+  return rest.length === 11 && rest.startsWith("03") ? rest.slice(1) : rest;
+}
 
 /**
  * Normalizes a raw phone string to E.164. Returns `null` for clearly
@@ -57,20 +71,20 @@ export function normalizePhone(
   // the local `0` prefix.
   if (digits.startsWith("0092")) {
     // 00 92 3XXXXXXXXX → 14 digits total
-    const rest = digits.slice(4);
+    const rest = stripLeadingTrunkZero(digits.slice(4));
     return rest.length === 10 && rest.startsWith("3") ? `+92${rest}` : null;
   }
 
   if (digits.startsWith("92") && !hasPlus) {
     // 92 3XXXXXXXXX → 12 digits total (no `+` typed)
-    const rest = digits.slice(2);
+    const rest = stripLeadingTrunkZero(digits.slice(2));
     return rest.length === 10 && rest.startsWith("3") ? `+92${rest}` : null;
   }
 
   if (hasPlus) {
     if (digits.startsWith("92")) {
       // +92 3XXXXXXXXX
-      const rest = digits.slice(2);
+      const rest = stripLeadingTrunkZero(digits.slice(2));
       return rest.length === 10 && rest.startsWith("3") ? `+92${rest}` : null;
     }
     // Explicit foreign country code: pass through when E.164-plausible.

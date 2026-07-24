@@ -84,5 +84,13 @@ export const ORDER_CHANNEL_LABELS: Record<OrderChannel, string> = {
   manual: "Manual",
 };
 
-/** Statuses for which cancelling should release committed inventory (committed on `confirmed`). */
-export const INVENTORY_COMMITTED_STATUSES: OrderStatus[] = ["confirmed", "packed"];
+/**
+ * Statuses for which cancelling should release committed inventory
+ * (committed on `confirmed`, never released again until cancel/return —
+ * booking a courier does not touch inventory). Must cover every status
+ * `ORDER_STATUS_TRANSITIONS` allows a direct `cancelled` transition from,
+ * or a cancel from that status silently leaks the committed hold forever:
+ * `booked: [...,"cancelled"]` and `failed_attempt: [...,"cancelled"]` are
+ * both legal per the transition map above, in addition to `confirmed`/`packed`.
+ */
+export const INVENTORY_COMMITTED_STATUSES: OrderStatus[] = ["confirmed", "packed", "booked", "failed_attempt"];

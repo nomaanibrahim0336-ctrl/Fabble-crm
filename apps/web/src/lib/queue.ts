@@ -93,7 +93,16 @@ export function getAutomationsQueue(): Queue<AutomationTriggerJob> {
  */
 export async function enqueueAutomationTrigger(job: AutomationTriggerJob): Promise<void> {
   try {
-    await getAutomationsQueue().add(job.trigger, job, AUTOMATION_JOB_OPTIONS);
+    // A deterministic jobId means a route/webhook handler that fires the
+    // same trigger for the same entity twice (a retried webhook, a
+    // double-submitted request) enqueues the job at most once while it's
+    // still waiting/active in the queue, instead of silently duplicating
+    // every action the rule runs (e.g. sending the same WhatsApp template
+    // twice).
+    const jobId = job.ruleId
+      ? `${job.trigger}:resume:${job.ruleId}:${job.entityId}:${job.actionIndex ?? 0}`
+      : `${job.trigger}:${job.entityId}`;
+    await getAutomationsQueue().add(job.trigger, job, { ...AUTOMATION_JOB_OPTIONS, jobId });
   } catch (error) {
     console.error(
       JSON.stringify({

@@ -5,7 +5,8 @@ import { canTransitionOrderStatus, type OrderStatus, type ShipmentStatus } from 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
 import { getConnectedPostExClient } from "@/lib/couriers/postex";
-import { createClient } from "@/lib/supabase/server";
+import { releaseInventoryOnReturn } from "@/lib/inventory";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,7 @@ interface SyncOutcome {
  */
 async function reconcileCourierShipments(
   supabase: SupabaseClient,
+  admin: SupabaseClient,
   courier: string,
   byCn: Map<string, LatestStatus>,
   actorId: string,
@@ -77,6 +79,12 @@ async function reconcileCourierShipments(
     const targetOrderStatus = SHIPMENT_TO_ORDER_STATUS[latest.status];
     if (order && targetOrderStatus && canTransitionOrderStatus(order.status as OrderStatus, targetOrderStatus)) {
       await supabase.from("orders").update({ status: targetOrderStatus }).eq("id", order.id);
+      // The committed-inventory hold placed at confirm-time is never
+      // released except on cancel -- a courier-confirmed return means the
+      // stock is physically back, so release it here too.
+      if (targetOrderStatus === "returned") {
+        await releaseInventoryOnReturn(admin, order.id);
+      }
     }
 
     await supabase.from("order_timeline").insert({
@@ -104,6 +112,7 @@ export async function POST() {
   if (!check.ok) return check.response;
 
   const supabase = createClient();
+  const admin = createAdminClient();
   const fromDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const toDate = new Date().toISOString().slice(0, 10);
 
@@ -114,7 +123,7 @@ export async function POST() {
     try {
       const statuses = await leopards.getLastStatusByDateRange(fromDate, toDate);
       const byCn = new Map(statuses.map((s) => [s.cnNumber, s]));
-      outcomes.push(await reconcileCourierShipments(supabase, "leopards", byCn, check.auth.user.id));
+      outcomes.push(await reconcileCourierShipments(supabase, admin, "leopards", byCn, check.auth.user.id));
     } catch (err) {
       outcomes.push({
         courier: "leopards",
@@ -130,7 +139,7 @@ export async function POST() {
     try {
       const statuses = await postex.listOrders(fromDate, toDate);
       const byCn = new Map(statuses.map((s) => [s.trackingNumber, s]));
-      outcomes.push(await reconcileCourierShipments(supabase, "postex", byCn, check.auth.user.id));
+      outcomes.push(await reconcileCourierShipments(supabase, admin, "postex", byCn, check.auth.user.id));
     } catch (err) {
       outcomes.push({
         courier: "postex",

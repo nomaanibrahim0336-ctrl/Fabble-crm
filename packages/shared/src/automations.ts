@@ -113,6 +113,21 @@ function valuesEqual(expected: unknown, actual: unknown): boolean {
   if (typeof expected === "string" && typeof actual === "string") {
     return expected.toLowerCase() === actual.toLowerCase();
   }
+  // A rule's `conditions` jsonb is authored through a web form and can end
+  // up storing a numeric-looking value as a string (e.g. {"total": "1999"})
+  // while the real trigger context supplies a genuine number
+  // (order.total === 1999) -- without this coercion the condition silently
+  // never matches and the rule quietly never fires, with no error anywhere.
+  if (
+    (typeof expected === "number" && typeof actual === "string") ||
+    (typeof expected === "string" && typeof actual === "number")
+  ) {
+    const expectedNum = Number(expected);
+    const actualNum = Number(actual);
+    if (!Number.isNaN(expectedNum) && !Number.isNaN(actualNum)) {
+      return expectedNum === actualNum;
+    }
+  }
   return expected === actual;
 }
 

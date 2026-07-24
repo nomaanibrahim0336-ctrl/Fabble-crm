@@ -32,7 +32,10 @@ export async function dispatchShopifyTopic(
       if (isNew && automationsQueue) {
         const job: AutomationTriggerJob = { trigger: "order.created", entityId: orderId };
         try {
-          await automationsQueue.add(job.trigger, job, AUTOMATION_JOB_OPTIONS);
+          await automationsQueue.add(job.trigger, job, {
+            ...AUTOMATION_JOB_OPTIONS,
+            jobId: `${job.trigger}:${orderId}`,
+          });
         } catch (error) {
           log("error", "failed to enqueue order.created automation trigger", {
             orderId,

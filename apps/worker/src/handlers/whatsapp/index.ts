@@ -162,8 +162,14 @@ async function processInboundMessage(
       source: "whatsapp",
     });
   } catch (error) {
+    // Previously logged and returned here, which let the job -- and the
+    // webhook_events row -- report success even though the inbound message
+    // was never stored (a silent, permanent data-loss path). Rethrow so the
+    // job fails, BullMQ retries, and a persistent failure surfaces in
+    // webhook_events.status='failed' instead of a false 'processed'.
+    // upsertCustomerByIdentity is idempotent, so retrying is safe.
     log("error", "failed to resolve customer identity for inbound whatsapp message", { error: errMsg(error) });
-    return;
+    throw error;
   }
 
   const sentAt = message.timestamp ? new Date(Number(message.timestamp) * 1000).toISOString() : new Date().toISOString();
@@ -216,7 +222,11 @@ async function processInboundMessage(
     { onConflict: "external_message_id", ignoreDuplicates: true },
   );
   if (error) {
+    // Same reasoning as the identity-resolution catch above: rethrow so
+    // this doesn't silently report as processed. The upsert's
+    // ignoreDuplicates:true already makes a retry safe.
     log("error", "failed to insert inbound whatsapp message", { error: error.message });
+    throw new Error(error.message);
   }
 }
 

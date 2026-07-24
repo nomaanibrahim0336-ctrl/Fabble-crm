@@ -95,8 +95,30 @@ async function processAutomationTrigger(
     .eq("is_active", true)
     .returns<AutomationRuleRow[]>();
   if (error) throw new Error(error.message);
+  if (!rules || rules.length === 0) return;
 
-  for (const rule of rules ?? []) {
+  // Idempotency guard against BullMQ redelivering this exact job (a stalled
+  // job after a worker crash mid-execution, not a normal retry -- in-band
+  // action failures are caught below and logged without rethrowing, so
+  // `attempts` never actually replays a job that ran to completion). Without
+  // this, a redelivered job re-runs every rule's actions from the start,
+  // including `send_wa_template`, which mints a fresh message row and
+  // duplicate send each time. A rule that already has ANY logged run
+  // (success/failed/skipped) for this entity is treated as already handled.
+  const { data: existingRuns, error: existingRunsError } = await supabase
+    .from("automation_runs")
+    .select("rule_id")
+    .eq("entity_id", entityId)
+    .in(
+      "rule_id",
+      rules.map((r) => r.id),
+    )
+    .returns<{ rule_id: string }[]>();
+  if (existingRunsError) throw new Error(existingRunsError.message);
+  const alreadyRanRuleIds = new Set((existingRuns ?? []).map((r) => r.rule_id));
+
+  for (const rule of rules) {
+    if (alreadyRanRuleIds.has(rule.id)) continue;
     if (!matchesAutomationConditions(rule.conditions, context)) {
       await logRun(supabase, rule.id, entityId, "skipped", { reason: "conditions_not_met" });
       continue;
@@ -131,6 +153,7 @@ async function runRuleActions(
       await automationsQueue.add(`${rule.trigger}:resume`, resumeJob, {
         ...AUTOMATION_JOB_OPTIONS,
         delay: delayMs,
+        jobId: `${rule.trigger}:resume:${rule.id}:${entityId}:${i + 1}`,
       });
       return;
     }
@@ -210,7 +233,7 @@ async function runNoConfirmationScan(
   for (const order of orders ?? []) {
     if (alreadyRunIds.has(order.id)) continue;
     const job: AutomationTriggerJob = { trigger: "order.no_confirmation_24h", entityId: order.id };
-    await automationsQueue.add(job.trigger, job, AUTOMATION_JOB_OPTIONS);
+    await automationsQueue.add(job.trigger, job, { ...AUTOMATION_JOB_OPTIONS, jobId: `${job.trigger}:${order.id}` });
   }
 }
 
@@ -242,7 +265,7 @@ async function runCartAbandonedScan(
 
   for (const checkout of checkouts ?? []) {
     const job: AutomationTriggerJob = { trigger: "cart.abandoned", entityId: checkout.id };
-    await automationsQueue.add(job.trigger, job, AUTOMATION_JOB_OPTIONS);
+    await automationsQueue.add(job.trigger, job, { ...AUTOMATION_JOB_OPTIONS, jobId: `${job.trigger}:${checkout.id}` });
     await supabase.from("checkouts").update({ recovery_sent_at: new Date().toISOString() }).eq("id", checkout.id);
   }
 }

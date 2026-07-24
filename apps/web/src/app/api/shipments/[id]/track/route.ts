@@ -7,7 +7,8 @@ import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
 import { getConnectedPostExClient } from "@/lib/couriers/postex";
 import { getConnectedTCSClient } from "@/lib/couriers/tcs";
 import { getConnectedTraxClient } from "@/lib/couriers/trax";
-import { createClient } from "@/lib/supabase/server";
+import { releaseInventoryOnReturn } from "@/lib/inventory";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -106,6 +107,12 @@ export async function POST(_request: Request, { params }: RouteContext) {
     const targetOrderStatus = SHIPMENT_TO_ORDER_STATUS[latest.status];
     if (order && targetOrderStatus && canTransitionOrderStatus(order.status as OrderStatus, targetOrderStatus)) {
       await supabase.from("orders").update({ status: targetOrderStatus }).eq("id", order.id);
+      // The committed-inventory hold placed at confirm-time is never
+      // released except on cancel -- a courier-confirmed return means the
+      // stock is physically back, so release it here too.
+      if (targetOrderStatus === "returned") {
+        await releaseInventoryOnReturn(createAdminClient(), order.id);
+      }
     }
 
     await supabase.from("order_timeline").insert({

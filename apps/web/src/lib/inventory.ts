@@ -50,3 +50,27 @@ export async function adjustCommittedInventory(
   }
   return { error: null };
 }
+
+/**
+ * Releases the committed-inventory hold for every item on an order once its
+ * shipment is confirmed returned by the courier. Nothing else in the
+ * codebase ever releases the hold placed at confirm-time except cancelling
+ * (`adjustCommittedInventory` via the cancel/delete routes) — a `returning
+ * -> returned` transition previously left the hold in place forever, even
+ * though the physical stock is back in hand. Pass the service-role client —
+ * RLS restricts `inventory_levels` writes to owner/manager.
+ */
+export async function releaseInventoryOnReturn(admin: SupabaseClient, orderId: string): Promise<{ error: string | null }> {
+  const { data: items, error: itemsError } = await admin
+    .from("order_items")
+    .select("variant_id, quantity")
+    .eq("order_id", orderId);
+  if (itemsError) return { error: itemsError.message };
+
+  return adjustCommittedInventory(
+    admin,
+    (items ?? [])
+      .filter((item) => item.variant_id)
+      .map((item) => ({ variantId: item.variant_id as string, delta: -item.quantity })),
+  );
+}

@@ -91,6 +91,24 @@ test("rejects implausible + numbers", () => {
   assert.equal(normalizePhone("+1234567890123456"), null); // > 15 digits
 });
 
+test("strips a spurious local trunk 0 kept after the 92 country code (real typing mistake)", () => {
+  // Bug found by this session's foundation audit: a customer typing the
+  // country code AND keeping the local "0" (e.g. "+92-0300-...", a very
+  // common real Pakistani typing pattern) previously returned null instead
+  // of normalizing -- silently breaking identity resolution for a real
+  // customer with no other channel id.
+  assert.equal(normalizePhone("+92 0300 1234567"), E164);
+  assert.equal(normalizePhone("92-0300-1234567"), E164);
+  assert.equal(normalizePhone("0092 0300 1234567"), E164);
+  assert.equal(normalizePhone("+920300 1234 567"), E164);
+});
+
+test("does not over-strip a genuinely too-long 92-prefixed number", () => {
+  // "9230012345678" is 92 + 11 real subscriber digits (not a trunk-zero
+  // typo, since it doesn't start with 0) -- must still be rejected.
+  assert.equal(normalizePhone("9230012345678"), null);
+});
+
 test("explicit defaultCountry='PK' behaves the same", () => {
   assert.equal(normalizePhone("03001234567", "PK"), E164);
 });
