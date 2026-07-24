@@ -1,5 +1,6 @@
 import { Worker, type Processor, type Queue } from "bullmq";
 import type IORedis from "ioredis";
+import * as Sentry from "@sentry/node";
 import {
   createTraceId,
   log,
@@ -254,6 +255,18 @@ export function registerWorkers(
     });
     worker.on("failed", (job, err) => {
       console.error(`[${worker.name}] job ${job?.id ?? "?"} failed:`, err);
+      // One integration point covers every queue's every job failure --
+      // real error tracking for the worker (previously nothing existed
+      // here). `job.attemptsMade`/`job.opts.attempts` distinguishes a
+      // final failure from one that will still retry.
+      Sentry.captureException(err, {
+        tags: { queue: worker.name, jobName: job?.name },
+        extra: {
+          jobId: job?.id,
+          attemptsMade: job?.attemptsMade,
+          maxAttempts: job?.opts?.attempts,
+        },
+      });
     });
   }
 

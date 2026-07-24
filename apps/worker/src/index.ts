@@ -1,3 +1,7 @@
+// MUST be the first import -- see instrument.ts for why.
+import "./instrument";
+
+import * as Sentry from "@sentry/node";
 import {
   APP_NAME,
   AUTOMATION_NO_CONFIRMATION_SCAN_CRON,
@@ -119,5 +123,9 @@ async function main(): Promise<void> {
 
 main().catch((err) => {
   console.error("Worker failed to start:", err);
-  process.exit(1);
+  Sentry.captureException(err);
+  // Sentry's Node SDK sends events over the network asynchronously; give
+  // it a moment to flush before the process exits, or a fatal startup
+  // error (the case that matters most) would silently never be reported.
+  void Sentry.close(2_000).finally(() => process.exit(1));
 });
