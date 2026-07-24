@@ -17,6 +17,7 @@ import { Queue } from "bullmq";
 import IORedis from "ioredis";
 import {
   AUTOMATION_JOB_OPTIONS,
+  log,
   QUEUE_NAMES,
   type AutomationTriggerJob,
   type SyncJob,
@@ -47,9 +48,7 @@ function getConnection(): IORedis {
       connectTimeout: 5_000,
     });
     globalRef.__fabbleQueueConnection.on("error", (err) => {
-      console.error(
-        JSON.stringify({ at: "queue.redis", level: "error", message: err.message }),
-      );
+      log("error", "queue.redis", err.message);
     });
   }
   return globalRef.__fabbleQueueConnection;
@@ -104,14 +103,9 @@ export async function enqueueAutomationTrigger(job: AutomationTriggerJob): Promi
       : `${job.trigger}:${job.entityId}`;
     await getAutomationsQueue().add(job.trigger, job, { ...AUTOMATION_JOB_OPTIONS, jobId });
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        at: "queue.automations",
-        level: "error",
-        message: "failed to enqueue automation trigger",
-        trigger: job.trigger,
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    );
+    log("error", "queue.automations", "failed to enqueue automation trigger", {
+      trigger: job.trigger,
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 }

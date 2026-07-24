@@ -15,6 +15,7 @@
  */
 
 import IORedis from "ioredis";
+import { log } from "@fabble/shared";
 
 interface RateLimitGlobal {
   __fabbleRateLimitConnection?: IORedis;
@@ -34,13 +35,10 @@ function getConnection(): IORedis | null {
     // Warn loudly, once per process, so this shows up in deploy logs.
     if (!globalRef.__fabbleRateLimitMissingUrlWarned) {
       globalRef.__fabbleRateLimitMissingUrlWarned = true;
-      console.error(
-        JSON.stringify({
-          at: "rate-limit.config",
-          level: "error",
-          message:
-            "REDIS_URL is not set -- rate limiting on all public webhook/inbound endpoints is DISABLED. This is expected in local dev only; set REDIS_URL in every deployed environment.",
-        }),
+      log(
+        "error",
+        "rate-limit.config",
+        "REDIS_URL is not set -- rate limiting on all public webhook/inbound endpoints is DISABLED. This is expected in local dev only; set REDIS_URL in every deployed environment.",
       );
     }
     return null;
@@ -53,7 +51,7 @@ function getConnection(): IORedis | null {
       lazyConnect: false,
     });
     globalRef.__fabbleRateLimitConnection.on("error", (err) => {
-      console.error(JSON.stringify({ at: "rate-limit.redis", level: "error", message: err.message }));
+      log("error", "rate-limit.redis", err.message);
     });
   }
   return globalRef.__fabbleRateLimitConnection;
@@ -119,14 +117,7 @@ export async function checkRateLimit(
     }
     return { allowed: true };
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        at: "rate-limit.check",
-        level: "error",
-        message: error instanceof Error ? error.message : String(error),
-        scope,
-      }),
-    );
+    log("error", "rate-limit.check", error instanceof Error ? error.message : String(error), { scope });
     return { allowed: true };
   }
 }

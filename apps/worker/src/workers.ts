@@ -1,6 +1,8 @@
 import { Worker, type Processor, type Queue } from "bullmq";
 import type IORedis from "ioredis";
 import {
+  createTraceId,
+  log,
   QUEUE_NAMES,
   SYNC_JOB_OPTIONS,
   syncJobName,
@@ -50,6 +52,7 @@ function createProcessWebhookIngest(
   automationsQueue: Queue<AutomationQueueJob>,
 ): Processor<WebhookIngestJob> {
   return async (job) => {
+    const traceId = createTraceId();
     const supabase = getServiceClient();
     const { webhookEventId } = job.data;
 
@@ -62,19 +65,14 @@ function createProcessWebhookIngest(
       throw new Error(`load webhook_events row failed: ${loadError.message}`);
     }
     if (!event) {
-      console.warn(
-        JSON.stringify({
-          at: "worker.webhook-ingest",
-          level: "warn",
-          message: "webhook_events row not found, skipping",
-          webhookEventId,
-        }),
-      );
+      log("warn", "worker.webhook-ingest", "webhook_events row not found, skipping", { traceId, webhookEventId });
       return;
     }
     if (event.status === "processed") {
       return;
     }
+
+    log("info", "worker.webhook-ingest", "processing", { traceId, webhookEventId: event.id, provider: event.provider, topic: event.topic });
 
     await supabase
       .from("webhook_events")
@@ -85,12 +83,15 @@ function createProcessWebhookIngest(
       await dispatchWebhookEvent(event.provider, event.topic ?? "", event.payload, supabase, automationsQueue);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      log("error", "worker.webhook-ingest", "failed", { traceId, webhookEventId: event.id, provider: event.provider, error: message });
       await supabase
         .from("webhook_events")
         .update({ status: "failed", error: message })
         .eq("id", event.id);
       throw error;
     }
+
+    log("info", "worker.webhook-ingest", "processed", { traceId, webhookEventId: event.id, provider: event.provider });
 
     await supabase
       .from("webhook_events")
@@ -133,14 +134,7 @@ function createProcessSyncJob(syncJobsQueue: Queue<SyncQueueJob>): Processor<Syn
           SYNC_JOB_OPTIONS,
         );
       }
-      console.log(
-        JSON.stringify({
-          at: "worker.sync-jobs",
-          level: "info",
-          message: "reconcile scan enqueued jobs",
-          count: rows?.length ?? 0,
-        }),
-      );
+      log("info", "worker.sync-jobs", "reconcile scan enqueued jobs", { count: rows?.length ?? 0 });
       return;
     }
 
@@ -168,14 +162,7 @@ function createProcessSyncJob(syncJobsQueue: Queue<SyncQueueJob>): Processor<Syn
           SYNC_JOB_OPTIONS,
         );
       }
-      console.log(
-        JSON.stringify({
-          at: "worker.sync-jobs",
-          level: "info",
-          message: `${kind} enqueued jobs`,
-          count: rows?.length ?? 0,
-        }),
-      );
+      log("info", "worker.sync-jobs", `${kind} enqueued jobs`, { count: rows?.length ?? 0 });
       return;
     }
 
@@ -187,14 +174,7 @@ function createProcessSyncJob(syncJobsQueue: Queue<SyncQueueJob>): Processor<Syn
         if (mode === "backfill" || mode === "reconcile") {
           await runShopifySync(supabase, integrationId, mode);
         } else {
-          console.warn(
-            JSON.stringify({
-              at: "worker.sync-jobs",
-              level: "warn",
-              message: "unhandled shopify sync mode, marking processed",
-              mode,
-            }),
-          );
+          log("warn", "worker.sync-jobs", "unhandled shopify sync mode, marking processed", { mode });
         }
         return;
       case "meta_ads":
@@ -203,26 +183,14 @@ function createProcessSyncJob(syncJobsQueue: Queue<SyncQueueJob>): Processor<Syn
         } else if (mode === "token-refresh") {
           await runMetaTokenRefresh(supabase, integrationId);
         } else {
-          console.warn(
-            JSON.stringify({
-              at: "worker.sync-jobs",
-              level: "warn",
-              message: "unhandled meta_ads sync mode, marking processed",
-              mode,
-            }),
-          );
+          log("warn", "worker.sync-jobs", "unhandled meta_ads sync mode, marking processed", { mode });
         }
         return;
       default:
-        console.warn(
-          JSON.stringify({
-            at: "worker.sync-jobs",
-            level: "warn",
-            message: "unhandled sync-jobs provider, marking processed",
-            provider,
-            mode,
-          }),
-        );
+        log("warn", "worker.sync-jobs", "unhandled sync-jobs provider, marking processed", {
+          provider,
+          mode,
+        });
         return;
     }
   };
