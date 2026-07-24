@@ -18,13 +18,33 @@ import IORedis from "ioredis";
 
 interface RateLimitGlobal {
   __fabbleRateLimitConnection?: IORedis;
+  __fabbleRateLimitMissingUrlWarned?: boolean;
 }
 
 const globalRef = globalThis as unknown as RateLimitGlobal;
 
 function getConnection(): IORedis | null {
   const url = process.env.REDIS_URL;
-  if (!url) return null;
+  if (!url) {
+    // Fails open by design when Redis is unreachable (see the module
+    // header) -- but silently doing the same when REDIS_URL is simply
+    // never configured in a deployment is a real operational risk with no
+    // observability: every public webhook/inbound endpoint's rate
+    // limiting is then permanently disabled with nothing surfacing it.
+    // Warn loudly, once per process, so this shows up in deploy logs.
+    if (!globalRef.__fabbleRateLimitMissingUrlWarned) {
+      globalRef.__fabbleRateLimitMissingUrlWarned = true;
+      console.error(
+        JSON.stringify({
+          at: "rate-limit.config",
+          level: "error",
+          message:
+            "REDIS_URL is not set -- rate limiting on all public webhook/inbound endpoints is DISABLED. This is expected in local dev only; set REDIS_URL in every deployed environment.",
+        }),
+      );
+    }
+    return null;
+  }
   if (!globalRef.__fabbleRateLimitConnection) {
     globalRef.__fabbleRateLimitConnection = new IORedis(url, {
       maxRetriesPerRequest: 1,

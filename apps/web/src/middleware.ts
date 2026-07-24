@@ -9,12 +9,14 @@ import { NextResponse, type NextRequest } from "next/server";
  *   spec section 8 error shape (API routes).
  * - Authenticated users visiting /login or /signup are sent to /.
  *
- * Public paths: /login, /signup and the signature-verified webhook
- * receivers (/api/webhooks/*, /api/inbound/*).
+ * Public paths: /login, /signup, the signature-verified webhook
+ * receivers (/api/webhooks/*, /api/inbound/*), and the health/readiness
+ * probes (/api/health, /api/ready) a load balancer/orchestrator hits with
+ * no session.
  */
 
 const AUTH_PAGES = ["/login", "/signup"];
-const PUBLIC_PAGES = ["/privacy"];
+const PUBLIC_PAGES = ["/privacy", "/api/health", "/api/ready"];
 const PUBLIC_API_PREFIXES = ["/api/webhooks/", "/api/inbound/"];
 
 function isPublicPath(pathname: string): boolean {
