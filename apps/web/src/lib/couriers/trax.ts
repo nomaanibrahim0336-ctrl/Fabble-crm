@@ -7,6 +7,8 @@ import {
 } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { courierFetch } from "./http";
+
 const TRAX_BASE_URL = "https://api.trax.com.pk/api/v1";
 
 interface TraxCredentials {
@@ -45,7 +47,7 @@ export class TraxClient {
   constructor(private readonly apiKey: string) {}
 
   private async request<T>(path: string, init: { method: "GET" | "POST"; body?: unknown }): Promise<T> {
-    const response = await fetch(`${TRAX_BASE_URL}${path}`, {
+    const response = await courierFetch("Trax", `${TRAX_BASE_URL}${path}`, {
       method: init.method,
       headers: {
         "Content-Type": "application/json",

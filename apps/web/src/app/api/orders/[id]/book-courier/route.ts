@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canTransitionOrderStatus } from "@fabble/shared";
+import { canTransitionOrderStatus, codCollectAmount } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import {
@@ -62,7 +62,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   // other payment method (bank transfer / card / easypaisa / jazzcash), the
   // customer has already paid, so the courier's collect-amount must be 0 —
   // otherwise the rider would try to collect the full order total again.
-  const codAmount = order.payment_method === "cod" ? Number(order.total ?? 0) : 0;
+  const codAmount = codCollectAmount(order);
 
   if (!canTransitionOrderStatus(order.status, "booked")) {
     return apiError(409, "INVALID_TRANSITION", `Order in status '${order.status}' cannot be booked.`);

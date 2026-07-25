@@ -7,6 +7,8 @@ import {
 } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { courierFetch } from "./http";
+
 const TCS_AUTH_URL = "https://apicodphase1.tcscourier.com/auth/v1/token";
 const TCS_BASE_URL = "https://apicodphase1.tcscourier.com/ecom/v1";
 
@@ -57,7 +59,7 @@ export class TCSClient {
       return this.accessToken;
     }
 
-    const response = await fetch(TCS_AUTH_URL, {
+    const response = await courierFetch("TCS", TCS_AUTH_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -81,7 +83,7 @@ export class TCSClient {
 
   private async request<T>(path: string, init: { method: "GET" | "POST"; body?: unknown }): Promise<T> {
     const token = await this.getAccessToken();
-    const response = await fetch(`${TCS_BASE_URL}${path}`, {
+    const response = await courierFetch("TCS", `${TCS_BASE_URL}${path}`, {
       method: init.method,
       headers: {
         "Content-Type": "application/json",

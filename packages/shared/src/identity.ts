@@ -95,6 +95,14 @@ const CUSTOMER_COLUMNS = `id, ${MERGE_COLUMNS.join(", ")}`;
 /** Postgres unique-violation SQLSTATE. */
 const UNIQUE_VIOLATION = "23505";
 
+/**
+ * Maximum `mergeInto` phone-collision recursions. One is sufficient by
+ * construction (the retry drops the phone, so it cannot collide again);
+ * this is a guard against a future refactor silently making the recursion
+ * unbounded, not a limit the current code is expected to approach.
+ */
+const MAX_MERGE_DEPTH = 1;
+
 function clean(value: string | null | undefined): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -239,7 +247,19 @@ async function mergeInto(
   supabase: SupabaseLikeClient,
   existing: CustomerRow,
   incoming: Record<MergeColumn, string | null>,
+  depth = 0,
 ): Promise<string> {
+  // The phone-collision branch below recurses. That recursion is bounded at
+  // one level by construction -- it re-calls with `phone: null`, so the
+  // retry cannot raise the same unique violation again -- but nothing
+  // asserted that invariant, leaving a future refactor free to reintroduce
+  // unbounded recursion with no test to catch it. Fail loudly instead of
+  // spinning.
+  if (depth > MAX_MERGE_DEPTH) {
+    throw new Error(
+      `upsertCustomerByIdentity: merge recursion exceeded depth ${MAX_MERGE_DEPTH} for customer ${existing.id} -- phone-collision resolution is not converging.`,
+    );
+  }
   const patch: Partial<Record<MergeColumn, string>> = {};
   for (const column of MERGE_COLUMNS) {
     const value = incoming[column];
@@ -264,7 +284,7 @@ async function mergeInto(
         const { phone: _phone, ...rest } = patch;
         if (Object.keys(rest).length > 0) {
           // Re-apply fill-missing against the owner row.
-          return mergeInto(supabase, owner, { ...incoming, phone: null });
+          return mergeInto(supabase, owner, { ...incoming, phone: null }, depth + 1);
         }
         return owner.id;
       }

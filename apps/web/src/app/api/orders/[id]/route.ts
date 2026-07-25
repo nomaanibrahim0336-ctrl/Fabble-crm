@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { INVENTORY_COMMITTED_STATUSES, type OrderStatus } from "@fabble/shared";
+import {
+  computeOrderTotals,
+  INVENTORY_COMMITTED_STATUSES,
+  validateDiscount,
+  type OrderStatus,
+} from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { adjustCommittedInventory } from "@/lib/inventory";
@@ -258,21 +263,33 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     const { error: insertItemsError } = await admin.from("order_items").insert(orderItems);
     if (insertItemsError) return apiError(500, "DB_ERROR", insertItemsError.message);
 
-    const subtotal = Math.round(orderItems.reduce((sum, item) => sum + item.total, 0) * 100) / 100;
-    update.subtotal = subtotal;
-    update.shipping_fee = shippingFee;
-    update.discount = discount;
-    update.total = Math.round((subtotal + shippingFee - discount) * 100) / 100;
+    const totals = computeOrderTotals({
+      lineTotals: orderItems.map((item) => item.total),
+      shippingFee,
+      discount,
+    });
+    const discountError = validateDiscount(discount, totals.subtotal, shippingFee);
+    if (discountError) return apiError(400, "INVALID_BODY", discountError);
+    update.subtotal = totals.subtotal;
+    update.shipping_fee = totals.shippingFee;
+    update.discount = totals.discount;
+    update.total = totals.total;
   } else if ("shipping_fee" in body || "discount" in body) {
     const { data: currentItems, error: currentItemsError } = await supabase
       .from("order_items")
       .select("total")
       .eq("order_id", order.id);
     if (currentItemsError) return apiError(500, "DB_ERROR", currentItemsError.message);
-    const subtotal = Math.round((currentItems ?? []).reduce((sum, item) => sum + Number(item.total ?? 0), 0) * 100) / 100;
-    update.shipping_fee = shippingFee;
-    update.discount = discount;
-    update.total = Math.round((subtotal + shippingFee - discount) * 100) / 100;
+    const totals = computeOrderTotals({
+      lineTotals: (currentItems ?? []).map((item) => Number(item.total ?? 0)),
+      shippingFee,
+      discount,
+    });
+    const discountError = validateDiscount(discount, totals.subtotal, shippingFee);
+    if (discountError) return apiError(400, "INVALID_BODY", discountError);
+    update.shipping_fee = totals.shippingFee;
+    update.discount = totals.discount;
+    update.total = totals.total;
   }
 
   const { data: updated, error: updateError } = await supabase

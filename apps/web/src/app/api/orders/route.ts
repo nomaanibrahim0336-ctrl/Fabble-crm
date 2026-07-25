@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import {
+  computeOrderTotals,
   normalizePhone,
   ORDER_CHANNELS,
   ORDER_STATUSES,
   PAYMENT_METHODS,
   upsertCustomerByIdentity,
+  validateDiscount,
   type OrderChannel,
   type OrderStatus,
   type PaymentMethod,
@@ -107,6 +109,10 @@ export async function POST(request: Request) {
   if ("discount" in body && (typeof body.discount !== "number" || !Number.isFinite(body.discount) || body.discount < 0)) {
     return apiError(400, "INVALID_BODY", "'discount' must be a non-negative finite number.");
   }
+  // NOTE: the discount is re-validated against the real subtotal further
+  // down, once line prices are resolved from the variants -- a discount
+  // larger than the order value would otherwise produce a negative total
+  // and, for a COD order, a negative collect-amount at the courier.
   const shippingFee = typeof body.shipping_fee === "number" ? body.shipping_fee : 0;
   const discount = typeof body.discount === "number" ? body.discount : 0;
   const items = body.items;
@@ -201,8 +207,14 @@ export async function POST(request: Request) {
       total: Math.round(unitPrice * item.quantity * 100) / 100,
     };
   });
-  const subtotal = Math.round(orderItems.reduce((sum, item) => sum + item.total, 0) * 100) / 100;
-  const total = Math.round((subtotal + shippingFee - discount) * 100) / 100;
+  const totals = computeOrderTotals({
+    lineTotals: orderItems.map((item) => item.total),
+    shippingFee,
+    discount,
+  });
+  const discountError = validateDiscount(discount, totals.subtotal, shippingFee);
+  if (discountError) return apiError(400, "INVALID_BODY", discountError);
+  const { subtotal, total } = totals;
 
   const { data: orderNumberResult, error: orderNumberError } = await supabase.rpc<string>("generate_order_number");
   if (orderNumberError) return apiError(500, "DB_ERROR", orderNumberError.message);

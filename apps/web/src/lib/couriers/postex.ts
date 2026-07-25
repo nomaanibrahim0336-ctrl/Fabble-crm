@@ -8,6 +8,8 @@ import {
 } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { courierFetch } from "./http";
+
 const POSTEX_BASE_URL = "https://api.postex.pk/services/integration/api/order";
 
 /**
@@ -146,7 +148,7 @@ export class PostExClient {
   ) {}
 
   private async request<T>(path: string, init: { method: "GET" | "POST" | "PUT"; body?: unknown }): Promise<T> {
-    const response = await fetch(`${POSTEX_BASE_URL}${path}`, {
+    const response = await courierFetch("PostEx", `${POSTEX_BASE_URL}${path}`, {
       method: init.method,
       headers: {
         "Content-Type": "application/json",
@@ -167,7 +169,7 @@ export class PostExClient {
    * JSON envelope every other endpoint uses.
    */
   private async requestPdf(path: string, init: { method: "GET" | "POST"; body?: unknown }): Promise<ArrayBuffer> {
-    const response = await fetch(`${POSTEX_BASE_URL}${path}`, {
+    const response = await courierFetch("PostEx", `${POSTEX_BASE_URL}${path}`, {
       method: init.method,
       headers: {
         "Content-Type": "application/json",

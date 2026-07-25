@@ -9,6 +9,8 @@ import {
 } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { courierFetch } from "./http";
+
 const LEOPARDS_BASE_URL = "https://merchantapi.leopardscourier.com/api";
 
 interface LeopardsCredentials {
@@ -216,12 +218,12 @@ export class LeopardsClient {
 
   /** Wraps `fetch`, retrying once after a short backoff on a retryable gateway status. */
   private async fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
-    const first = await fetch(url, init);
+    const first = await courierFetch("Leopards", url, init);
     if (first.ok || !LeopardsClient.RETRYABLE_STATUS.has(first.status)) {
       return first;
     }
     await new Promise((resolve) => setTimeout(resolve, 800));
-    return fetch(url, init);
+    return courierFetch("Leopards", url, init);
   }
 
   /** Parses a Leopards response, raising an error that includes the response body when the request failed. */

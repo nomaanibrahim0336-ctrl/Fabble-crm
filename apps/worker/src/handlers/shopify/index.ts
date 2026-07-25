@@ -37,10 +37,31 @@ export async function dispatchShopifyTopic(
             jobId: `${job.trigger}:${orderId}`,
           });
         } catch (error) {
-          log("error", "failed to enqueue order.created automation trigger", {
-            orderId,
-            error: error instanceof Error ? error.message : String(error),
-          });
+          const message = error instanceof Error ? error.message : String(error);
+          log("error", "failed to enqueue order.created automation trigger", { orderId, error: message });
+          // A log line alone made this the one unrecoverable failure in an
+          // otherwise fully-backstopped pipeline: the webhook itself is
+          // retried via webhook_events, but a Redis blip here dropped the
+          // order.created trigger permanently, with nothing recording that
+          // it was ever meant to fire. Persisting the failure to the
+          // order's timeline makes it durable (survives the process),
+          // visible (renders on the order detail page) and recoverable (a
+          // reconciliation sweep can query for this event and re-enqueue).
+          // Best-effort: if this insert also fails we are already in a
+          // degraded state and must still not fail webhook processing.
+          try {
+            await supabase.from("order_timeline").insert({
+              order_id: orderId,
+              event: "automation_trigger_enqueue_failed",
+              detail: { trigger: job.trigger, error: message },
+              actor: "system:shopify-webhook",
+            });
+          } catch (timelineError) {
+            log("error", "failed to record automation trigger enqueue failure", {
+              orderId,
+              error: timelineError instanceof Error ? timelineError.message : String(timelineError),
+            });
+          }
         }
       }
       return;

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canTransitionOrderStatus } from "@fabble/shared";
+import { canTransitionOrderStatus, codCollectAmount } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { bookCourierShipment, type BookableCourier } from "@/lib/couriers";
@@ -7,15 +7,6 @@ import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
 import { insertAuditLog } from "@/lib/integrations";
 import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
-
-/**
- * The courier's collect-on-delivery amount: the order total for a COD order,
- * 0 for any already-paid method (bank transfer / card / easypaisa / jazzcash)
- * so the rider doesn't try to collect money the customer already paid.
- */
-function codCollectAmount(order: { total: number | string | null; payment_method: string | null }): number {
-  return order.payment_method === "cod" ? Number(order.total ?? 0) : 0;
-}
 
 export const dynamic = "force-dynamic";
 
