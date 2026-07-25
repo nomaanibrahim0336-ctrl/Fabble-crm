@@ -1,5 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LeopardsClient } from "./leopards";
+import { __resetCourierCircuits } from "./http";
+
+// Courier calls run through a shared circuit breaker whose failure count
+// persists across calls. Several tests below deliberately return 5xx
+// responses; without an explicit reset those failures accumulate and a
+// later test would trip the breaker and fail for an unrelated reason.
+beforeEach(() => __resetCourierCircuits());
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });

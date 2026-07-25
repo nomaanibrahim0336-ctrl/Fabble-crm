@@ -4,6 +4,7 @@ import {
   canTransitionOrderStatus,
   decryptCredentials,
   getEncryptionKeyFromEnv,
+  log,
   normalizeLeopardsStatus,
   type OrderStatus,
   type ShipmentStatus,
@@ -103,25 +104,51 @@ async function fetchLeopardsLastStatuses(
   }));
 }
 
-/** Releases the committed-inventory hold for every item on an order (mirrors apps/web's lib/inventory.ts releaseInventoryOnReturn). */
-async function releaseInventoryOnReturn(admin: SupabaseClient, orderId: string): Promise<void> {
-  const { data: items } = await admin.from("order_items").select("variant_id, quantity").eq("order_id", orderId);
+/**
+ * Releases the committed-inventory hold for every item across a batch of
+ * returned orders (mirrors apps/web's lib/inventory.ts
+ * releaseInventoryOnReturn, but batched).
+ *
+ * Takes a list of orders rather than one at a time: the per-order version
+ * re-queried the default location on every call and issued a
+ * select-then-update per line item, so a poll cycle that returned several
+ * orders spent most of its round trips re-reading the same rows. Here the
+ * location is read once, all items are loaded in one query, and the
+ * required decrement is summed per variant before writing — so a variant
+ * appearing on several orders (or twice on one) costs a single update
+ * instead of one per occurrence.
+ */
+async function releaseInventoryForReturnedOrders(admin: SupabaseClient, orderIds: string[]): Promise<void> {
+  if (orderIds.length === 0) return;
+
   const { data: defaultLocation } = await admin.from("locations").select("id").eq("is_default", true).maybeSingle<{ id: string }>();
   if (!defaultLocation) return;
+
+  const { data: items } = await admin
+    .from("order_items")
+    .select("variant_id, quantity")
+    .in("order_id", orderIds);
+
+  const decrementByVariant = new Map<string, number>();
   for (const item of items ?? []) {
     if (!item.variant_id) continue;
-    const { data: level } = await admin
+    decrementByVariant.set(item.variant_id, (decrementByVariant.get(item.variant_id) ?? 0) + item.quantity);
+  }
+  if (decrementByVariant.size === 0) return;
+
+  const { data: levels } = await admin
+    .from("inventory_levels")
+    .select("id, variant_id, committed")
+    .in("variant_id", [...decrementByVariant.keys()])
+    .eq("location_id", defaultLocation.id);
+
+  for (const level of (levels ?? []) as { id: string; variant_id: string; committed: number }[]) {
+    const decrement = decrementByVariant.get(level.variant_id);
+    if (!decrement) continue;
+    await admin
       .from("inventory_levels")
-      .select("id, committed")
-      .eq("variant_id", item.variant_id)
-      .eq("location_id", defaultLocation.id)
-      .maybeSingle<{ id: string; committed: number }>();
-    if (level) {
-      await admin
-        .from("inventory_levels")
-        .update({ committed: Math.max(0, level.committed - item.quantity) })
-        .eq("id", level.id);
-    }
+      .update({ committed: Math.max(0, level.committed - decrement) })
+      .eq("id", level.id);
   }
 }
 
@@ -148,51 +175,77 @@ export async function runCourierTrackingPoll(supabase: SupabaseClient): Promise<
     .not("cn_number", "is", null);
   if (error) throw new Error(`load shipments for tracking poll failed: ${error.message}`);
 
-  let updated = 0;
-  for (const shipment of shipments ?? []) {
+  // Only shipments whose status actually moved need any work. Resolving
+  // that up front lets every subsequent read be batched over exactly the
+  // affected rows instead of issuing per-shipment queries inside the loop.
+  const changed = (shipments ?? []).flatMap((shipment) => {
     const latest = shipment.cn_number ? byCn.get(shipment.cn_number) : undefined;
-    if (!latest || latest.status === shipment.status) continue;
+    return !latest || latest.status === shipment.status ? [] : [{ shipment, latest }];
+  });
 
-    const shipmentUpdate: Record<string, unknown> = {
-      status: latest.status,
-      status_raw: latest.statusRaw,
-      last_polled_at: new Date().toISOString(),
-    };
-    if (latest.status === "delivered" && latest.deliveryDate) shipmentUpdate.delivered_at = latest.deliveryDate;
-    if (latest.status === "returned" && latest.deliveryDate) shipmentUpdate.returned_at = latest.deliveryDate;
+  let updated = 0;
 
-    const { error: updateError } = await supabase.from("shipments").update(shipmentUpdate).eq("id", shipment.id);
-    if (updateError) continue;
-    updated += 1;
-
-    const { data: order } = await supabase
+  if (changed.length > 0) {
+    // One query for every affected order, replacing a per-shipment select.
+    const orderIds = [...new Set(changed.map((c) => c.shipment.order_id).filter(Boolean))];
+    const { data: orders } = await supabase
       .from("orders")
       .select("id, status")
-      .eq("id", shipment.order_id)
-      .maybeSingle<{ id: string; status: OrderStatus }>();
-    const targetOrderStatus = SHIPMENT_TO_ORDER_STATUS[latest.status];
-    if (order && targetOrderStatus && canTransitionOrderStatus(order.status, targetOrderStatus)) {
-      await supabase.from("orders").update({ status: targetOrderStatus }).eq("id", order.id);
-      if (targetOrderStatus === "returned") {
-        await releaseInventoryOnReturn(supabase, order.id);
+      .in("id", orderIds);
+    const orderById = new Map((orders ?? []).map((o) => [o.id, o as { id: string; status: OrderStatus }]));
+
+    const timelineRows: Record<string, unknown>[] = [];
+    /** Order ids to move to each target status, so the writes group into one query per status. */
+    const ordersByTargetStatus = new Map<OrderStatus, string[]>();
+    const returnedOrderIds: string[] = [];
+
+    for (const { shipment, latest } of changed) {
+      const shipmentUpdate: Record<string, unknown> = {
+        status: latest.status,
+        status_raw: latest.statusRaw,
+        last_polled_at: new Date().toISOString(),
+      };
+      if (latest.status === "delivered" && latest.deliveryDate) shipmentUpdate.delivered_at = latest.deliveryDate;
+      if (latest.status === "returned" && latest.deliveryDate) shipmentUpdate.returned_at = latest.deliveryDate;
+
+      // Stays per-shipment: each row gets different values.
+      const { error: updateError } = await supabase.from("shipments").update(shipmentUpdate).eq("id", shipment.id);
+      if (updateError) continue;
+      updated += 1;
+
+      const order = orderById.get(shipment.order_id);
+      const targetOrderStatus = SHIPMENT_TO_ORDER_STATUS[latest.status];
+      if (order && targetOrderStatus && canTransitionOrderStatus(order.status, targetOrderStatus)) {
+        const bucket = ordersByTargetStatus.get(targetOrderStatus);
+        if (bucket) bucket.push(order.id);
+        else ordersByTargetStatus.set(targetOrderStatus, [order.id]);
+        if (targetOrderStatus === "returned") returnedOrderIds.push(order.id);
       }
+
+      timelineRows.push({
+        order_id: shipment.order_id,
+        event: "shipment_status_changed",
+        detail: { courier: "leopards", cn_number: shipment.cn_number, status: latest.status, status_raw: latest.statusRaw },
+        actor: "system:courier-tracking-poll",
+      });
     }
 
-    await supabase.from("order_timeline").insert({
-      order_id: shipment.order_id,
-      event: "shipment_status_changed",
-      detail: { courier: "leopards", cn_number: shipment.cn_number, status: latest.status, status_raw: latest.statusRaw },
-      actor: "system:courier-tracking-poll",
-    });
+    // At most one query per distinct target status (~6 possible) rather
+    // than one per order.
+    for (const [targetStatus, ids] of ordersByTargetStatus) {
+      await supabase.from("orders").update({ status: targetStatus }).in("id", ids);
+    }
+
+    if (timelineRows.length > 0) {
+      await supabase.from("order_timeline").insert(timelineRows);
+    }
+
+    await releaseInventoryForReturnedOrders(supabase, returnedOrderIds);
   }
 
-  console.log(
-    JSON.stringify({
-      at: "worker.courier-tracking-poll",
-      level: "info",
-      message: "poll complete",
-      scanned: shipments?.length ?? 0,
-      updated,
-    }),
-  );
+  log("info", "worker.courier-tracking-poll", "poll complete", {
+    scanned: shipments?.length ?? 0,
+    changed: changed.length,
+    updated,
+  });
 }
