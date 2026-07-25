@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { byteaToBuffer, decryptCredentials, encryptCredentials, getEncryptionKeyFromEnv } from "@fabble/shared";
+import { byteaToBuffer, createLogger, decryptCredentials, encryptCredentials, getEncryptionKeyFromEnv } from "@fabble/shared";
 
 /** Encodes an encryption envelope for a PostgREST `bytea` column (hex format: `\x...`). */
 export function toByteaLiteral(buffer: Buffer): string {
@@ -71,9 +71,4 @@ export function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function log(level: "info" | "warn" | "error", message: string, fields: Record<string, unknown> = {}): void {
-  const line = JSON.stringify({ at: "worker.meta_ads", level, message, ...fields });
-  if (level === "error") console.error(line);
-  else if (level === "warn") console.warn(line);
-  else console.log(line);
-}
+export const log = createLogger("worker.meta_ads");

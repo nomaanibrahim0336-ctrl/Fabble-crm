@@ -1,6 +1,6 @@
 import type { Queue } from "bullmq";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { AutomationQueueJob } from "@fabble/shared";
+import { log, type AutomationQueueJob } from "@fabble/shared";
 
 import { dispatchShopifyTopic } from "./shopify";
 import { dispatchWhatsAppTopic } from "./whatsapp";
@@ -26,15 +26,7 @@ export async function dispatchWebhookEvent(
       await dispatchWhatsAppTopic(topic, payload, supabase);
       return;
     default:
-      console.warn(
-        JSON.stringify({
-          at: "worker.handlers",
-          level: "warn",
-          message: "unhandled webhook provider, marking processed",
-          provider,
-          topic,
-        }),
-      );
+      log("warn", "worker.handlers", "unhandled webhook provider, marking processed", { provider, topic });
       return;
   }
 }

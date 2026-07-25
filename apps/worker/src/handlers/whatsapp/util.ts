@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { byteaToBuffer, decryptCredentials, getEncryptionKeyFromEnv, WhatsAppClient, type WhatsAppCredentials } from "@fabble/shared";
+import { byteaToBuffer, createLogger, decryptCredentials, getEncryptionKeyFromEnv, WhatsAppClient, type WhatsAppCredentials } from "@fabble/shared";
 
 /**
  * Loads and decrypts the connected WhatsApp integration's credentials and
@@ -52,12 +52,7 @@ export async function getWhatsAppSummaryRecipient(supabase: SupabaseClient): Pro
 }
 
 /** Structured, phone-free logging (spec 9.5). */
-export function log(level: "info" | "warn" | "error", message: string, fields: Record<string, unknown> = {}): void {
-  const line = JSON.stringify({ at: "worker.whatsapp", level, message, ...fields });
-  if (level === "error") console.error(line);
-  else if (level === "warn") console.warn(line);
-  else console.log(line);
-}
+export const log = createLogger("worker.whatsapp");
 
 export function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

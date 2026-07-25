@@ -251,10 +251,14 @@ export function registerWorkers(
 
   for (const worker of workers) {
     worker.on("ready", () => {
-      console.log(`[${worker.name}] worker ready`);
+      log("info", "worker.lifecycle", "worker ready", { queue: worker.name });
     });
     worker.on("failed", (job, err) => {
-      console.error(`[${worker.name}] job ${job?.id ?? "?"} failed:`, err);
+      log("error", "worker.lifecycle", "job failed", {
+        queue: worker.name,
+        jobId: job?.id ?? null,
+        error: err instanceof Error ? err.message : String(err),
+      });
       // One integration point covers every queue's every job failure --
       // real error tracking for the worker (previously nothing existed
       // here). `job.attemptsMade`/`job.opts.attempts` distinguishes a

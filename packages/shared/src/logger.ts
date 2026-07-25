@@ -37,6 +37,21 @@ export function log(level: LogLevel, at: string, message: string, context?: LogC
 }
 
 /**
+ * Binds a subsystem's `at` path once and returns a `log` for it, so call
+ * sites read `log("warn", "message", { ... })` without repeating the path.
+ *
+ * This exists because several modules had each hand-rolled their own local
+ * `log` with a hardcoded `at` and a `(level, message, fields)` signature.
+ * Those duplicates emitted a subtly different line from this module's --
+ * notably with no `timestamp` -- so the system produced two incompatible
+ * log schemas. Binding the path here gives those modules the ergonomics
+ * they wanted without a second implementation of the formatting.
+ */
+export function createLogger(at: string) {
+  return (level: LogLevel, message: string, context?: LogContext): void => log(level, at, message, context);
+}
+
+/**
  * Short, URL-safe, non-cryptographic id for correlating log lines within
  * one request/job (a `requestId`/`traceId` passed through `context`).
  * Not a security token -- collision resistance and unpredictability don't

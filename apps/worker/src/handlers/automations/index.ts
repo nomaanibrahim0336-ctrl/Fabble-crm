@@ -2,6 +2,7 @@ import type { Processor, Queue } from "bullmq";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   AUTOMATION_JOB_OPTIONS,
+  log,
   matchesAutomationConditions,
   type AutomationAction,
   type AutomationContext,
@@ -280,13 +281,13 @@ async function runCartAbandonedScan(
 async function sendDailySummary(supabase: SupabaseClient): Promise<void> {
   const recipient = await getWhatsAppSummaryRecipient(supabase);
   if (!recipient) {
-    console.log(JSON.stringify({ at: "worker.automations", level: "info", message: "daily-summary: no recipient configured, skipping" }));
+    log("info", "worker.automations", "daily-summary: no recipient configured, skipping");
     return;
   }
 
   const client = await getConnectedWhatsAppClient(supabase);
   if (!client) {
-    console.log(JSON.stringify({ at: "worker.automations", level: "info", message: "daily-summary: WhatsApp not connected, skipping" }));
+    log("info", "worker.automations", "daily-summary: WhatsApp not connected, skipping");
     return;
   }
 
@@ -341,8 +342,6 @@ async function sendDailySummary(supabase: SupabaseClient): Promise<void> {
   try {
     await client.sendText(recipient, message);
   } catch (err) {
-    console.error(
-      JSON.stringify({ at: "worker.automations", level: "error", message: "daily-summary: send failed", error: errMsg(err) }),
-    );
+    log("error", "worker.automations", "daily-summary: send failed", { error: errMsg(err) });
   }
 }

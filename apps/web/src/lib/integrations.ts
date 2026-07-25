@@ -1,4 +1,5 @@
 import {
+  log,
   PROVIDERS,
   PROVIDER_CONFIG,
   type CredentialField,
@@ -154,6 +155,6 @@ export async function insertAuditLog(
     after: entry.after ?? null,
   });
   if (error) {
-    console.error(`audit_log insert failed for ${entry.action}: ${error.message}`);
+    log("error", "api.audit-log", "audit_log insert failed", { action: entry.action, error: error.message });
   }
 }

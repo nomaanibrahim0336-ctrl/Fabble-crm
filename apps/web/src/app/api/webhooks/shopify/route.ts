@@ -1,6 +1,7 @@
 import { createHmac, createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  createLogger,
   QUEUE_NAMES,
   WEBHOOK_INGEST_JOB_OPTIONS,
   webhookIngestJobName,
@@ -231,13 +232,4 @@ function errMsg(error: unknown): string {
 }
 
 /** Structured, phone-free logging. */
-function log(
-  level: "info" | "warn" | "error",
-  message: string,
-  fields: Record<string, unknown> = {},
-): void {
-  const line = JSON.stringify({ at: "webhooks.shopify", level, message, ...fields });
-  if (level === "error") console.error(line);
-  else if (level === "warn") console.warn(line);
-  else console.log(line);
-}
+const log = createLogger("webhooks.shopify");

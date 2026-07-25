@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { INVENTORY_MOVEMENT_REASONS, type InventoryMovementReason } from "@fabble/shared";
+import { INVENTORY_MOVEMENT_REASONS, log, type InventoryMovementReason } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { getConnectedShopifyAdminClient } from "@/lib/shopify/admin-client";
@@ -94,14 +94,9 @@ export async function POST(request: Request) {
         });
       }
     } catch (pushError) {
-      console.error(
-        JSON.stringify({
-          at: "api.inventory.adjust",
-          level: "error",
-          message: "Shopify inventory push failed",
-          error: pushError instanceof Error ? pushError.message : String(pushError),
-        }),
-      );
+      log("error", "api.inventory.adjust", "Shopify inventory push failed", {
+        error: pushError instanceof Error ? pushError.message : String(pushError),
+      });
     }
   }
 

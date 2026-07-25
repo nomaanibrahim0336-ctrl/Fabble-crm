@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  log,
   can,
   encryptCredentials,
   exchangeMetaCode,
@@ -105,7 +106,7 @@ export async function GET(request: NextRequest) {
     accessToken = longLived.accessToken;
     expiresInSeconds = longLived.expiresInSeconds;
   } catch (error) {
-    console.error("meta_ads callback: token exchange failed:", error);
+    log("error", "api.integrations.meta-callback", "token exchange failed", { error: error instanceof Error ? error.message : String(error) });
     return redirectBack(
       env.appUrl,
       "Meta token exchange failed — please try connecting again.",
@@ -117,7 +118,7 @@ export async function GET(request: NextRequest) {
   try {
     adAccounts = await new MetaAdsClient(accessToken).getAdAccounts();
   } catch (error) {
-    console.error("meta_ads callback: failed to list ad accounts:", error);
+    log("error", "api.integrations.meta-callback", "failed to list ad accounts", { error: error instanceof Error ? error.message : String(error) });
     return redirectBack(
       env.appUrl,
       "Connected to Meta, but could not list ad accounts — please retry.",
@@ -180,7 +181,7 @@ export async function GET(request: NextRequest) {
       integrationId = data.id;
     }
   } catch (error) {
-    console.error("meta_ads callback: integration upsert failed:", error);
+    log("error", "api.integrations.meta-callback", "integration upsert failed", { error: error instanceof Error ? error.message : String(error) });
     return redirectBack(env.appUrl, "Failed to store the Meta Ads connection.");
   }
 
@@ -196,7 +197,7 @@ export async function GET(request: NextRequest) {
       { onConflict: "meta_ad_account_id" },
     );
     if (error) {
-      console.error("meta_ads callback: ad_accounts upsert failed:", error.message);
+      log("error", "api.integrations.meta-callback", "ad_accounts upsert failed", { error: error.message });
     }
   }
 
@@ -210,7 +211,7 @@ export async function GET(request: NextRequest) {
       SYNC_JOB_OPTIONS,
     );
   } catch (error) {
-    console.error("meta_ads callback: failed to enqueue initial insights sync:", error);
+    log("error", "api.integrations.meta-callback", "failed to enqueue initial insights sync", { error: error instanceof Error ? error.message : String(error) });
   }
 
   // Audit (spec 9.6) — never includes the token.

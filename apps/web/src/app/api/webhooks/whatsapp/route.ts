@@ -1,6 +1,7 @@
 import { createHmac, createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  createLogger,
   QUEUE_NAMES,
   WEBHOOK_INGEST_JOB_OPTIONS,
   webhookIngestJobName,
@@ -225,7 +226,4 @@ function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function log(level: "info" | "warn" | "error", message: string, extra: Record<string, unknown>): void {
-  const fn = level === "error" ? console.error : level === "warn" ? console.warn : console.log;
-  fn(JSON.stringify({ at: "api.webhooks.whatsapp", level, message, ...extra }));
-}
+const log = createLogger("api.webhooks.whatsapp");

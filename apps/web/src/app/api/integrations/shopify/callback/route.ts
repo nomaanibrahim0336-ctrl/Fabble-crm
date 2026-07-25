@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  log,
   can,
   encryptCredentials,
   getEncryptionKeyFromEnv,
@@ -91,7 +92,7 @@ export async function GET(request: NextRequest) {
 
   // (2) Authenticity: the query string must carry a valid Shopify HMAC.
   if (!verifyOAuthHmac(params, env.apiSecret)) {
-    console.error("shopify callback: invalid hmac for shop", shopDomain);
+    log("warn", "api.integrations.shopify-callback", "invalid HMAC — rejecting", { shopDomain });
     return redirectBack(env.appUrl, "Shopify HMAC verification failed.");
   }
 
@@ -101,7 +102,7 @@ export async function GET(request: NextRequest) {
   try {
     ({ accessToken, scope } = await exchangeCodeForToken(shopDomain, code, env));
   } catch (error) {
-    console.error("shopify callback: token exchange failed:", error);
+    log("error", "api.integrations.shopify-callback", "token exchange failed", { shopDomain, error: (error instanceof Error ? error.message : String(error)) });
     return redirectBack(
       env.appUrl,
       "Shopify token exchange failed — please try connecting again.",
@@ -163,7 +164,7 @@ export async function GET(request: NextRequest) {
       integrationId = data.id;
     }
   } catch (error) {
-    console.error("shopify callback: integration upsert failed:", error);
+    log("error", "api.integrations.shopify-callback", "integration upsert failed", { shopDomain, error: (error instanceof Error ? error.message : String(error)) });
     return redirectBack(env.appUrl, "Failed to store the Shopify connection.");
   }
 
@@ -185,7 +186,7 @@ export async function GET(request: NextRequest) {
     }`;
   }
   if (webhookWarning) {
-    console.error("shopify callback:", webhookWarning);
+    log("warn", "api.integrations.shopify-callback", "webhook registration incomplete", { shopDomain, warning: webhookWarning });
     await supabase
       .from("integrations")
       .update({ last_error: webhookWarning.slice(0, 1000) })
@@ -199,7 +200,7 @@ export async function GET(request: NextRequest) {
     const job: SyncJob = { provider: "shopify", integrationId, mode: "backfill" };
     await getSyncJobsQueue().add(syncJobName("shopify", "backfill"), job, SYNC_JOB_OPTIONS);
   } catch (error) {
-    console.error("shopify callback: failed to enqueue initial backfill:", error);
+    log("error", "api.integrations.shopify-callback", "failed to enqueue initial backfill", { shopDomain, error: (error instanceof Error ? error.message : String(error)) });
   }
 
   // Audit (spec 9.6) — never includes the token.

@@ -12,6 +12,7 @@ import {
   COURIER_TRACKING_POLL_JOB_NAME,
   DAILY_SUMMARY_CRON,
   DAILY_SUMMARY_JOB_NAME,
+  log,
   META_INSIGHTS_SYNC_CRON,
   META_INSIGHTS_SYNC_JOB_NAME,
   META_TOKEN_REFRESH_CRON,
@@ -24,6 +25,11 @@ import { createQueues } from "./queues";
 import { registerWorkers } from "./workers";
 
 async function main(): Promise<void> {
+  // The banner lines below (`console.log`) are deliberately plain text, not
+  // structured `log()` calls: they fire once at boot, are read by a human
+  // tailing `pm2 logs` to confirm the process came up correctly, and are
+  // never parsed, correlated or alerted on. Operational events -- anything
+  // a log drain needs to query or page on -- use the structured logger.
   console.log(`${APP_NAME} worker starting...`);
 
   const connection = createRedisConnection();
@@ -32,7 +38,7 @@ async function main(): Promise<void> {
     console.log("Connected to Redis");
   });
   connection.on("error", (err) => {
-    console.error("Redis connection error:", err.message);
+    log("error", "worker.redis", "Redis connection error", { error: err.message });
   });
 
   const queues = createQueues(connection);
@@ -122,7 +128,9 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error("Worker failed to start:", err);
+  log("error", "worker.startup", "worker failed to start", {
+    error: err instanceof Error ? err.message : String(err),
+  });
   Sentry.captureException(err);
   // Sentry's Node SDK sends events over the network asynchronously; give
   // it a moment to flush before the process exits, or a fatal startup
