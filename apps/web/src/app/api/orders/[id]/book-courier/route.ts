@@ -147,8 +147,28 @@ export async function POST(request: Request, { params }: RouteContext) {
   if (shipmentError) {
     // The courier already created a real CN at this point — do NOT revert
     // the order status (that would let a retry book a second, duplicate
-    // shipment for the same courier CN). Surface the DB error; the shipment
-    // row can be reconciled manually against `booking.cnNumber`.
+    // shipment for the same courier CN). `booking.cnNumber` only lived in
+    // this request's memory until now, so without persisting it here it
+    // would be lost entirely on any crash/timeout before the client sees
+    // this response — an order stuck 'booked' with a real courier CN that
+    // exists nowhere in our system. The worker's booking-reconciliation
+    // sweep reads this record back to self-heal the missing shipments row.
+    await insertAuditLog(supabase, {
+      user_id: check.auth.user.id,
+      action: "courier.shipment_persist_failed",
+      entity_type: "order",
+      entity_id: order.id,
+      after: {
+        courier,
+        order_number: order.order_number,
+        cn_number: booking.cnNumber,
+        label_url: booking.labelUrl,
+        cod_amount: codAmount,
+        weight_grams: weightGrams,
+        pieces,
+        error: shipmentError.message,
+      },
+    });
     return apiError(500, "DB_ERROR", shipmentError.message);
   }
 

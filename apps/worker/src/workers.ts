@@ -16,6 +16,7 @@ import {
 } from "@fabble/shared";
 
 import { createProcessAutomationJob } from "./handlers/automations";
+import { runBookingReconciliation } from "./handlers/booking-reconciliation";
 import { dispatchWebhookEvent } from "./handlers";
 import { runCourierTrackingPoll } from "./handlers/courier-tracking-poll";
 import { createProcessMessageSend } from "./handlers/message-send";
@@ -197,11 +198,18 @@ function createProcessSyncJob(syncJobsQueue: Queue<SyncQueueJob>): Processor<Syn
   };
 }
 
-/** Builds the `courier-tracking-poll` processor (spec 5.5). */
+/**
+ * Builds the `courier-tracking-poll` processor (spec 5.5). Also runs the
+ * booking-reconciliation sweep on the same cadence -- both are periodic
+ * shipment/order integrity maintenance, and the reconciliation sweep is
+ * cheap (a no-op query when there are no orphans), so it doesn't warrant
+ * its own queue and cron registration.
+ */
 function createProcessCourierTrackingPoll(): Processor {
   return async () => {
     const supabase = getServiceClient();
     await runCourierTrackingPoll(supabase);
+    await runBookingReconciliation(supabase);
   };
 }
 

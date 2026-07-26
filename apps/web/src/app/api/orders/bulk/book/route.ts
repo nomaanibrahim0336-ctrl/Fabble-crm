@@ -129,7 +129,30 @@ export async function POST(request: Request) {
     if (shipmentError) {
       // The courier already created a real CN — do not release the claim
       // (that would let a retry book a second, duplicate shipment for the
-      // same CN). Surface the error; reconcile the shipment row manually.
+      // same CN). `booking.cnNumber` only lives in this request's memory
+      // until now, so without persisting it here it would be lost entirely
+      // on any crash before the response is sent — worse for the Leopards
+      // batch path above, where one API call can produce real CNs for many
+      // orders in a single `bookings` array. The worker's booking-
+      // reconciliation sweep reads this record back to self-heal the
+      // missing shipments row.
+      await insertAuditLog(supabase, {
+        user_id: actorId,
+        action: "courier.shipment_persist_failed",
+        entity_type: "order",
+        entity_id: order.id,
+        after: {
+          courier,
+          order_number: order.order_number,
+          cn_number: booking.cnNumber,
+          label_url: booking.labelUrl,
+          cod_amount: codCollectAmount(order),
+          weight_grams: weightGrams,
+          pieces,
+          error: shipmentError.message,
+          source: "bulk",
+        },
+      });
       results.push({ order_id: order.id, ok: false, error: shipmentError.message });
       return;
     }
