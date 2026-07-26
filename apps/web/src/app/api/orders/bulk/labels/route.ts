@@ -1,7 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { getConnectedPostExClient } from "@/lib/couriers/postex";
+import { getConnectedPostExClient } from "@fabble/couriers";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";

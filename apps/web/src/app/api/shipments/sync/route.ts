@@ -3,8 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { canTransitionOrderStatus, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
-import { getConnectedPostExClient } from "@/lib/couriers/postex";
+import { getConnectedLeopardsClient, getConnectedPostExClient } from "@fabble/couriers";
 import { releaseInventoryOnReturn } from "@/lib/inventory";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 

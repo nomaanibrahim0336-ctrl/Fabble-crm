@@ -8,7 +8,7 @@ import {
   UnknownCityError,
   type BookableCourier,
   type CourierBookingResult,
-} from "@/lib/couriers";
+} from "@fabble/couriers";
 import { insertAuditLog } from "@/lib/integrations";
 import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";

@@ -4,8 +4,7 @@ import { can, COURIERS, SHIPMENT_STATUSES, type Courier, type ShipmentStatus } f
 import { PageHeader } from "@/components/layout/page-header";
 import type { AdviceItem } from "@/app/api/courier/advice/route";
 import { getCurrentProfile } from "@/lib/auth";
-import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
-import { getConnectedPostExClient } from "@/lib/couriers/postex";
+import { getConnectedLeopardsClient, getConnectedPostExClient } from "@fabble/couriers";
 import { createClient } from "@/lib/supabase/server";
 
 import { buildCourierPerformance, type CourierShipmentRow } from "./courier-data";

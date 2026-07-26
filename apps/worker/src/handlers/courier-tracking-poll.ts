@@ -1,35 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  byteaToBuffer,
-  canTransitionOrderStatus,
-  decryptCredentials,
-  getEncryptionKeyFromEnv,
-  log,
-  normalizeLeopardsStatus,
-  type OrderStatus,
-  type ShipmentStatus,
-} from "@fabble/shared";
-
-const LEOPARDS_BASE_URL = "https://merchantapi.leopardscourier.com/api";
-
-interface LeopardsCredentials {
-  api_key: string;
-  api_password: string;
-}
+import { getConnectedLeopardsClient, getConnectedPostExClient, type LeopardsClient, type PostExClient } from "@fabble/couriers";
+import { canTransitionOrderStatus, log, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
 
 /**
  * Real implementation of the previously-stubbed `courier-tracking-poll`
  * queue (spec 5.5's active-polling fallback for missed courier webhooks).
- * Deliberately Leopards-only for now: the courier client classes
- * (LeopardsClient/PostExClient) live in apps/web/src/lib/couriers, which
- * this worker cannot import (separate app, no shared path). Rather than
- * duplicate PostEx's larger client surface too under time pressure, this
- * ports only the minimal Leopards bulk-status HTTP call + the same
- * reconciliation logic already used by apps/web's
- * `/api/shipments/sync` and `/api/shipments/:id/track` routes. PostEx
- * shipments still rely on the manual "Sync now" button and Leopards' own
- * Push API webhook until a shared courier-client package makes a
- * worker-side PostEx poller safe to add without duplicating that client.
+ * Now covers both Leopards and PostEx: each has a bulk last-status-by-date-
+ * range endpoint (`LeopardsClient.getLastStatusByDateRange` /
+ * `PostExClient.listOrders`), reachable here via `@fabble/couriers` now
+ * that the courier client classes live in a package both apps/web and
+ * apps/worker can import, instead of only inside apps/web. Previously this
+ * poller duplicated a minimal hand-rolled Leopards HTTP call rather than
+ * pull in the full client, and PostEx had no worker-side poller at all --
+ * its shipments relied solely on the manual "Sync now" button.
  */
 
 /** Shipment statuses that map onto an order status of the same name (mirrors apps/web's shipments/sync/route.ts). */
@@ -42,66 +25,11 @@ const SHIPMENT_TO_ORDER_STATUS: Partial<Record<ShipmentStatus, OrderStatus>> = {
   returned: "returned",
 };
 
-async function getConnectedLeopardsCredentials(supabase: SupabaseClient): Promise<LeopardsCredentials | null> {
-  const { data, error } = await supabase
-    .from("integrations")
-    .select("status, credentials_encrypted")
-    .eq("provider", "leopards")
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle<{ status: string; credentials_encrypted: string }>();
-  if (error || !data || data.status !== "connected") return null;
-
-  const envelope = byteaToBuffer(data.credentials_encrypted);
-  const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as LeopardsCredentials;
-  if (!credentials.api_key || !credentials.api_password) return null;
-  return credentials;
-}
-
-interface LeopardsLastStatus {
-  cnNumber: string;
+/** The subset of each courier's bulk-status entry this poller needs, keyed by tracking number. */
+interface LatestStatus {
   status: ShipmentStatus;
   statusRaw: string;
   deliveryDate: string | null;
-}
-
-/** `getBookedPacketLastStatus/format/json/` -- same endpoint apps/web's LeopardsClient uses for the manual "Sync now" bulk refresh. */
-async function fetchLeopardsLastStatuses(
-  credentials: LeopardsCredentials,
-  fromDate: string,
-  toDate: string,
-): Promise<LeopardsLastStatus[]> {
-  const query = new URLSearchParams({
-    api_key: credentials.api_key,
-    api_password: credentials.api_password,
-    from_date: fromDate,
-    to_date: toDate,
-  });
-  const response = await fetch(`${LEOPARDS_BASE_URL}/getBookedPacketLastStatus/format/json/?${query.toString()}`);
-  const text = await response.text();
-  const json = (() => {
-    try {
-      return JSON.parse(text) as {
-        status: number;
-        error?: string;
-        packet_list?: { tracking_number: string; booked_packet_status?: string; delivery_date?: string }[];
-      };
-    } catch {
-      return null;
-    }
-  })();
-  if (!response.ok || json === null) {
-    throw new Error(`Leopards getBookedPacketLastStatus failed (${response.status}).`);
-  }
-  if (Number(json.status) !== 1) {
-    throw new Error(json.error || "Leopards getBookedPacketLastStatus reported failure.");
-  }
-  return (json.packet_list ?? []).map((p) => ({
-    cnNumber: p.tracking_number,
-    status: normalizeLeopardsStatus(p.booked_packet_status ?? ""),
-    statusRaw: p.booked_packet_status ?? "",
-    deliveryDate: p.delivery_date ?? null,
-  }));
 }
 
 /**
@@ -153,33 +81,30 @@ export async function releaseInventoryForReturnedOrders(admin: SupabaseClient, o
 }
 
 /**
- * Polls Leopards for every non-terminal shipment's latest status and
+ * Polls one courier for every non-terminal shipment's latest status and
  * applies the same reconciliation apps/web's manual "Sync now" does, so a
- * missed/failed Push API webhook eventually self-heals instead of leaving
- * a shipment silently stuck reporting a stale status forever.
+ * missed/failed webhook eventually self-heals instead of leaving a
+ * shipment silently stuck reporting a stale status forever. Shared between
+ * Leopards and PostEx — only the bulk-status fetch itself differs.
  */
-export async function runCourierTrackingPoll(supabase: SupabaseClient): Promise<void> {
-  const credentials = await getConnectedLeopardsCredentials(supabase);
-  if (!credentials) return; // Leopards not connected -- nothing to poll.
-
-  const fromDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const toDate = new Date().toISOString().slice(0, 10);
-  const statuses = await fetchLeopardsLastStatuses(credentials, fromDate, toDate);
-  const byCn = new Map(statuses.map((s) => [s.cnNumber, s]));
-
+async function pollCourier(
+  supabase: SupabaseClient,
+  courier: "leopards" | "postex",
+  latestByCn: Map<string, LatestStatus>,
+): Promise<{ scanned: number; changed: number; updated: number }> {
   const { data: shipments, error } = await supabase
     .from("shipments")
     .select("id, order_id, cn_number, status")
-    .eq("courier", "leopards")
+    .eq("courier", courier)
     .not("status", "in", "(delivered,returned,lost,cancelled)")
     .not("cn_number", "is", null);
-  if (error) throw new Error(`load shipments for tracking poll failed: ${error.message}`);
+  if (error) throw new Error(`load shipments for ${courier} tracking poll failed: ${error.message}`);
 
   // Only shipments whose status actually moved need any work. Resolving
   // that up front lets every subsequent read be batched over exactly the
   // affected rows instead of issuing per-shipment queries inside the loop.
   const changed = (shipments ?? []).flatMap((shipment) => {
-    const latest = shipment.cn_number ? byCn.get(shipment.cn_number) : undefined;
+    const latest = shipment.cn_number ? latestByCn.get(shipment.cn_number) : undefined;
     return !latest || latest.status === shipment.status ? [] : [{ shipment, latest }];
   });
 
@@ -225,7 +150,7 @@ export async function runCourierTrackingPoll(supabase: SupabaseClient): Promise<
       timelineRows.push({
         order_id: shipment.order_id,
         event: "shipment_status_changed",
-        detail: { courier: "leopards", cn_number: shipment.cn_number, status: latest.status, status_raw: latest.statusRaw },
+        detail: { courier, cn_number: shipment.cn_number, status: latest.status, status_raw: latest.statusRaw },
         actor: "system:courier-tracking-poll",
       });
     }
@@ -243,9 +168,55 @@ export async function runCourierTrackingPoll(supabase: SupabaseClient): Promise<
     await releaseInventoryForReturnedOrders(supabase, returnedOrderIds);
   }
 
-  log("info", "worker.courier-tracking-poll", "poll complete", {
-    scanned: shipments?.length ?? 0,
-    changed: changed.length,
-    updated,
-  });
+  return { scanned: shipments?.length ?? 0, changed: changed.length, updated };
+}
+
+async function fetchLeopardsLatestByCn(client: LeopardsClient, fromDate: string, toDate: string): Promise<Map<string, LatestStatus>> {
+  const statuses = await client.getLastStatusByDateRange(fromDate, toDate);
+  return new Map(statuses.map((s) => [s.cnNumber, { status: s.status, statusRaw: s.statusRaw, deliveryDate: s.deliveryDate }]));
+}
+
+async function fetchPostExLatestByCn(client: PostExClient, fromDate: string, toDate: string): Promise<Map<string, LatestStatus>> {
+  const statuses = await client.listOrders(fromDate, toDate);
+  return new Map(statuses.map((s) => [s.trackingNumber, { status: s.status, statusRaw: s.statusRaw, deliveryDate: s.deliveryDate }]));
+}
+
+/**
+ * Polls every connected courier for its non-terminal shipments' latest
+ * status. Leopards and PostEx are independent: one being disconnected, or
+ * one bulk-status call failing, must not prevent the other from being
+ * polled -- each courier's own errors are caught and logged rather than
+ * aborting the whole run.
+ */
+export async function runCourierTrackingPoll(supabase: SupabaseClient): Promise<void> {
+  const fromDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const toDate = new Date().toISOString().slice(0, 10);
+
+  const [leopards, postex] = await Promise.all([getConnectedLeopardsClient(supabase), getConnectedPostExClient(supabase)]);
+
+  const results: Record<string, { scanned: number; changed: number; updated: number } | { error: string }> = {};
+
+  if (leopards) {
+    try {
+      const latestByCn = await fetchLeopardsLatestByCn(leopards, fromDate, toDate);
+      results.leopards = await pollCourier(supabase, "leopards", latestByCn);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      log("error", "worker.courier-tracking-poll", "leopards poll failed", { error: message });
+      results.leopards = { error: message };
+    }
+  }
+
+  if (postex) {
+    try {
+      const latestByCn = await fetchPostExLatestByCn(postex, fromDate, toDate);
+      results.postex = await pollCourier(supabase, "postex", latestByCn);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      log("error", "worker.courier-tracking-poll", "postex poll failed", { error: message });
+      results.postex = { error: message };
+    }
+  }
+
+  log("info", "worker.courier-tracking-poll", "poll complete", results);
 }

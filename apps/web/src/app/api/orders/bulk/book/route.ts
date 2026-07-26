@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { canTransitionOrderStatus, codCollectAmount } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { bookCourierShipment, type BookableCourier } from "@/lib/couriers";
-import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
+import { bookCourierShipment, getConnectedLeopardsClient, type BookableCourier } from "@fabble/couriers";
 import { insertAuditLog } from "@/lib/integrations";
 import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";

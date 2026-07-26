@@ -13,7 +13,7 @@
  * applied uniformly and can be tuned in one place.
  */
 
-import { log } from "@fabble/shared";
+import { log, type ShipmentStatus } from "@fabble/shared";
 
 /**
  * Wall-clock budget for a single courier HTTP request.
@@ -32,6 +32,14 @@ export const CIRCUIT_COOLDOWN_MS = 30_000;
 
 /** Consecutive successes (while half-open) needed to fully close the breaker. */
 export const CIRCUIT_SUCCESS_THRESHOLD = 2;
+
+/** A single tracking-history entry, normalized to the same shape across every courier's `track()` method. */
+export interface TrackingUpdate {
+  status: ShipmentStatus;
+  statusRaw: string;
+  description: string;
+  timestamp: string;
+}
 
 /** Thrown when a courier API fails to respond inside `COURIER_HTTP_TIMEOUT_MS`. */
 export class CourierTimeoutError extends Error {

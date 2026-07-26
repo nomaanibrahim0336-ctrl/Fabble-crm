@@ -1,13 +1,7 @@
-import {
-  decryptCredentials,
-  getEncryptionKeyFromEnv,
-  normalizeTraxStatus,
-  type ShipmentStatus,
-  byteaToBuffer,
-} from "@fabble/shared";
+import { decryptCredentials, getEncryptionKeyFromEnv, normalizeTraxStatus, byteaToBuffer } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { courierFetch } from "./http";
+import { courierFetch, type TrackingUpdate } from "./http";
 
 const TRAX_BASE_URL = "https://api.trax.com.pk/api/v1";
 
@@ -29,13 +23,6 @@ export interface TraxBookingInput {
 export interface TraxBookingResult {
   cnNumber: string;
   labelUrl: string | null;
-}
-
-export interface TrackingUpdate {
-  status: ShipmentStatus;
-  statusRaw: string;
-  description: string;
-  timestamp: string;
 }
 
 /**

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createLogger, QUEUE_NAMES, WEBHOOK_INGEST_JOB_OPTIONS, webhookIngestJobName, type WebhookIngestJob } from "@fabble/shared";
 
-import { getConnectedLeopardsCredentials, verifyLeopardsPushSecret } from "@/lib/couriers/leopards";
+import { getConnectedLeopardsCredentials, verifyLeopardsPushSecret } from "@fabble/couriers";
 import { getWebhookIngestQueue } from "@/lib/queue";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";

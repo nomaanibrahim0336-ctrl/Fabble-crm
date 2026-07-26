@@ -31,7 +31,7 @@ graph TD
     WebComp --> CourierUI["components/couriers\nbooking widgets"]
 
     WebLib --> SupaClients["lib/supabase\nserver/client/admin factories"]
-    WebLib --> CourierAdapters["lib/couriers\nleopards, postex, tcs, trax"]
+    WebLib --> CourierAdapters["packages/couriers/src\nleopards, postex, tcs, trax"]
     WebLib --> ChannelAdapters["lib/{shopify,whatsapp,meta,manychat}\nprovider-specific API clients"]
     WebLib --> ApiAuth["lib/api-auth.ts\nrequireRole() guard"]
 
@@ -62,7 +62,7 @@ graph TD
 | `src/components/layout` | App chrome: `sidebar.tsx`, `app-shell.tsx`, `page-header.tsx` — shared across every page. |
 | `src/components/couriers` | Courier-booking UI widgets. |
 | `src/lib/supabase` | Client factories (`server.ts`/`client.ts`/`admin.ts`) — the only place concrete Supabase clients are constructed. |
-| `src/lib/couriers`, `src/lib/{shopify,whatsapp,meta,manychat}` | Thin per-provider adapters — translate provider-specific HTTP into `@fabble/shared` domain shapes. |
+| `packages/couriers/src`, `src/lib/{shopify,whatsapp,meta,manychat}` | Thin per-provider adapters — translate provider-specific HTTP into `@fabble/shared` domain shapes. |
 | `src/lib/api-auth.ts` | The API-layer RBAC guard (`requireRole()`), the second of the three RBAC enforcement layers. |
 | `src/middleware.ts` | Refreshes the Supabase session cookie and gates unauthenticated access (the first thing every request hits). |
 

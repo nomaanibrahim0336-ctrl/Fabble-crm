@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isProvider, syncJobName, SYNC_JOB_OPTIONS, type SyncJob } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
+import { getConnectedLeopardsClient } from "@fabble/couriers";
 import { findIntegrationRow } from "@/lib/integrations";
 import { getSyncJobsQueue } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";

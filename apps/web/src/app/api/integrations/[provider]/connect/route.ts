@@ -8,8 +8,7 @@ import {
 } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { LeopardsClient } from "@/lib/couriers/leopards";
-import { PostExClient } from "@/lib/couriers/postex";
+import { LeopardsClient, PostExClient } from "@fabble/couriers";
 import {
   findIntegrationRow,
   insertAuditLog,

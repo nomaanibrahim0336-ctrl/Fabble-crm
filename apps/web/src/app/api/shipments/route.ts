@@ -8,7 +8,7 @@ import {
   UnknownCityError,
   type BookableCourier,
   type CourierBookingResult,
-} from "@/lib/couriers";
+} from "@fabble/couriers";
 import { createClient } from "@/lib/supabase/server";
 
 const BOOKABLE_COURIERS: BookableCourier[] = ["leopards", "postex", "tcs", "trax"];

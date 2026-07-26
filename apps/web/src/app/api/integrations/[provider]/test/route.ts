@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { isProvider } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
-import { getConnectedPostExClient } from "@/lib/couriers/postex";
+import { getConnectedLeopardsClient, getConnectedPostExClient } from "@fabble/couriers";
 import { getConnectedManyChatClient } from "@/lib/manychat/client";
 import { getConnectedShopifyAdminClient } from "@/lib/shopify/admin-client";
 import { getConnectedWhatsAppClient } from "@/lib/whatsapp/client";

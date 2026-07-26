@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fabble/couriers": "*",
     "@fabble/shared": "*",
     "@sentry/node": "^10.68.0",
     "@supabase/supabase-js": "^2.45.4",

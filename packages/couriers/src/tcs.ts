@@ -1,13 +1,7 @@
-import {
-  decryptCredentials,
-  getEncryptionKeyFromEnv,
-  normalizeTCSStatus,
-  type ShipmentStatus,
-  byteaToBuffer,
-} from "@fabble/shared";
+import { decryptCredentials, getEncryptionKeyFromEnv, normalizeTCSStatus, byteaToBuffer } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { courierFetch } from "./http";
+import { courierFetch, type TrackingUpdate } from "./http";
 
 const TCS_AUTH_URL = "https://apicodphase1.tcscourier.com/auth/v1/token";
 const TCS_BASE_URL = "https://apicodphase1.tcscourier.com/ecom/v1";
@@ -31,13 +25,6 @@ export interface TCSBookingInput {
 export interface TCSBookingResult {
   cnNumber: string;
   labelUrl: string | null;
-}
-
-export interface TrackingUpdate {
-  status: ShipmentStatus;
-  statusRaw: string;
-  description: string;
-  timestamp: string;
 }
 
 /**

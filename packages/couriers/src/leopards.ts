@@ -9,7 +9,7 @@ import {
 } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { courierFetch } from "./http";
+import { courierFetch, type TrackingUpdate } from "./http";
 
 const LEOPARDS_BASE_URL = "https://merchantapi.leopardscourier.com/api";
 
@@ -53,13 +53,6 @@ export interface LeopardsBookingInput {
 export interface LeopardsBookingResult {
   cnNumber: string;
   labelUrl: string | null;
-}
-
-export interface TrackingUpdate {
-  status: ShipmentStatus;
-  statusRaw: string;
-  description: string;
-  timestamp: string;
 }
 
 export interface LeopardsLastStatus {

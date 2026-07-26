@@ -11,7 +11,7 @@ vi.mock("@/lib/supabase/server", () => ({ createAdminClient: () => createAdminCl
 
 const getConnectedLeopardsCredentials = vi.fn();
 const verifyLeopardsPushSecret = vi.fn();
-vi.mock("@/lib/couriers/leopards", () => ({
+vi.mock("@fabble/couriers", () => ({
   getConnectedLeopardsCredentials: (...a: unknown[]) => getConnectedLeopardsCredentials(...a),
   verifyLeopardsPushSecret: (...a: unknown[]) => verifyLeopardsPushSecret(...a),
 }));

@@ -26,7 +26,7 @@ export async function resolveCustomerIdentity(
 
 ## O — Open/Closed Principle
 
-`apps/web/src/lib/couriers/` defines one `Courier` union type and one
+`packages/couriers/src/` defines one `Courier` union type and one
 `CourierBookingRequest`/`CourierBookingResult` shape; each courier
 (`leopards.ts`, `postex.ts`, `tcs.ts`, `trax.ts`) implements that same
 shape independently. `index.ts` dispatches to whichever one is connected.
@@ -34,7 +34,7 @@ shape independently. `index.ts` dispatches to whichever one is connected.
 booking flow, the API route, or the other three couriers.**
 
 ```ts
-// apps/web/src/lib/couriers/index.ts
+// packages/couriers/src/booking.ts
 export type BookableCourier = Extract<Courier, "leopards" | "postex" | "tcs" | "trax">;
 export const COURIER_DISPLAY_NAMES: Record<BookableCourier, string> = {
   leopards: "Leopards", postex: "PostEx", tcs: "TCS", trax: "Trax",
@@ -94,10 +94,10 @@ never heard of Next.js route handlers.
 
 | Pattern | Where |
 |---|---|
-| **Strategy** | `lib/couriers/*` — interchangeable booking strategies behind one shape |
+| **Strategy** | `packages/couriers/src/*` — interchangeable booking strategies behind one shape |
 | **Factory** | `lib/supabase/{server,client,admin}.ts` — `createServerClient()`/`createAdminClient()` construct the right client per context |
 | **Guard clause / fail-fast** | `requireRole()` returns a discriminated `{ ok: true }` / `{ ok: false }` result instead of throwing, forcing every API route to handle both branches explicitly |
-| **Domain error types** | `CourierUnavailableError`, `UnknownCityError` (`lib/couriers/index.ts`) — typed failures instead of generic `Error`/string codes |
+| **Domain error types** | `CourierUnavailableError`, `UnknownCityError` (`packages/couriers/src/booking.ts`) — typed failures instead of generic `Error`/string codes |
 | **Discriminated union dispatch** | `provider` columns (`integrations.provider`, `webhook_events.provider`) and the `Capability`/`Role` string-literal unions in `rbac.ts` |
 
 ## Why this matters here specifically

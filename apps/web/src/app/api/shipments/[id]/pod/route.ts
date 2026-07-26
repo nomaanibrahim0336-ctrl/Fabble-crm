@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
+import { getConnectedLeopardsClient } from "@fabble/couriers";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";

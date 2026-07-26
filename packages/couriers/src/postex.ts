@@ -8,7 +8,7 @@ import {
 } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { courierFetch } from "./http";
+import { courierFetch, type TrackingUpdate } from "./http";
 
 const POSTEX_BASE_URL = "https://api.postex.pk/services/integration/api/order";
 
@@ -59,13 +59,6 @@ export interface PostExBookingInput {
 export interface PostExBookingResult {
   cnNumber: string;
   labelUrl: string | null;
-}
-
-export interface TrackingUpdate {
-  status: ShipmentStatus;
-  statusRaw: string;
-  description: string;
-  timestamp: string;
 }
 
 export interface PostExOrderStatus {

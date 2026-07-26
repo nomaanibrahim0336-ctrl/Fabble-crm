@@ -11,18 +11,20 @@ black-box suite's own detailed reference).
 | Layer | Location | Runner | What it covers |
 |---|---|---|---|
 | **Unit — `packages/shared`** | `packages/shared/test/*.test.mjs` | `node --test` (against compiled `dist/`) | `phone.ts`, `crypto.ts` round-trips |
-| **Unit — `apps/web`** | `apps/web/src/**/*.test.ts` | Vitest | `lib/api-auth.ts` (full RBAC matrix), `lib/couriers/leopards.ts` (real response parsing, retry/backoff, HTML-error extraction), `lib/couriers/index.ts` (booking dispatcher), `app/api/orders/route.ts` (validation + happy path) |
-| **Unit — `apps/worker`** | `apps/worker/src/**/*.test.ts` | Vitest | `handlers/automations/actions.ts` (every action type) |
+| **Unit — `packages/couriers`** | `packages/couriers/src/**/*.test.ts` | Vitest | `leopards.ts` (real response parsing, retry/backoff, HTML-error extraction), `http.ts` (timeout + circuit breaker), `booking.ts` (booking dispatcher) |
+| **Unit — `apps/web`** | `apps/web/src/**/*.test.ts` | Vitest | `lib/api-auth.ts` (full RBAC matrix), `app/api/orders/route.ts` (validation + happy path), `app/api/webhooks/leopards/route.ts` (store-then-queue receiver) |
+| **Unit — `apps/worker`** | `apps/worker/src/**/*.test.ts` | Vitest | `handlers/automations/actions.ts` (every action type), `handlers/leopards/index.ts` (webhook reconciliation), `handlers/courier-tracking-poll.ts` (Leopards + PostEx auto-poll) |
 | **Black-box — `tests/`** | `tests/api/*.api.spec.ts`, `tests/e2e/*.e2e.spec.ts` | Playwright | HTTP contract + browser E2E against a real running instance — see `tests/README.md` |
 
 ## Running everything locally
 
 ```bash
-# Layers 1-3: unit tests (no external services needed, no live app required)
-npm run build --workspace=@fabble/shared   # web/worker consume its compiled dist/
-npm test                                    # runs shared -> web -> worker unit tests in sequence
+# Layers 1-4: unit tests (no external services needed, no live app required)
+npm run build --workspace=@fabble/shared     # web/worker/couriers consume its compiled dist/
+npm run build --workspace=@fabble/couriers   # web/worker consume its compiled dist/
+npm test                                      # runs shared -> couriers -> web -> worker unit tests in sequence
 
-# Layer 4: black-box suite (needs a REAL running instance -- see tests/README.md)
+# Layer 5: black-box suite (needs a REAL running instance -- see tests/README.md)
 cd tests
 npm install
 npx playwright install chromium

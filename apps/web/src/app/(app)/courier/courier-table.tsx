@@ -36,7 +36,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ThunderLoader } from "@/components/ui/thunder-loader";
-import type { BookableCourier } from "@/lib/couriers";
+import { type BookableCourier } from "@fabble/couriers";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { postJson } from "@/lib/http";
 

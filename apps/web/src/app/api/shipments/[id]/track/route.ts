@@ -2,11 +2,7 @@ import { NextResponse } from "next/server";
 import { canTransitionOrderStatus, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { COURIER_DISPLAY_NAMES, type BookableCourier } from "@/lib/couriers";
-import { getConnectedLeopardsClient } from "@/lib/couriers/leopards";
-import { getConnectedPostExClient } from "@/lib/couriers/postex";
-import { getConnectedTCSClient } from "@/lib/couriers/tcs";
-import { getConnectedTraxClient } from "@/lib/couriers/trax";
+import { COURIER_DISPLAY_NAMES, getConnectedLeopardsClient, getConnectedPostExClient, getConnectedTCSClient, getConnectedTraxClient, type BookableCourier } from "@fabble/couriers";
 import { releaseInventoryOnReturn } from "@/lib/inventory";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 

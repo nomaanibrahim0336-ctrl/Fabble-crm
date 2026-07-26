@@ -359,7 +359,7 @@ export function getEncryptionKeyFromEnv(): Buffer { /* reads CREDENTIALS_ENC_KEY
 **Use case:**
 
 ```ts
-// apps/web/src/lib/couriers/postex.ts
+// packages/couriers/src/postex.ts
 export async function getConnectedPostExClient(supabase: SupabaseClient): Promise<PostExClient | null> {
   const { data } = await supabase.from("integrations")
     .select("status, credentials_encrypted").eq("provider", "postex")
@@ -390,7 +390,7 @@ returning the same `{ cnNumber, labelUrl }` shape; a `normalize*Status()`
 function per courier mapping onto one shared `ShipmentStatus` enum.
 
 ```ts
-// apps/web/src/lib/couriers/index.ts
+// packages/couriers/src/booking.ts
 export async function bookCourierShipment(
   supabase: SupabaseClient, courier: BookableCourier, input: CourierBookingRequest,
 ): Promise<CourierBookingResult> {
@@ -533,7 +533,7 @@ session once; always verify theme CSS changes with a real build.
 | Inventory | `/inventory`, `/inventory/:variantId` | `api/inventory/adjust/route.ts` | `inventory_levels`, `inventory_movements`; `adjust_inventory_level()` |
 | Inbox | `/inbox` | `api/conversations/*` | `conversations`, `messages`; `upsert_inbound_conversation()` |
 | Ads | `/ads` | `lib/meta/client.ts`, `api/integrations/meta_ads/*` | `campaigns`, `ad_insights_daily` |
-| Courier | `/courier`, `api/orders/:id/book-courier`, `api/shipments/*` | `lib/couriers/{leopards,postex,tcs,trax,index}.ts` | `shipments` |
+| Courier | `/courier`, `api/orders/:id/book-courier`, `api/shipments/*` | `packages/couriers/src/{leopards,postex,tcs,trax,booking}.ts` | `shipments` |
 | Automations | `/automations` | `api/automations/*`, worker `handlers/automations/*` | `automation_rules`, `automation_runs` |
 | Integrations | `/settings/integrations` | `api/integrations/*` | `integrations` (encrypted vault) |
 | Team/RBAC | `/settings/team` | `api/team/*` | `profiles` |

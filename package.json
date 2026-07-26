@@ -8,17 +8,18 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace=@fabble/shared && npm run build --workspace=@fabble/web && npm run build --workspace=@fabble/worker",
+    "build": "npm run build --workspace=@fabble/shared && npm run build --workspace=@fabble/couriers && npm run build --workspace=@fabble/web && npm run build --workspace=@fabble/worker",
     "build:shared": "npm run build --workspace=@fabble/shared",
+    "build:couriers": "npm run build --workspace=@fabble/couriers",
     "build:web": "npm run build --workspace=@fabble/web",
     "build:worker": "npm run build --workspace=@fabble/worker",
     "dev:web": "npm run dev --workspace=@fabble/web",
     "dev:worker": "npm run dev --workspace=@fabble/worker",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "eslint apps/web/src apps/worker/src packages/shared/src --ext .ts,.tsx",
+    "lint": "eslint apps/web/src apps/worker/src packages/shared/src packages/couriers/src --ext .ts,.tsx",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "npm run test --workspace=@fabble/shared --if-present && npm run test --workspace=@fabble/web --if-present && npm run test --workspace=@fabble/worker --if-present"
+    "test": "npm run test --workspace=@fabble/shared --if-present && npm run test --workspace=@fabble/couriers --if-present && npm run test --workspace=@fabble/web --if-present && npm run test --workspace=@fabble/worker --if-present"
   },
   "engines": {
     "node": ">=20.0.0"
