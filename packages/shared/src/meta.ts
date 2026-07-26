@@ -6,6 +6,8 @@
  * insights and to push campaign status/budget changes.
  */
 
+import { fetchWithTimeout } from "./http";
+
 export const META_GRAPH_API_VERSION = "v21.0";
 
 const META_GRAPH_BASE_URL = `https://graph.facebook.com/${META_GRAPH_API_VERSION}`;
@@ -40,7 +42,7 @@ async function metaGraphFetch<T>(path: string, params: Record<string, string>): 
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, value);
   }
-  const response = await fetch(url.toString());
+  const response = await fetchWithTimeout("Meta", url.toString());
   const json = (await response.json().catch(() => null)) as (T & MetaGraphErrorBody) | null;
   if (!response.ok || json === null || json.error) {
     throw new Error(json?.error?.message ?? `Meta Graph API request to ${path} failed (${response.status}).`);
@@ -141,7 +143,7 @@ export class MetaAdsClient {
   private async post(path: string, params: Record<string, string>): Promise<void> {
     const url = `${META_GRAPH_BASE_URL}${path}`;
     const body = new URLSearchParams({ ...params, access_token: this.accessToken });
-    const response = await fetch(url, { method: "POST", body });
+    const response = await fetchWithTimeout("Meta", url, { method: "POST", body });
     const json = (await response.json().catch(() => null)) as MetaGraphErrorBody | null;
     if (!response.ok || json?.error) {
       throw new Error(json?.error?.message ?? `Meta Graph API request to ${path} failed (${response.status}).`);

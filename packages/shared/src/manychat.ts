@@ -8,6 +8,8 @@
  * request per call.
  */
 
+import { fetchWithTimeout } from "./http";
+
 const MANYCHAT_API_BASE_URL = "https://api.manychat.com";
 
 export interface ManyChatPageInfo {
@@ -38,7 +40,7 @@ export class ManyChatClient {
   constructor(private readonly apiKey: string) {}
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const response = await fetch(`${MANYCHAT_API_BASE_URL}${path}`, {
+    const response = await fetchWithTimeout("ManyChat", `${MANYCHAT_API_BASE_URL}${path}`, {
       ...init,
       headers: {
         Authorization: `Bearer ${this.apiKey}`,

@@ -283,3 +283,54 @@ const TRAX_STATUS_MAP: Record<string, ShipmentStatus> = {
 export function normalizeTraxStatus(rawStatus: string): ShipmentStatus {
   return TRAX_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
 }
+
+// ---------------------------------------------------------------------------
+// Booking-input bounds.
+//
+// These live here, shared, because the two routes that accept them had
+// already diverged: /api/shipments validated `pieces` as a positive integer
+// while /api/orders/:id/book-courier accepted any positive number, so
+// `{"pieces": 2.7}` or `{"pieces": 1e9}` reached a courier through one path
+// and not the other. Every value below is handed to a courier API and turns
+// into a physical, non-cancellable consignment, so "finite and non-negative"
+// is not a sufficient bound on its own.
+// ---------------------------------------------------------------------------
+
+/** Cap on a single parcel's cash-on-delivery amount (PKR). Above this is a data-entry error, not a real D2C order. */
+export const MAX_COD_AMOUNT = 1_000_000;
+
+/** Cap on a single parcel's billed weight (50kg) — beyond any courier's per-parcel limit. */
+export const MAX_WEIGHT_GRAMS = 50_000;
+
+/** Cap on pieces in one consignment. */
+export const MAX_PIECES = 100;
+
+/** Validates a courier-booking `pieces` value, returning an error string or null. */
+export function validatePieces(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
+    return "'pieces' must be a positive whole number.";
+  }
+  if (value > MAX_PIECES) return `'pieces' cannot exceed ${MAX_PIECES}.`;
+  return null;
+}
+
+/** Validates a courier-booking `cod_amount`, returning an error string or null. */
+export function validateCodAmount(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return "'cod_amount' must be a non-negative number.";
+  }
+  if (value > MAX_COD_AMOUNT) return `'cod_amount' cannot exceed ${MAX_COD_AMOUNT}.`;
+  return null;
+}
+
+/** Validates a courier-booking `weight_grams`, returning an error string or null. */
+export function validateWeightGrams(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    return "'weight_grams' must be a positive number.";
+  }
+  if (value > MAX_WEIGHT_GRAMS) return `'weight_grams' cannot exceed ${MAX_WEIGHT_GRAMS}.`;
+  return null;
+}

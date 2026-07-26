@@ -1,5 +1,14 @@
 import { NextResponse } from "next/server";
-import { canTransitionOrderStatus, COURIERS, SHIPMENT_STATUSES, type Courier, type ShipmentStatus } from "@fabble/shared";
+import {
+  canTransitionOrderStatus,
+  COURIERS,
+  SHIPMENT_STATUSES,
+  validateCodAmount,
+  validatePieces,
+  validateWeightGrams,
+  type Courier,
+  type ShipmentStatus,
+} from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import {
@@ -104,15 +113,17 @@ export async function POST(request: Request) {
   if (status !== undefined && status !== null && !SHIPMENT_STATUSES.includes(status as ShipmentStatus)) {
     return apiError(400, "INVALID_BODY", "Invalid status.");
   }
-  const codAmount = body?.cod_amount;
-  if (codAmount !== undefined && codAmount !== null && (typeof codAmount !== "number" || !Number.isFinite(codAmount) || codAmount < 0)) {
-    return apiError(400, "INVALID_BODY", "'cod_amount' must be a non-negative number.");
-  }
-  const weightGrams = body?.weight_grams;
-  if (weightGrams !== undefined && weightGrams !== null && (typeof weightGrams !== "number" || !Number.isFinite(weightGrams) || weightGrams <= 0)) {
-    return apiError(400, "INVALID_BODY", "'weight_grams' must be a positive number.");
-  }
-  const pieces = typeof body?.pieces === "number" && Number.isInteger(body.pieces) && body.pieces > 0 ? body.pieces : 1;
+  const codAmountError = validateCodAmount(body?.cod_amount);
+  if (codAmountError) return apiError(400, "INVALID_BODY", codAmountError);
+  const codAmount: number | undefined = typeof body?.cod_amount === "number" ? body.cod_amount : undefined;
+
+  const weightError = validateWeightGrams(body?.weight_grams);
+  if (weightError) return apiError(400, "INVALID_BODY", weightError);
+  const weightGrams: number | undefined = typeof body?.weight_grams === "number" ? body.weight_grams : undefined;
+
+  const piecesError = validatePieces(body?.pieces);
+  if (piecesError) return apiError(400, "INVALID_BODY", piecesError);
+  const pieces: number = typeof body?.pieces === "number" ? body.pieces : 1;
 
   const stringFields: Record<string, string | null> = {};
   for (const field of [

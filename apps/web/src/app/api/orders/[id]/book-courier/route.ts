@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canTransitionOrderStatus, codCollectAmount } from "@fabble/shared";
+import { canTransitionOrderStatus, codCollectAmount, validatePieces, validateWeightGrams } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import {
@@ -35,7 +35,13 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const weightGrams = body && typeof body.weight_grams === "number" ? body.weight_grams : null;
-  const pieces = body && typeof body.pieces === "number" && body.pieces > 0 ? body.pieces : 1;
+  // Shared validators rather than inline checks: this route previously
+  // accepted any positive `pieces` (so 2.7 or 1e9 reached the courier as a
+  // real consignment) while /api/shipments required a positive integer. Same
+  // input, two rules, one of them wrong.
+  const piecesError = validatePieces(body?.pieces);
+  if (piecesError) return apiError(400, "INVALID_BODY", piecesError);
+  const pieces = body && typeof body.pieces === "number" ? body.pieces : 1;
   const requestedCourier = body?.courier;
   const courier: BookableCourier =
     requestedCourier === "postex" || requestedCourier === "tcs" || requestedCourier === "trax"
@@ -45,9 +51,11 @@ export async function POST(request: Request, { params }: RouteContext) {
   const requestedOrderType = body?.postex_order_type;
   const postexOrderType =
     requestedOrderType === "Reverse" || requestedOrderType === "Replacement" ? requestedOrderType : undefined;
-  if (!weightGrams || !Number.isFinite(weightGrams) || weightGrams <= 0) {
+  if (!weightGrams) {
     return apiError(400, "INVALID_BODY", "'weight_grams' must be a positive number.");
   }
+  const weightError = validateWeightGrams(weightGrams);
+  if (weightError) return apiError(400, "INVALID_BODY", weightError);
 
   const supabase = createClient();
   const { data: order, error: loadError } = await supabase

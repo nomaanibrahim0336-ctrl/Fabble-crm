@@ -4,6 +4,8 @@
  * inbound webhooks, resolving media).
  */
 
+import { fetchWithTimeout } from "./http";
+
 const GRAPH_API_BASE_URL = "https://graph.facebook.com/v21.0";
 
 /** Customer-service window: free-form replies are only allowed within this window of the last inbound message. */
@@ -52,7 +54,7 @@ export class WhatsAppClient {
   ) {}
 
   private async post<T>(path: string, body: Record<string, unknown>): Promise<T> {
-    const response = await fetch(`${GRAPH_API_BASE_URL}/${path}`, {
+    const response = await fetchWithTimeout("WhatsApp", `${GRAPH_API_BASE_URL}/${path}`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${this.token}`,
@@ -69,7 +71,7 @@ export class WhatsAppClient {
 
   /** `GET /{phone_number_id}` — validates the token + phone number id (spec 5.3 Path B). */
   async getPhoneNumberInfo(): Promise<{ display_phone_number: string; verified_name: string }> {
-    const response = await fetch(
+    const response = await fetchWithTimeout("WhatsApp", 
       `${GRAPH_API_BASE_URL}/${this.phoneNumberId}?fields=display_phone_number,verified_name`,
       { headers: { Authorization: `Bearer ${this.token}` } },
     );
@@ -87,7 +89,7 @@ export class WhatsAppClient {
 
   /** `GET /{media_id}` — resolves a short-lived media URL + mime type for an inbound media message (spec 13.3). */
   async getMediaUrl(mediaId: string): Promise<{ url: string; mimeType: string | null }> {
-    const response = await fetch(`${GRAPH_API_BASE_URL}/${mediaId}`, {
+    const response = await fetchWithTimeout("WhatsApp", `${GRAPH_API_BASE_URL}/${mediaId}`, {
       headers: { Authorization: `Bearer ${this.token}` },
     });
     const json = (await response.json().catch(() => null)) as
@@ -101,7 +103,7 @@ export class WhatsAppClient {
 
   /** Downloads media bytes from a Graph API media URL (requires the same bearer token). */
   async downloadMedia(url: string): Promise<Buffer> {
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${this.token}` } });
+    const response = await fetchWithTimeout("WhatsApp", url, { headers: { Authorization: `Bearer ${this.token}` } });
     if (!response.ok) {
       throw new Error(`Failed to download WhatsApp media (${response.status}).`);
     }
@@ -150,7 +152,7 @@ export class WhatsAppClient {
     if (!this.wabaId) {
       throw new Error("WhatsApp template sync requires the WhatsApp Business Account ID.");
     }
-    const response = await fetch(
+    const response = await fetchWithTimeout("WhatsApp", 
       `${GRAPH_API_BASE_URL}/${this.wabaId}/message_templates?fields=id,name,language,category,status,components&limit=200`,
       { headers: { Authorization: `Bearer ${this.token}` } },
     );

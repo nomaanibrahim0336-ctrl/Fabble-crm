@@ -213,6 +213,19 @@ function createProcessCourierTrackingPoll(): Processor {
   };
 }
 
+/**
+ * Concurrency for queues whose jobs are dominated by waiting on a
+ * third-party HTTP call (WhatsApp, ManyChat, Shopify, Meta).
+ *
+ * BullMQ defaults to 1, which meant a single slow call blocked its whole
+ * queue for the duration -- and before those clients had a timeout, a hung
+ * connection blocked it indefinitely with nothing thrown and nothing logged.
+ * `fetchWithTimeout` now caps any single call, and this makes one slow call
+ * cost a slot rather than the queue. Kept modest deliberately: these jobs
+ * are I/O-bound, not CPU-bound, and every provider here rate-limits.
+ */
+const IO_BOUND_CONCURRENCY = 5;
+
 export function registerWorkers(
   connection: IORedis,
   syncJobsQueue: Queue<SyncQueueJob>,
@@ -231,16 +244,18 @@ export function registerWorkers(
 
   const syncJobsWorker = new Worker(QUEUE_NAMES.SYNC_JOBS, createProcessSyncJob(syncJobsQueue), {
     connection,
+    concurrency: IO_BOUND_CONCURRENCY,
   });
 
   const automationsWorker = new Worker(
     QUEUE_NAMES.AUTOMATIONS,
     createProcessAutomationJob(automationsQueue, messageSendQueue),
-    { connection },
+    { connection, concurrency: IO_BOUND_CONCURRENCY },
   );
 
   const messageSendWorker = new Worker(QUEUE_NAMES.MESSAGE_SEND, createProcessMessageSend(), {
     connection,
+    concurrency: IO_BOUND_CONCURRENCY,
   });
 
   const courierTrackingPollWorker = new Worker(

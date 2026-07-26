@@ -13,6 +13,8 @@
  * persistently-throttled backfill still fails loudly instead of hanging.
  */
 
+import { fetchWithTimeout } from "./http";
+
 export const SHOPIFY_API_VERSION = "2024-10";
 
 export interface ShopifyRestResponse<T> {
@@ -73,7 +75,7 @@ export class ShopifyAdminClient {
     body?: unknown,
   ): Promise<ShopifyRestResponse<T>> {
     for (let attempt = 0; ; attempt++) {
-      const response = await fetch(url, {
+      const response = await fetchWithTimeout("Shopify", url, {
         method,
         headers: {
           "X-Shopify-Access-Token": this.accessToken,
@@ -145,7 +147,7 @@ export class ShopifyAdminClient {
     variables?: Record<string, unknown>,
   ): Promise<{ data: T | null; errors?: Array<{ message: string }> }> {
     for (let attempt = 0; ; attempt++) {
-      const response = await fetch(
+      const response = await fetchWithTimeout("Shopify", 
         `https://${this.shopDomain}/admin/api/${this.apiVersion}/graphql.json`,
         {
           method: "POST",
