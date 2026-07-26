@@ -28,7 +28,8 @@ function makeSupabase(queues: Record<string, ReturnType<typeof builder>[]>) {
     }
     return queue.shift()!;
   });
-  return { from } as never;
+  const rpc = vi.fn(() => Promise.resolve({ data: null, error: null }));
+  return { from, rpc } as never;
 }
 
 beforeEach(() => {
@@ -141,7 +142,7 @@ describe("releaseInventoryForReturnedOrders", () => {
     await expect(releaseInventoryForReturnedOrders(supabase, [])).resolves.toBeUndefined();
   });
 
-  it("decrements committed stock once per variant across multiple returned orders", async () => {
+  it("releases via ONE atomic RPC per variant, summed across multiple returned orders", async () => {
     const locationSelect = builder({ data: { id: "loc-1" }, error: null });
     const orderItemsSelect = builder({
       data: [
@@ -150,16 +151,23 @@ describe("releaseInventoryForReturnedOrders", () => {
       ],
       error: null,
     });
-    const levelsSelect = builder({ data: [{ id: "level-1", variant_id: "var-1", committed: 5 }], error: null });
-    const levelUpdate = builder({ data: null, error: null });
     const supabase = makeSupabase({
       locations: [locationSelect],
       order_items: [orderItemsSelect],
-      inventory_levels: [levelsSelect, levelUpdate],
     });
 
     await releaseInventoryForReturnedOrders(supabase, ["order-a", "order-b"]);
 
-    expect(levelUpdate.update).toHaveBeenCalledWith({ committed: 2 });
+    // The 3 units across both orders release in a single call. Reading
+    // `inventory_levels` directly here would mean the old select-then-update
+    // lost-update pattern is back — the queue above has no double for that
+    // table, so any such read throws.
+    const { rpc } = supabase as unknown as { rpc: ReturnType<typeof vi.fn> };
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("adjust_committed_inventory", {
+      p_variant_id: "var-1",
+      p_location_id: "loc-1",
+      p_delta: -3,
+    });
   });
 });

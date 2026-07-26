@@ -26,7 +26,8 @@ function makeSupabase(queues: Record<string, ReturnType<typeof builder>[]>) {
     }
     return queue.shift()!;
   });
-  return { from } as never;
+  const rpc = vi.fn(() => Promise.resolve({ data: null, error: null }));
+  return { from, rpc } as never;
 }
 
 const shipmentRow = (overrides: Partial<{ id: string; order_id: string; status: string }> = {}) => ({
@@ -122,22 +123,28 @@ describe("dispatchLeopardsTopic", () => {
     const timelineInsert = builder({ data: null, error: null });
     const locationSelect = builder({ data: { id: "loc-1" }, error: null });
     const orderItemsSelect = builder({ data: [{ variant_id: "var-1", quantity: 2 }], error: null });
-    const levelsSelect = builder({ data: [{ id: "level-1", variant_id: "var-1", committed: 5 }], error: null });
-    const levelUpdate = builder({ data: null, error: null });
     const supabase = makeSupabase({
       shipments: [shipmentSelect, shipmentUpdate],
       orders: [orderSelect, orderUpdate],
       order_timeline: [timelineInsert],
       locations: [locationSelect],
       order_items: [orderItemsSelect],
-      inventory_levels: [levelsSelect, levelUpdate],
     });
 
     // "rw" = Leopards Push status code for a completed return -> returned.
     await dispatchLeopardsTopic("status_push", { data: [{ cn_number: "CN123", status: "rw" }] }, supabase);
 
     expect(orderUpdate.update).toHaveBeenCalledWith({ status: "returned" });
-    expect(levelUpdate.update).toHaveBeenCalledWith({ committed: 3 });
+    // Released atomically. This push races the 3-hourly tracking poll, which
+    // can mark the same order returned concurrently — with the old
+    // select-then-update the two could double-release the hold. No
+    // `inventory_levels` double is queued, so a direct read would throw.
+    const { rpc } = supabase as unknown as { rpc: ReturnType<typeof vi.fn> };
+    expect(rpc).toHaveBeenCalledWith("adjust_committed_inventory", {
+      p_variant_id: "var-1",
+      p_location_id: "loc-1",
+      p_delta: -2,
+    });
   });
 
   it("batches the inventory release across every returned order in one push, not once per item", async () => {

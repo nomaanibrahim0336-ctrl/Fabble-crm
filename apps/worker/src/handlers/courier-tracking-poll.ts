@@ -64,19 +64,27 @@ export async function releaseInventoryForReturnedOrders(admin: SupabaseClient, o
   }
   if (decrementByVariant.size === 0) return;
 
-  const { data: levels } = await admin
-    .from("inventory_levels")
-    .select("id, variant_id, committed")
-    .in("variant_id", [...decrementByVariant.keys()])
-    .eq("location_id", defaultLocation.id);
-
-  for (const level of (levels ?? []) as { id: string; variant_id: string; committed: number }[]) {
-    const decrement = decrementByVariant.get(level.variant_id);
-    if (!decrement) continue;
-    await admin
-      .from("inventory_levels")
-      .update({ committed: Math.max(0, level.committed - decrement) })
-      .eq("id", level.id);
+  // One atomic RPC per variant. This previously read `committed` for every
+  // affected level and then wrote `Math.max(0, committed - decrement)` on a
+  // separate round trip -- a lost-update window that raced both the web
+  // app's confirm/cancel paths and the Leopards push handler, which calls
+  // this same function. A return processed twice (push + poll) would then
+  // over-release the hold. The RPC reads and writes inside one statement and
+  // floors at 0 server-side.
+  for (const [variantId, decrement] of decrementByVariant) {
+    if (decrement === 0) continue;
+    const { error } = await admin.rpc("adjust_committed_inventory", {
+      p_variant_id: variantId,
+      p_location_id: defaultLocation.id,
+      p_delta: -decrement,
+    });
+    if (error) {
+      log("error", "worker.courier-tracking-poll", "failed to release committed inventory", {
+        variantId,
+        decrement,
+        error: error.message,
+      });
+    }
   }
 }
 

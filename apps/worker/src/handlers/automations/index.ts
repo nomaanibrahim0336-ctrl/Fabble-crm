@@ -85,6 +85,22 @@ async function processAutomationTrigger(
     if (error) throw new Error(error.message);
     if (!rule || !rule.is_active) return;
 
+    // A resume job's only other protection is its deterministic jobId, and
+    // BullMQ stops enforcing that once `removeOnComplete` evicts the
+    // completed job (24h) -- after which an identical add would replay the
+    // remaining actions, re-sending anything already sent. The claim row
+    // taken before the first action is still there, so requiring it to be
+    // 'running' makes the resume path idempotent for the row's lifetime
+    // rather than the job's.
+    if (!(await claimIsRunning(supabase, rule.id, entityId))) {
+      log("info", "worker.automations", "resume skipped — run already finished", {
+        ruleId: rule.id,
+        entityId,
+        actionIndex,
+      });
+      return;
+    }
+
     await runRuleActions(supabase, automationsQueue, messageSendQueue, rule, entityId, context, actionIndex);
     return;
   }
@@ -98,34 +114,56 @@ async function processAutomationTrigger(
   if (error) throw new Error(error.message);
   if (!rules || rules.length === 0) return;
 
-  // Idempotency guard against BullMQ redelivering this exact job (a stalled
-  // job after a worker crash mid-execution, not a normal retry -- in-band
-  // action failures are caught below and logged without rethrowing, so
-  // `attempts` never actually replays a job that ran to completion). Without
-  // this, a redelivered job re-runs every rule's actions from the start,
-  // including `send_wa_template`, which mints a fresh message row and
-  // duplicate send each time. A rule that already has ANY logged run
-  // (success/failed/skipped) for this entity is treated as already handled.
-  const { data: existingRuns, error: existingRunsError } = await supabase
-    .from("automation_runs")
-    .select("rule_id")
-    .eq("entity_id", entityId)
-    .in(
-      "rule_id",
-      rules.map((r) => r.id),
-    )
-    .returns<{ rule_id: string }[]>();
-  if (existingRunsError) throw new Error(existingRunsError.message);
-  const alreadyRanRuleIds = new Set((existingRuns ?? []).map((r) => r.rule_id));
-
+  // Idempotency. This was a SELECT of existing automation_runs followed by
+  // an unguarded INSERT after the actions ran -- a read-then-act window with
+  // no database constraint behind it, so two concurrent deliveries of the
+  // same trigger both saw an empty set and both executed. For a rule whose
+  // first action is `send_wa_template`, that is a duplicate WhatsApp message
+  // to a real customer.
+  //
+  // Now the run row is INSERTed as a claim BEFORE any action executes, and
+  // the unique index on (rule_id, entity_id) is what actually enforces
+  // once-only execution: the loser of the race gets 23505 and stops without
+  // having sent anything.
   for (const rule of rules) {
-    if (alreadyRanRuleIds.has(rule.id)) continue;
+    if (!(await claimRun(supabase, rule.id, entityId))) continue;
+
     if (!matchesAutomationConditions(rule.conditions, context)) {
-      await logRun(supabase, rule.id, entityId, "skipped", { reason: "conditions_not_met" });
+      await finishRun(supabase, rule.id, entityId, "skipped", { reason: "conditions_not_met" });
       continue;
     }
     await runRuleActions(supabase, automationsQueue, messageSendQueue, rule, entityId, context, 0);
   }
+}
+
+/** Postgres unique-violation — the other worker claimed this (rule, entity) first. */
+const UNIQUE_VIOLATION = "23505";
+
+/**
+ * Takes the execution claim for one (rule, entity) pair by inserting its
+ * `automation_runs` row up front. Returns false when another delivery
+ * already holds it, in which case this delivery must not run the rule's
+ * actions.
+ */
+async function claimRun(supabase: SupabaseClient, ruleId: string, entityId: string): Promise<boolean> {
+  const { error } = await supabase
+    .from("automation_runs")
+    .insert({ rule_id: ruleId, entity_id: entityId, status: "running", detail: {} });
+  if (!error) return true;
+  if (error.code === UNIQUE_VIOLATION) return false;
+  throw new Error(error.message);
+}
+
+/** True while this (rule, entity)'s claim row is still `running` — i.e. the run hasn't reached a terminal status. */
+async function claimIsRunning(supabase: SupabaseClient, ruleId: string, entityId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("automation_runs")
+    .select("status")
+    .eq("rule_id", ruleId)
+    .eq("entity_id", entityId)
+    .maybeSingle<{ status: string }>();
+  if (error) throw new Error(error.message);
+  return data?.status === "running";
 }
 
 /** Runs `rule.actions` starting at `startIndex`. A `wait` action re-enqueues a delayed resume job and stops. */
@@ -162,26 +200,36 @@ async function runRuleActions(
     try {
       await runAutomationAction(supabase, messageSendQueue, action, context);
     } catch (error) {
-      await logRun(supabase, rule.id, entityId, "failed", { action, error: errMsg(error) });
+      await finishRun(supabase, rule.id, entityId, "failed", { action, error: errMsg(error) });
       return;
     }
   }
 
-  await logRun(supabase, rule.id, entityId, "success", { trigger: rule.trigger });
+  await finishRun(supabase, rule.id, entityId, "success", { trigger: rule.trigger });
   await supabase
     .from("automation_rules")
     .update({ run_count: rule.run_count + 1 })
     .eq("id", rule.id);
 }
 
-async function logRun(
+/**
+ * Moves this (rule, entity)'s claim row from `running` to its terminal
+ * status. An UPDATE rather than an INSERT: the row already exists because
+ * `claimRun` created it before the actions ran, and the unique index would
+ * reject a second insert for the same pair anyway.
+ */
+async function finishRun(
   supabase: SupabaseClient,
   ruleId: string,
   entityId: string,
   status: "success" | "failed" | "skipped",
   detail: Record<string, unknown>,
 ): Promise<void> {
-  await supabase.from("automation_runs").insert({ rule_id: ruleId, entity_id: entityId, status, detail });
+  await supabase
+    .from("automation_runs")
+    .update({ status, detail })
+    .eq("rule_id", ruleId)
+    .eq("entity_id", entityId);
 }
 
 interface DueOrderRow {

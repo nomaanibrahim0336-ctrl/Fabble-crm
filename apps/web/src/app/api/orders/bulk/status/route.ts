@@ -7,7 +7,7 @@ import {
 } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { releaseInventoryOnReturn } from "@/lib/inventory";
+import { adjustCommittedInventory, releaseInventoryOnReturn } from "@/lib/inventory";
 import { enqueueAutomationTrigger } from "@/lib/queue";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
@@ -124,9 +124,9 @@ export async function POST(request: Request) {
 
     if (defaultLocation) {
       if (targetStatus === "confirmed") {
-        await adjustCommitted(admin, orderId, defaultLocation.id, 1);
+        await adjustCommitted(admin, orderId, 1);
       } else if (targetStatus === "cancelled" && INVENTORY_COMMITTED_STATUSES.includes(order.status)) {
-        await adjustCommitted(admin, orderId, defaultLocation.id, -1);
+        await adjustCommitted(admin, orderId, -1);
       }
     }
     if (targetStatus === "returned") {
@@ -158,34 +158,29 @@ export async function POST(request: Request) {
   return NextResponse.json({ results });
 }
 
-/** Adjusts `inventory_levels.committed` for every line item of an order by `sign * quantity`. */
+/**
+ * Adjusts `inventory_levels.committed` for every line item of an order by
+ * `sign * quantity`, delegating to the shared helper.
+ *
+ * This was previously a second, hand-written copy of that helper's logic —
+ * a select-then-update per line item, which lost updates under concurrency
+ * and overcommitted/overreleased stock. Note the optimistic lock on the
+ * order row earlier in this route did NOT protect against it: two bulk
+ * requests touching *different* orders that share a variant each pass their
+ * own per-order claim and then race on the same `inventory_levels` row.
+ * The shared helper now routes every delta through the atomic
+ * `adjust_committed_inventory` RPC.
+ */
 async function adjustCommitted(
   admin: ReturnType<typeof createAdminClient>,
   orderId: string,
-  locationId: string,
   sign: 1 | -1,
 ): Promise<void> {
   const { data: items } = await admin.from("order_items").select("variant_id, quantity").eq("order_id", orderId);
-  for (const item of items ?? []) {
-    if (!item.variant_id) continue;
-    const { data: level } = await admin
-      .from("inventory_levels")
-      .select("id, committed")
-      .eq("variant_id", item.variant_id)
-      .eq("location_id", locationId)
-      .maybeSingle();
-    if (level) {
-      await admin
-        .from("inventory_levels")
-        .update({ committed: Math.max(0, level.committed + sign * item.quantity) })
-        .eq("id", level.id);
-    } else if (sign === 1) {
-      await admin.from("inventory_levels").insert({
-        variant_id: item.variant_id,
-        location_id: locationId,
-        available: 0,
-        committed: item.quantity,
-      });
-    }
-  }
+  await adjustCommittedInventory(
+    admin,
+    (items ?? [])
+      .filter((item) => item.variant_id)
+      .map((item) => ({ variantId: item.variant_id as string, delta: sign * item.quantity })),
+  );
 }
