@@ -1,34 +1,21 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import {
-  canTransitionOrderStatus,
-  normalizeLeopardsPushStatus,
-  SHIPMENT_TERMINAL_STATUSES,
-  type OrderStatus,
-  type ShipmentStatus,
-} from "@fabble/shared";
+import { createLogger, QUEUE_NAMES, WEBHOOK_INGEST_JOB_OPTIONS, webhookIngestJobName, type WebhookIngestJob } from "@fabble/shared";
 
 import { getConnectedLeopardsCredentials, verifyLeopardsPushSecret } from "@/lib/couriers/leopards";
-import { releaseInventoryOnReturn } from "@/lib/inventory";
+import { getWebhookIngestQueue } from "@/lib/queue";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
+const PROVIDER = "leopards";
+const TOPIC = "status_push";
 const RATE_LIMIT = { limit: 60, windowSeconds: 10 };
 
 /** Header Leopards' Push API sends the shared secret in — configured as the "Push API Header" value on their portal. */
 const PUSH_SECRET_HEADER = "x-leopards-secret";
-
-/** Shipment statuses that should also advance the order's status. */
-const SHIPMENT_TO_ORDER_STATUS: Partial<Record<ShipmentStatus, OrderStatus>> = {
-  in_transit: "in_transit",
-  out_for_delivery: "out_for_delivery",
-  delivered: "delivered",
-  failed_attempt: "failed_attempt",
-  return_initiated: "returning",
-  returned: "returned",
-};
 
 const pushItemSchema = z.object({
   cn_number: z.union([z.string(), z.number()]),
@@ -54,10 +41,21 @@ function pushResponse(status: 0 | 1, errors: string[], httpStatus: number) {
  * URL" / "Push API Header" (`X-Leopards-Secret: <secret>`) on Leopards'
  * E-Com Portal → Push API Management page.
  *
+ * Flow (same store-then-queue pattern as the Shopify/WhatsApp receivers):
+ * verify shared secret → store raw in `webhook_events` → enqueue a
+ * `webhook-ingest` job → ack immediately. Domain processing (shipment/order
+ * status transitions, inventory release on return) happens in the worker
+ * (`apps/worker/src/handlers/leopards`), so a burst of pushes — or Leopards
+ * retrying a slow delivery — never blocks this route or duplicates writes;
+ * the previous version ran all of that inline here.
+ *
  * No session auth — Leopards has no user session — secured instead by the
- * shared secret header, verified timing-safe. Applies the same
- * status/order-timeline update logic as `/api/shipments/sync` and
- * `/api/shipments/:id/track`.
+ * shared secret header, verified timing-safe.
+ *
+ * Idempotency: external_id = SHA-256 of the raw body — Leopards' push
+ * deliveries carry no delivery id, and a retry resends the same body
+ * byte-for-byte. The insert is ON CONFLICT (provider, external_id) DO
+ * NOTHING (the job itself is also deduped via jobId = webhook_events.id).
  */
 export async function POST(request: Request) {
   const rateLimit = await checkRateLimit("webhooks:leopards", getClientIp(request), RATE_LIMIT.limit, RATE_LIMIT.windowSeconds);
@@ -68,74 +66,129 @@ export async function POST(request: Request) {
   const supabase = createAdminClient();
 
   const credentials = await getConnectedLeopardsCredentials(supabase);
-  if (!credentials || !verifyLeopardsPushSecret(request.headers.get(PUSH_SECRET_HEADER), credentials.webhook_secret)) {
+  const secretHeader = request.headers.get(PUSH_SECRET_HEADER);
+  const signatureValid = credentials !== null && verifyLeopardsPushSecret(secretHeader, credentials.webhook_secret);
+
+  let rawBody: string;
+  try {
+    rawBody = await request.text();
+  } catch (error) {
+    log("error", "failed to read request body", { error: errMsg(error) });
+    return pushResponse(0, ["Unreadable request body."], 400);
+  }
+
+  const bodyHash = createHash("sha256").update(rawBody, "utf8").digest("hex");
+  const payload = parseJsonObject(rawBody);
+
+  if (!signatureValid) {
+    // Record the rejection for forensics under a non-colliding external_id,
+    // matching the Shopify/WhatsApp receivers — an attacker must never be
+    // able to occupy a genuine delivery's external_id and turn it into a
+    // no-op.
+    log("warn", "invalid webhook signature — rejecting", { secretPresent: secretHeader !== null });
+    const { error } = await supabase.from("webhook_events").upsert(
+      {
+        provider: PROVIDER,
+        topic: TOPIC,
+        external_id: `invalid-signature:${bodyHash}`,
+        payload: payload ?? { raw: rawBody.slice(0, 10_000) },
+        signature_valid: false,
+        status: "skipped",
+        error: "Missing or invalid X-Leopards-Secret header.",
+      },
+      { onConflict: "provider,external_id", ignoreDuplicates: true },
+    );
+    if (error) {
+      log("error", "failed to record invalid-signature event", { error: error.message });
+    }
     return pushResponse(0, ["Missing or invalid X-Leopards-Secret header."], 401);
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return pushResponse(0, ["Request body must be valid JSON."], 400);
-  }
-
-  const parsed = pushBodySchema.safeParse(body);
+  const parsed = pushBodySchema.safeParse(payload);
   if (!parsed.success) {
     return pushResponse(0, parsed.error.issues.map((issue) => issue.message), 400);
   }
 
-  for (const item of parsed.data.data) {
-    const cnNumber = String(item.cn_number);
-    const status = normalizeLeopardsPushStatus(item.status);
+  // (1) Store raw event — idempotent via UNIQUE (provider, external_id).
+  const externalId = bodyHash;
+  let eventId: string | null = null;
+  try {
+    const { data, error } = await supabase
+      .from("webhook_events")
+      .upsert(
+        {
+          provider: PROVIDER,
+          topic: TOPIC,
+          external_id: externalId,
+          payload,
+          signature_valid: true,
+          status: "received",
+        },
+        { onConflict: "provider,external_id", ignoreDuplicates: true },
+      )
+      .select("id")
+      .maybeSingle<{ id: string }>();
+    if (error) throw new Error(error.message);
 
-    const { data: shipment } = await supabase
-      .from("shipments")
-      .select("id, order_id, status")
-      .eq("courier", "leopards")
-      .eq("cn_number", cnNumber)
-      .maybeSingle<{ id: string; order_id: string; status: ShipmentStatus }>();
-    if (!shipment || shipment.status === status) continue;
-    // A shipment already in a terminal state (delivered/returned/lost/
-    // cancelled) must never be overwritten by a later push — matches
-    // /api/shipments/sync, which excludes these from its poll entirely.
-    // Guards against unmapped Leopards status codes normalizing to
-    // 'in_transit' and regressing a completed delivery.
-    if (SHIPMENT_TERMINAL_STATUSES.includes(shipment.status)) continue;
-
-    const shipmentUpdate: Record<string, unknown> = {
-      status,
-      status_raw: item.status,
-      last_polled_at: new Date().toISOString(),
-    };
-    if (status === "delivered") shipmentUpdate.delivered_at = item.activity_date ?? new Date().toISOString();
-    if (status === "returned") shipmentUpdate.returned_at = item.activity_date ?? new Date().toISOString();
-
-    const { error: updateError } = await supabase.from("shipments").update(shipmentUpdate).eq("id", shipment.id);
-    if (updateError) continue;
-
-    const { data: order } = await supabase
-      .from("orders")
-      .select("id, status")
-      .eq("id", shipment.order_id)
-      .maybeSingle<{ id: string; status: OrderStatus }>();
-    const targetOrderStatus = SHIPMENT_TO_ORDER_STATUS[status];
-    if (order && targetOrderStatus && canTransitionOrderStatus(order.status, targetOrderStatus)) {
-      await supabase.from("orders").update({ status: targetOrderStatus }).eq("id", order.id);
-      // The committed-inventory hold placed at confirm-time is never
-      // released except on cancel -- a courier-confirmed return means the
-      // stock is physically back, so release it here too.
-      if (targetOrderStatus === "returned") {
-        await releaseInventoryOnReturn(supabase, order.id);
+    if (!data) {
+      // Duplicate delivery. Normally a pure no-op, but if the first
+      // delivery stored the row and then crashed before enqueueing, this
+      // retry self-heals by re-enqueueing (jobId dedupes in BullMQ).
+      const { data: existing } = await supabase
+        .from("webhook_events")
+        .select("id, status")
+        .eq("provider", PROVIDER)
+        .eq("external_id", externalId)
+        .maybeSingle<{ id: string; status: string }>();
+      if (existing && existing.status === "received") {
+        await enqueue(existing.id).catch((error) =>
+          log("error", "re-enqueue of duplicate failed", { eventId: existing.id, error: errMsg(error) }),
+        );
       }
+      log("info", "duplicate delivery — no-op", { externalId });
+      return pushResponse(1, [], 202);
     }
+    eventId = data.id;
+  } catch (error) {
+    log("error", "failed to store webhook event", { error: errMsg(error) });
+    // Nothing stored → 500 so Leopards' Push API retries.
+    return pushResponse(0, ["Failed to store event."], 500);
+  }
 
-    await supabase.from("order_timeline").insert({
-      order_id: shipment.order_id,
-      event: "shipment_status_changed",
-      detail: { courier: "leopards", cn_number: cnNumber, status, status_raw: item.status, reason: item.reason ?? null },
-      actor: "system:leopards-push",
-    });
+  // (2) Enqueue for the worker, then ack fast.
+  try {
+    await enqueue(eventId);
+  } catch (error) {
+    // Raw event IS stored, so even on 500 + a Leopards retry the conflict
+    // branch above re-enqueues rather than double-inserting.
+    log("error", "failed to enqueue webhook-ingest job", { eventId, queue: QUEUE_NAMES.WEBHOOK_INGEST, error: errMsg(error) });
+    return pushResponse(0, ["Stored but failed to enqueue."], 500);
   }
 
   return pushResponse(1, [], 202);
 }
+
+/** Adds the ingest job; jobId = webhook_events.id makes the add idempotent. */
+async function enqueue(webhookEventId: string): Promise<void> {
+  const job: WebhookIngestJob = { webhookEventId, provider: PROVIDER, topic: TOPIC };
+  await getWebhookIngestQueue().add(webhookIngestJobName(PROVIDER, TOPIC), job, {
+    ...WEBHOOK_INGEST_JOB_OPTIONS,
+    jobId: webhookEventId,
+  });
+}
+
+/** Parses the body as JSON, returning null when it is not a JSON value. */
+function parseJsonObject(raw: string): unknown | null {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function errMsg(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Structured, phone-free logging. */
+const log = createLogger("api.webhooks.leopards");

@@ -118,7 +118,7 @@ async function fetchLeopardsLastStatuses(
  * appearing on several orders (or twice on one) costs a single update
  * instead of one per occurrence.
  */
-async function releaseInventoryForReturnedOrders(admin: SupabaseClient, orderIds: string[]): Promise<void> {
+export async function releaseInventoryForReturnedOrders(admin: SupabaseClient, orderIds: string[]): Promise<void> {
   if (orderIds.length === 0) return;
 
   const { data: defaultLocation } = await admin.from("locations").select("id").eq("is_default", true).maybeSingle<{ id: string }>();

@@ -1,0 +1,181 @@
+import { describe, expect, it, vi } from "vitest";
+
+const { dispatchLeopardsTopic } = await import("./index");
+
+/** A minimal thenable query-builder mock matching Supabase's fluent + awaitable shape. */
+function builder(result: { data?: unknown; error?: unknown } = { data: null, error: null }) {
+  const b: Record<string, unknown> = {};
+  const self = () => b;
+  b.select = vi.fn(self);
+  b.eq = vi.fn(self);
+  b.in = vi.fn(self);
+  b.insert = vi.fn(self);
+  b.update = vi.fn(self);
+  b.maybeSingle = vi.fn(() => Promise.resolve(result));
+  b.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+    Promise.resolve(result).then(resolve, reject);
+  return b;
+}
+
+/** Queues one mock builder per `.from(table)` call, in call order, per table. */
+function makeSupabase(queues: Record<string, ReturnType<typeof builder>[]>) {
+  const from = vi.fn((table: string) => {
+    const queue = queues[table];
+    if (!queue || queue.length === 0) {
+      throw new Error(`unexpected supabase.from("${table}") call — no more test doubles queued`);
+    }
+    return queue.shift()!;
+  });
+  return { from } as never;
+}
+
+const shipmentRow = (overrides: Partial<{ id: string; order_id: string; status: string }> = {}) => ({
+  id: "ship-1",
+  order_id: "order-1",
+  status: "booked",
+  ...overrides,
+});
+
+const orderRow = (overrides: Partial<{ id: string; status: string }> = {}) => ({
+  id: "order-1",
+  status: "booked",
+  ...overrides,
+});
+
+describe("dispatchLeopardsTopic", () => {
+  it("marks processed without throwing when the payload fails schema validation", async () => {
+    const supabase = makeSupabase({});
+    await expect(dispatchLeopardsTopic("status_push", { data: [] }, supabase)).resolves.toBeUndefined();
+    await expect(dispatchLeopardsTopic("status_push", { not: "the right shape" }, supabase)).resolves.toBeUndefined();
+    expect((supabase as { from: ReturnType<typeof vi.fn> }).from).not.toHaveBeenCalled();
+  });
+
+  it("updates the shipment and advances the order on a valid transition", async () => {
+    const shipmentSelect = builder({ data: shipmentRow({ status: "booked" }), error: null });
+    const shipmentUpdate = builder({ data: null, error: null });
+    const orderSelect = builder({ data: orderRow({ status: "booked" }), error: null });
+    const orderUpdate = builder({ data: null, error: null });
+    const timelineInsert = builder({ data: null, error: null });
+    const supabase = makeSupabase({
+      shipments: [shipmentSelect, shipmentUpdate],
+      orders: [orderSelect, orderUpdate],
+      order_timeline: [timelineInsert],
+    });
+
+    // "dp" = Leopards Push status code for "departed from origin city" -> in_transit.
+    await dispatchLeopardsTopic(
+      "status_push",
+      { data: [{ cn_number: "CN123", status: "dp" }] },
+      supabase,
+    );
+
+    expect(shipmentUpdate.update).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "in_transit", status_raw: "dp" }),
+    );
+    expect(orderUpdate.update).toHaveBeenCalledWith({ status: "in_transit" });
+    expect(timelineInsert.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        order_id: "order-1",
+        event: "shipment_status_changed",
+        detail: expect.objectContaining({ courier: "leopards", cn_number: "CN123", status: "in_transit" }),
+        actor: "system:leopards-push",
+      }),
+    );
+  });
+
+  it("never overwrites a shipment already in a terminal state", async () => {
+    const shipmentSelect = builder({ data: shipmentRow({ status: "delivered" }), error: null });
+    const supabase = makeSupabase({ shipments: [shipmentSelect] });
+
+    // A late/duplicate push claiming the parcel is still in transit must not
+    // regress an already-delivered shipment. Any further supabase.from call
+    // (an update, an order lookup, a timeline insert) throws because nothing
+    // else is queued -- so this also asserts no such calls happen.
+    await dispatchLeopardsTopic("status_push", { data: [{ cn_number: "CN123", status: "dp" }] }, supabase);
+
+    expect(shipmentSelect.select).toHaveBeenCalled();
+  });
+
+  it("no-ops when the pushed status matches the shipment's current status", async () => {
+    const shipmentSelect = builder({ data: shipmentRow({ status: "in_transit" }), error: null });
+    const supabase = makeSupabase({ shipments: [shipmentSelect] });
+
+    await dispatchLeopardsTopic("status_push", { data: [{ cn_number: "CN123", status: "dp" }] }, supabase);
+
+    expect(shipmentSelect.select).toHaveBeenCalled();
+  });
+
+  it("ignores a push for an unknown cn_number instead of throwing", async () => {
+    const shipmentSelect = builder({ data: null, error: null });
+    const supabase = makeSupabase({ shipments: [shipmentSelect] });
+
+    await expect(
+      dispatchLeopardsTopic("status_push", { data: [{ cn_number: "UNKNOWN", status: "dp" }] }, supabase),
+    ).resolves.toBeUndefined();
+  });
+
+  it("releases the committed-inventory hold once a return completes", async () => {
+    const shipmentSelect = builder({ data: shipmentRow({ status: "returning" }), error: null });
+    const shipmentUpdate = builder({ data: null, error: null });
+    const orderSelect = builder({ data: orderRow({ status: "returning" }), error: null });
+    const orderUpdate = builder({ data: null, error: null });
+    const timelineInsert = builder({ data: null, error: null });
+    const locationSelect = builder({ data: { id: "loc-1" }, error: null });
+    const orderItemsSelect = builder({ data: [{ variant_id: "var-1", quantity: 2 }], error: null });
+    const levelsSelect = builder({ data: [{ id: "level-1", variant_id: "var-1", committed: 5 }], error: null });
+    const levelUpdate = builder({ data: null, error: null });
+    const supabase = makeSupabase({
+      shipments: [shipmentSelect, shipmentUpdate],
+      orders: [orderSelect, orderUpdate],
+      order_timeline: [timelineInsert],
+      locations: [locationSelect],
+      order_items: [orderItemsSelect],
+      inventory_levels: [levelsSelect, levelUpdate],
+    });
+
+    // "rw" = Leopards Push status code for a completed return -> returned.
+    await dispatchLeopardsTopic("status_push", { data: [{ cn_number: "CN123", status: "rw" }] }, supabase);
+
+    expect(orderUpdate.update).toHaveBeenCalledWith({ status: "returned" });
+    expect(levelUpdate.update).toHaveBeenCalledWith({ committed: 3 });
+  });
+
+  it("batches the inventory release across every returned order in one push, not once per item", async () => {
+    const shipmentSelectA = builder({ data: shipmentRow({ id: "ship-a", order_id: "order-a", status: "returning" }), error: null });
+    const shipmentUpdateA = builder({ data: null, error: null });
+    const orderSelectA = builder({ data: orderRow({ id: "order-a", status: "returning" }), error: null });
+    const orderUpdateA = builder({ data: null, error: null });
+    const shipmentSelectB = builder({ data: shipmentRow({ id: "ship-b", order_id: "order-b", status: "returning" }), error: null });
+    const shipmentUpdateB = builder({ data: null, error: null });
+    const orderSelectB = builder({ data: orderRow({ id: "order-b", status: "returning" }), error: null });
+    const orderUpdateB = builder({ data: null, error: null });
+    const timelineInsertA = builder({ data: null, error: null });
+    const timelineInsertB = builder({ data: null, error: null });
+    const locationSelect = builder({ data: { id: "loc-1" }, error: null });
+    const orderItemsSelect = builder({ data: [], error: null });
+    const supabase = makeSupabase({
+      shipments: [shipmentSelectA, shipmentUpdateA, shipmentSelectB, shipmentUpdateB],
+      orders: [orderSelectA, orderUpdateA, orderSelectB, orderUpdateB],
+      order_timeline: [timelineInsertA, timelineInsertB],
+      // Exactly one queued response per table -- a second call to
+      // "locations" or "order_items" would throw, proving the release ran
+      // once for both orders rather than once per item.
+      locations: [locationSelect],
+      order_items: [orderItemsSelect],
+    });
+
+    await dispatchLeopardsTopic(
+      "status_push",
+      {
+        data: [
+          { cn_number: "CN-A", status: "rw" },
+          { cn_number: "CN-B", status: "rw" },
+        ],
+      },
+      supabase,
+    );
+
+    expect(orderUpdateA.update).toHaveBeenCalledWith({ status: "returned" });
+    expect(orderUpdateB.update).toHaveBeenCalledWith({ status: "returned" });
+  });
+});

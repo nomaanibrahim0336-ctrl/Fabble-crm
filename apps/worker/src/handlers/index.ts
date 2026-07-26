@@ -2,14 +2,15 @@ import type { Queue } from "bullmq";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { log, type AutomationQueueJob } from "@fabble/shared";
 
+import { dispatchLeopardsTopic } from "./leopards";
 import { dispatchShopifyTopic } from "./shopify";
 import { dispatchWhatsAppTopic } from "./whatsapp";
 
 /**
  * Dispatches a `webhook-ingest` job by provider/topic. Unknown providers are
- * logged and treated as processed (no infinite retry) — `shopify` and
- * `whatsapp` are wired up so far; other providers (manychat, meta_ads,
- * couriers) are added in later steps.
+ * logged and treated as processed (no infinite retry) — `shopify`,
+ * `whatsapp` and `leopards` are wired up so far; other providers (manychat,
+ * meta_ads) are added in later steps.
  */
 export async function dispatchWebhookEvent(
   provider: string,
@@ -24,6 +25,9 @@ export async function dispatchWebhookEvent(
       return;
     case "whatsapp":
       await dispatchWhatsAppTopic(topic, payload, supabase);
+      return;
+    case "leopards":
+      await dispatchLeopardsTopic(topic, payload, supabase);
       return;
     default:
       log("warn", "worker.handlers", "unhandled webhook provider, marking processed", { provider, topic });
