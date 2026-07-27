@@ -163,6 +163,13 @@ export const PROVIDER_CONFIG: Record<Provider, ProviderConfig> = {
     fields: [
       { key: "token", label: "API token", secret: true },
       { key: "pickup_address_code", label: "Pickup address code", secret: false },
+      {
+        key: "webhook_secret",
+        label: "Webhook secret (optional)",
+        placeholder: "Set PostEx header key to X-PostEx-Secret and paste the same value here.",
+        secret: true,
+        optional: true,
+      },
     ],
   },
   trax: {

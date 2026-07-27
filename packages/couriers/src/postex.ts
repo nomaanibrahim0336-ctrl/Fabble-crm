@@ -7,6 +7,7 @@ import {
   byteaToBuffer,
 } from "@fabble/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { timingSafeEqual } from "node:crypto";
 
 import { courierFetch, type TrackingUpdate } from "./http";
 
@@ -25,6 +26,7 @@ function toPostExLocalPhone(e164Phone: string): string {
 interface PostExCredentials {
   token: string;
   pickup_address_code?: string;
+  webhook_secret?: string;
 }
 
 /**
@@ -561,4 +563,40 @@ export async function getConnectedPostExClient(supabase: SupabaseClient): Promis
     return null;
   }
   return new PostExClient(credentials.token, credentials.pickup_address_code);
+}
+
+/**
+ * Loads and decrypts the connected PostEx integration credentials (including
+ * the optional webhook secret), or `null` if PostEx isn't connected.
+ */
+export async function getConnectedPostExCredentials(
+  supabase: SupabaseClient,
+): Promise<PostExCredentials | null> {
+  const { data, error } = await supabase
+    .from("integrations")
+    .select("status, credentials_encrypted")
+    .eq("provider", "postex")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle<{ status: string; credentials_encrypted: string }>();
+
+  if (error || !data || data.status !== "connected") {
+    return null;
+  }
+
+  const envelope = byteaToBuffer(data.credentials_encrypted);
+  const credentials = decryptCredentials(envelope, getEncryptionKeyFromEnv()) as PostExCredentials;
+  if (!credentials.token) {
+    return null;
+  }
+  return credentials;
+}
+
+/** Timing-safe comparison of PostEx webhook shared secret header. */
+export function verifyPostExWebhookSecret(provided: string | null, expected: string | undefined): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
 }

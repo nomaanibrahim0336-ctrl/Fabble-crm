@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { log, type AutomationQueueJob } from "@fabble/shared";
 
 import { dispatchLeopardsTopic } from "./leopards";
+import { dispatchPostExTopic } from "./postex";
 import { dispatchShopifyTopic } from "./shopify";
 import { dispatchWhatsAppTopic } from "./whatsapp";
 
@@ -28,6 +29,9 @@ export async function dispatchWebhookEvent(
       return;
     case "leopards":
       await dispatchLeopardsTopic(topic, payload, supabase);
+      return;
+    case "postex":
+      await dispatchPostExTopic(topic, payload, supabase);
       return;
     default:
       log("warn", "worker.handlers", "unhandled webhook provider, marking processed", { provider, topic });
