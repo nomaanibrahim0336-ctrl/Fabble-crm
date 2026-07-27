@@ -21,6 +21,7 @@ import {
   RECONCILE_SCAN_JOB_NAME,
 } from "@fabble/shared";
 import { createRedisConnection } from "./connection";
+import { startHealthServer } from "./health-server";
 import { createQueues } from "./queues";
 import { registerWorkers } from "./workers";
 
@@ -31,6 +32,11 @@ async function main(): Promise<void> {
   // never parsed, correlated or alerted on. Operational events -- anything
   // a log drain needs to query or page on -- use the structured logger.
   console.log(`${APP_NAME} worker starting...`);
+
+  // Started before anything else so platforms that gate "deployment is
+  // healthy" on an HTTP response (AWS App Runner) see one immediately,
+  // rather than waiting on Redis/queue setup below to complete first.
+  const healthServer = startHealthServer();
 
   const connection = createRedisConnection();
 
@@ -120,6 +126,7 @@ async function main(): Promise<void> {
     await Promise.allSettled(workers.map((w) => w.close()));
     await Promise.allSettled(Object.values(queues).map((q) => q.close()));
     connection.disconnect();
+    healthServer.close();
     process.exit(0);
   };
 
