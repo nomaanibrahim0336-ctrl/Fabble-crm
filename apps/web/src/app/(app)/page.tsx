@@ -624,18 +624,18 @@ type AccentKey = "blue" | "violet" | "amber";
 const ACCENT: Record<AccentKey, { chip: string; border: string; spark: string }> = {
   blue: {
     chip: "bg-primary/10 text-primary",
-    border: "hsl(var(--accent-grad-start))",
-    spark: "hsl(var(--accent-grad-start))",
+    border: "hsl(var(--chart-1))",
+    spark: "hsl(var(--chart-1))",
   },
   violet: {
-    chip: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
-    border: "#7c3aed",
-    spark: "#7c3aed",
+    chip: "bg-[hsl(var(--chart-3)/0.12)] text-[hsl(var(--chart-3))]",
+    border: "hsl(var(--chart-3))",
+    spark: "hsl(var(--chart-3))",
   },
   amber: {
-    chip: "bg-amber-500/10 text-amber-600 dark:text-amber-500",
-    border: "#d97706",
-    spark: "#d97706",
+    chip: "bg-[hsl(var(--chart-4)/0.12)] text-[hsl(var(--chart-4))]",
+    border: "hsl(var(--chart-4))",
+    spark: "hsl(var(--chart-4))",
   },
 };
 
@@ -689,7 +689,7 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
         </CardHeader>
         {hasSpark ? (
           <CardContent className="pt-1">
-            <KpiSparkline id={kpi.label} data={kpi.spark!} color={accent.spark} />
+            <KpiSparkline id={kpi.label} data={kpi.spark!} tone={kpi.accent} />
           </CardContent>
         ) : null}
       </Card>

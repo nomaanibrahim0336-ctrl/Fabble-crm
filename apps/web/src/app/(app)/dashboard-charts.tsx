@@ -15,6 +15,8 @@ import {
   YAxis,
 } from "recharts";
 
+import { chartTooltipStyle, useChartPalette } from "@/lib/use-chart-palette";
+
 import type { DashboardGranularity } from "./dashboard-range";
 
 /** Renders a bucket key ("2026-06-19" / "2026-06" / "2026") as a readable label. */
@@ -30,6 +32,9 @@ function formatBucketLabel(value: string, granularity: DashboardGranularity): st
       month: "short",
       year: "numeric",
     });
+  }
+  if (granularity === "week") {
+    return `Week of ${new Date(`${value}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
   }
   return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
@@ -60,34 +65,10 @@ export interface MessageVolumePoint {
   outbound: number;
 }
 
-const AXIS_PROPS = { tick: { fontSize: 11 }, stroke: "hsl(var(--muted-foreground))", tickLine: false };
-const TOOLTIP_STYLE = {
-  borderRadius: 12,
-  border: "1px solid hsl(var(--border))",
-  background: "hsl(var(--popover))",
-  color: "hsl(var(--popover-foreground))",
-  boxShadow: "0 12px 32px hsl(var(--foreground) / 0.12)",
-};
-
 /**
- * Per-status bar colours for the order funnel: grey (early/unconfirmed) →
- * blue/indigo (in-progress) → amber/orange (shipping) → green (delivered).
- * Reading the funnel top-to-bottom tells the fulfilment story at a glance.
- */
-const FUNNEL_COLORS: Record<string, string> = {
-  new: "#94a3b8",
-  confirming: "#64748b",
-  confirmed: "#3b82f6",
-  packed: "#6366f1",
-  booked: "#f59e0b",
-  in_transit: "#f97316",
-  delivered: "#22c55e",
-};
-
-/**
- * Shared single-series area chart backing the daily Orders / Revenue trend
- * boxes. A soft gradient fill keeps even a single day legible (a dot is shown
- * when there are ≤2 points, where a bare line would not draw).
+ * Shared single-series area chart backing the Orders / Revenue trend boxes.
+ * Colors come from the active theme palette so Light / Midnight / Charcoal /
+ * Sunset all tint strokes, fills, axes and tooltips consistently.
  */
 function TrendAreaChart({
   data,
@@ -110,36 +91,31 @@ function TrendAreaChart({
   yTickFormatter?: (value: number) => string;
   previousDataKey: "previousOrders" | "previousRevenue";
 }) {
+  const palette = useChartPalette();
   if (data.length === 0) {
     return <EmptyChart label={emptyLabel} />;
   }
   const gradientId = `area-${dataKey}`;
+  const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
   return (
     <ResponsiveContainer width="100%" height={272}>
       <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity={0.3} />
+            <stop offset="0%" stopColor={color} stopOpacity={0.32} />
             <stop offset="100%" stopColor={color} stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.65} />
+        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
         <XAxis
           dataKey="date"
-          {...AXIS_PROPS}
-          className="text-muted-foreground"
+          {...axisProps}
           tickFormatter={(value: string) => formatBucketLabel(value, granularity)}
         />
-        <YAxis
-          {...AXIS_PROPS}
-          className="text-muted-foreground"
-          allowDecimals={false}
-          width={48}
-          tickFormatter={yTickFormatter}
-        />
+        <YAxis {...axisProps} allowDecimals={false} width={48} tickFormatter={yTickFormatter} />
         <Tooltip
-          contentStyle={TOOLTIP_STYLE}
-          cursor={{ stroke: "hsl(var(--muted-foreground))", strokeDasharray: "3 3" }}
+          contentStyle={chartTooltipStyle(palette)}
+          cursor={{ stroke: palette.cursor, strokeDasharray: "3 3" }}
           labelFormatter={(label: string) => formatBucketLabel(label, granularity)}
           formatter={(value: number) => [valueFormatter ? valueFormatter(value) : value, name]}
         />
@@ -147,7 +123,7 @@ function TrendAreaChart({
           type="monotone"
           dataKey={previousDataKey}
           name={`Previous ${name.toLowerCase()}`}
-          stroke="hsl(var(--muted-foreground))"
+          stroke={palette.previous}
           strokeDasharray="5 5"
           strokeWidth={1.5}
           dot={false}
@@ -158,9 +134,10 @@ function TrendAreaChart({
           dataKey={dataKey}
           name={name}
           stroke={color}
-          strokeWidth={2}
+          strokeWidth={2.25}
           fill={`url(#${gradientId})`}
           dot={data.length <= 2}
+          activeDot={{ r: 4, strokeWidth: 0, fill: color }}
           animationDuration={700}
           animationEasing="ease-out"
         />
@@ -171,12 +148,13 @@ function TrendAreaChart({
 
 /** Orders trend, bucketed by the selected granularity (spec 6.1 Row 2). */
 export function OrdersChart({ data, granularity }: { data: DailySeriesPoint[]; granularity: DashboardGranularity }) {
+  const palette = useChartPalette();
   return (
     <TrendAreaChart
       data={data}
       dataKey="orders"
       name="Orders"
-      color="hsl(var(--accent-grad-start))"
+      color={palette.series1}
       emptyLabel="No orders in this range."
       granularity={granularity}
       previousDataKey="previousOrders"
@@ -186,12 +164,13 @@ export function OrdersChart({ data, granularity }: { data: DailySeriesPoint[]; g
 
 /** Revenue (order value) trend, bucketed by the selected granularity (spec 6.1 Row 2). */
 export function RevenueChart({ data, granularity }: { data: DailySeriesPoint[]; granularity: DashboardGranularity }) {
+  const palette = useChartPalette();
   return (
     <TrendAreaChart
       data={data}
       dataKey="revenue"
       name="Revenue"
-      color="hsl(var(--accent-grad-end))"
+      color={palette.series2}
       emptyLabel="No revenue in this range."
       granularity={granularity}
       valueFormatter={(value) => `Rs ${value.toLocaleString("en-PK")}`}
@@ -203,19 +182,21 @@ export function RevenueChart({ data, granularity }: { data: DailySeriesPoint[]; 
 
 /** Order status funnel new → confirmed → booked → delivered (spec 6.1 Row 2). */
 export function StatusFunnelChart({ data }: { data: FunnelPoint[] }) {
+  const palette = useChartPalette();
   if (data.every((d) => d.count === 0)) {
     return <EmptyChart label="No orders in this range." />;
   }
+  const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
   return (
     <ResponsiveContainer width="100%" height={272}>
       <ComposedChart data={data} layout="vertical" margin={{ left: 16 }}>
-        <CartesianGrid horizontal={false} strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.65} />
-        <XAxis type="number" allowDecimals={false} {...AXIS_PROPS} className="text-muted-foreground" />
-        <YAxis type="category" dataKey="label" width={110} {...AXIS_PROPS} className="text-muted-foreground" />
-        <Tooltip contentStyle={TOOLTIP_STYLE} />
+        <CartesianGrid horizontal={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
+        <XAxis type="number" allowDecimals={false} {...axisProps} />
+        <YAxis type="category" dataKey="label" width={110} {...axisProps} />
+        <Tooltip contentStyle={chartTooltipStyle(palette)} cursor={{ fill: palette.grid, opacity: 0.18 }} />
         <Bar dataKey="count" name="Orders" radius={[0, 4, 4, 0]} animationDuration={700} animationEasing="ease-out">
           {data.map((entry) => (
-            <Cell key={entry.status} fill={FUNNEL_COLORS[entry.status] ?? "#6366f1"} />
+            <Cell key={entry.status} fill={palette.funnel[entry.status] ?? palette.series3} />
           ))}
         </Bar>
       </ComposedChart>
@@ -225,23 +206,41 @@ export function StatusFunnelChart({ data }: { data: FunnelPoint[] }) {
 
 /** Ad spend vs delivered revenue, dual axis (spec 6.1 Row 2). */
 export function SpendRevenueChart({ data }: { data: SpendRevenuePoint[] }) {
+  const palette = useChartPalette();
   if (data.every((d) => d.spend === 0 && d.revenue === 0)) {
     return <EmptyChart label="No ad spend or revenue data for this range." />;
   }
+  const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
   return (
     <ResponsiveContainer width="100%" height={272}>
       <ComposedChart data={data}>
-        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.65} />
-        <XAxis dataKey="date" {...AXIS_PROPS} tickFormatter={(value: string) => formatBucketLabel(value, "day")} />
-        <YAxis yAxisId="spend" {...AXIS_PROPS} width={48} tickFormatter={(value) => (value >= 1000 ? `${Math.round(value / 1000)}k` : value)} />
-        <YAxis yAxisId="revenue" orientation="right" {...AXIS_PROPS} width={48} tickFormatter={(value) => (value >= 1000 ? `${Math.round(value / 1000)}k` : value)} />
-        <Tooltip contentStyle={TOOLTIP_STYLE} labelFormatter={(label: string) => formatBucketLabel(label, "day")} formatter={(value: number) => `Rs ${value.toLocaleString("en-PK")}`} />
-        <Legend iconType="circle" iconSize={8} />
+        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
+        <XAxis dataKey="date" {...axisProps} tickFormatter={(value: string) => formatBucketLabel(value, "day")} />
+        <YAxis
+          yAxisId="spend"
+          {...axisProps}
+          width={48}
+          tickFormatter={(value) => (value >= 1000 ? `${Math.round(value / 1000)}k` : value)}
+        />
+        <YAxis
+          yAxisId="revenue"
+          orientation="right"
+          {...axisProps}
+          width={48}
+          tickFormatter={(value) => (value >= 1000 ? `${Math.round(value / 1000)}k` : value)}
+        />
+        <Tooltip
+          contentStyle={chartTooltipStyle(palette)}
+          cursor={{ stroke: palette.cursor, strokeDasharray: "3 3" }}
+          labelFormatter={(label: string) => formatBucketLabel(label, "day")}
+          formatter={(value: number) => `Rs ${value.toLocaleString("en-PK")}`}
+        />
+        <Legend iconType="circle" iconSize={8} wrapperStyle={{ color: palette.axis }} />
         <Bar
           yAxisId="spend"
           dataKey="spend"
           name="Ad spend"
-          fill="#f97316"
+          fill={palette.series4}
           radius={[4, 4, 0, 0]}
           animationDuration={700}
           animationEasing="ease-out"
@@ -251,9 +250,10 @@ export function SpendRevenueChart({ data }: { data: SpendRevenuePoint[] }) {
           type="monotone"
           dataKey="revenue"
           name="Delivered revenue"
-          stroke="#22c55e"
-          strokeWidth={2}
+          stroke={palette.series5}
+          strokeWidth={2.25}
           dot={false}
+          activeDot={{ r: 4, strokeWidth: 0, fill: palette.series5 }}
           animationDuration={700}
           animationEasing="ease-out"
         />
@@ -264,25 +264,47 @@ export function SpendRevenueChart({ data }: { data: SpendRevenuePoint[] }) {
 
 /** Inbound/outbound support volume for Inbox analytics. */
 export function MessageVolumeChart({ data }: { data: MessageVolumePoint[] }) {
+  const palette = useChartPalette();
   if (data.every((point) => point.inbound === 0 && point.outbound === 0)) {
     return <EmptyChart label="No customer messages in this range." />;
   }
+  const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
   return (
     <ResponsiveContainer width="100%" height={272}>
       <AreaChart data={data}>
         <defs>
           <linearGradient id="inbox-inbound" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.35} />
-            <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0} />
+            <stop offset="0%" stopColor={palette.series3} stopOpacity={0.35} />
+            <stop offset="100%" stopColor={palette.series3} stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.65} />
-        <XAxis dataKey="date" {...AXIS_PROPS} tickFormatter={(value: string) => formatBucketLabel(value, "day")} />
-        <YAxis {...AXIS_PROPS} allowDecimals={false} width={36} />
-        <Tooltip contentStyle={TOOLTIP_STYLE} labelFormatter={(label: string) => formatBucketLabel(label, "day")} />
-        <Legend iconType="circle" iconSize={8} />
-        <Area type="monotone" dataKey="inbound" name="Inbound" stroke="#8b5cf6" strokeWidth={2.5} fill="url(#inbox-inbound)" />
-        <Line type="monotone" dataKey="outbound" name="Replies" stroke="hsl(var(--accent-grad-end))" strokeWidth={2} dot={false} />
+        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
+        <XAxis dataKey="date" {...axisProps} tickFormatter={(value: string) => formatBucketLabel(value, "day")} />
+        <YAxis {...axisProps} allowDecimals={false} width={36} />
+        <Tooltip
+          contentStyle={chartTooltipStyle(palette)}
+          cursor={{ stroke: palette.cursor, strokeDasharray: "3 3" }}
+          labelFormatter={(label: string) => formatBucketLabel(label, "day")}
+        />
+        <Legend iconType="circle" iconSize={8} wrapperStyle={{ color: palette.axis }} />
+        <Area
+          type="monotone"
+          dataKey="inbound"
+          name="Inbound"
+          stroke={palette.series3}
+          strokeWidth={2.5}
+          fill="url(#inbox-inbound)"
+          activeDot={{ r: 4, strokeWidth: 0, fill: palette.series3 }}
+        />
+        <Line
+          type="monotone"
+          dataKey="outbound"
+          name="Replies"
+          stroke={palette.series2}
+          strokeWidth={2}
+          dot={false}
+          activeDot={{ r: 4, strokeWidth: 0, fill: palette.series2 }}
+        />
       </AreaChart>
     </ResponsiveContainer>
   );
@@ -297,7 +319,17 @@ function EmptyChart({ label }: { label: string }) {
  * just the daily shape of the metric with a soft gradient fill. Needs at least
  * two points to draw a line.
  */
-export function KpiSparkline({ id, data, color }: { id: string; data: number[]; color: string }) {
+export function KpiSparkline({
+  id,
+  data,
+  tone = "blue",
+}: {
+  id: string;
+  data: number[];
+  tone?: "blue" | "violet" | "amber";
+}) {
+  const palette = useChartPalette();
+  const stroke = tone === "violet" ? palette.series3 : tone === "amber" ? palette.series4 : palette.series1;
   if (data.length < 2) return null;
   const points = data.map((value, index) => ({ index, value }));
   const gradientId = `spark-${id.replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -306,14 +338,14 @@ export function KpiSparkline({ id, data, color }: { id: string; data: number[]; 
       <AreaChart data={points} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity={0.35} />
-            <stop offset="100%" stopColor={color} stopOpacity={0} />
+            <stop offset="0%" stopColor={stroke} stopOpacity={0.35} />
+            <stop offset="100%" stopColor={stroke} stopOpacity={0} />
           </linearGradient>
         </defs>
         <Area
           type="monotone"
           dataKey="value"
-          stroke={color}
+          stroke={stroke}
           strokeWidth={1.75}
           fill={`url(#${gradientId})`}
           dot={false}

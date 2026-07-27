@@ -50,6 +50,28 @@
     --accent-grad-end: 224 76% 48%; /* Blue Dark */
     --accent-glow: 221 83% 53%; /* Blue — shadow/glow tint */
 
+    /* Chart palette — resolved by useChartPalette() for Recharts SVG fills.
+       Series 1–2 track the brand accent; semantic series keep readable contrast. */
+    --chart-1: 217 91% 60%;
+    --chart-2: 224 76% 48%;
+    --chart-3: 262 83% 58%;
+    --chart-4: 32 95% 52%;
+    --chart-5: 152 60% 40%;
+    --chart-grid: 220 12% 83%;
+    --chart-axis: 220 9% 45%;
+    --chart-cursor: 220 9% 45%;
+    --chart-previous: 220 10% 55%;
+    --chart-tooltip-bg: 220 15% 99%;
+    --chart-tooltip-fg: 222 20% 16%;
+    --chart-tooltip-border: 220 12% 83%;
+    --chart-funnel-new: 215 16% 62%;
+    --chart-funnel-confirming: 215 14% 48%;
+    --chart-funnel-confirmed: 217 91% 60%;
+    --chart-funnel-packed: 239 84% 67%;
+    --chart-funnel-booked: 38 92% 50%;
+    --chart-funnel-transit: 24 95% 53%;
+    --chart-funnel-delivered: 152 60% 40%;
+
     /* Brand accents used by gradients/shadows (raw hex for rgba mixing). */
     --brand-blue: #2563eb;
     --brand-blue-dark: #1d4ed8;
@@ -81,6 +103,26 @@
     --accent-grad-start: 217 91% 60%;
     --accent-grad-end: 224 76% 48%;
     --accent-glow: 221 83% 53%;
+
+    --chart-1: 217 91% 65%;
+    --chart-2: 224 76% 58%;
+    --chart-3: 263 70% 72%;
+    --chart-4: 32 98% 62%;
+    --chart-5: 152 55% 52%;
+    --chart-grid: 217.2 32.6% 17.5%;
+    --chart-axis: 215 20.2% 65.1%;
+    --chart-cursor: 215 20.2% 65.1%;
+    --chart-previous: 215 16% 58%;
+    --chart-tooltip-bg: 222.2 84% 4.9%;
+    --chart-tooltip-fg: 210 40% 98%;
+    --chart-tooltip-border: 217.2 32.6% 17.5%;
+    --chart-funnel-new: 215 16% 55%;
+    --chart-funnel-confirming: 215 18% 62%;
+    --chart-funnel-confirmed: 217 91% 65%;
+    --chart-funnel-packed: 239 70% 72%;
+    --chart-funnel-booked: 38 92% 58%;
+    --chart-funnel-transit: 24 95% 60%;
+    --chart-funnel-delivered: 152 55% 52%;
   }
 
   /* Second dark theme (spec: Settings → Branding theme picker) — a true
@@ -117,6 +159,26 @@
     --accent-grad-start: 217 91% 65%;
     --accent-grad-end: 221 83% 53%;
     --accent-glow: 217 91% 62%;
+
+    --chart-1: 217 91% 65%;
+    --chart-2: 221 83% 58%;
+    --chart-3: 262 70% 72%;
+    --chart-4: 32 95% 60%;
+    --chart-5: 152 50% 52%;
+    --chart-grid: 220 8% 20%;
+    --chart-axis: 216 8% 58%;
+    --chart-cursor: 216 8% 58%;
+    --chart-previous: 216 8% 52%;
+    --chart-tooltip-bg: 220 8% 14%;
+    --chart-tooltip-fg: 210 12% 92%;
+    --chart-tooltip-border: 220 8% 20%;
+    --chart-funnel-new: 215 10% 48%;
+    --chart-funnel-confirming: 215 12% 58%;
+    --chart-funnel-confirmed: 217 91% 65%;
+    --chart-funnel-packed: 239 65% 70%;
+    --chart-funnel-booked: 38 90% 56%;
+    --chart-funnel-transit: 24 90% 58%;
+    --chart-funnel-delivered: 152 50% 52%;
   }
 
   /* Third theme family (spec: Settings → Branding theme picker) — "Sunset":
@@ -152,6 +214,26 @@
     --accent-grad-start: 41 100% 55%; /* Saffron */
     --accent-grad-end: 3 100% 64%; /* Coral Red */
     --accent-glow: 19 100% 55%; /* Sunset Orange */
+
+    --chart-1: 41 100% 55%;
+    --chart-2: 3 100% 64%;
+    --chart-3: 19 100% 55%;
+    --chart-4: 28 95% 48%;
+    --chart-5: 152 45% 38%;
+    --chart-grid: 220 15% 90%;
+    --chart-axis: 220 9% 46%;
+    --chart-cursor: 220 9% 46%;
+    --chart-previous: 220 8% 55%;
+    --chart-tooltip-bg: 0 0% 100%;
+    --chart-tooltip-fg: 217 19% 27%;
+    --chart-tooltip-border: 220 15% 90%;
+    --chart-funnel-new: 30 12% 58%;
+    --chart-funnel-confirming: 25 14% 48%;
+    --chart-funnel-confirmed: 41 100% 52%;
+    --chart-funnel-packed: 19 100% 55%;
+    --chart-funnel-booked: 28 95% 48%;
+    --chart-funnel-transit: 3 100% 60%;
+    --chart-funnel-delivered: 152 45% 38%;
   }
   .dark[data-theme-variant="sunset"] {
     --background: 226 15% 12%;
@@ -178,6 +260,26 @@
     --accent-grad-start: 41 100% 58%;
     --accent-grad-end: 3 100% 66%;
     --accent-glow: 19 100% 58%;
+
+    --chart-1: 41 100% 58%;
+    --chart-2: 3 100% 66%;
+    --chart-3: 19 100% 58%;
+    --chart-4: 28 95% 56%;
+    --chart-5: 152 48% 48%;
+    --chart-grid: 226 14% 24%;
+    --chart-axis: 220 10% 65%;
+    --chart-cursor: 220 10% 65%;
+    --chart-previous: 220 10% 55%;
+    --chart-tooltip-bg: 226 16% 18%;
+    --chart-tooltip-fg: 220 20% 95%;
+    --chart-tooltip-border: 226 14% 24%;
+    --chart-funnel-new: 30 10% 48%;
+    --chart-funnel-confirming: 25 12% 58%;
+    --chart-funnel-confirmed: 41 100% 58%;
+    --chart-funnel-packed: 19 100% 58%;
+    --chart-funnel-booked: 28 95% 56%;
+    --chart-funnel-transit: 3 100% 64%;
+    --chart-funnel-delivered: 152 48% 48%;
   }
 }
 
