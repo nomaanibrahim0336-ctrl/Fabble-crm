@@ -8,6 +8,7 @@
     "packages/*"
   ],
   "scripts": {
+    "postinstall": "npm run build:shared && npm run build:couriers",
     "build": "npm run build --workspace=@fabble/shared && npm run build --workspace=@fabble/couriers && npm run build --workspace=@fabble/web && npm run build --workspace=@fabble/worker",
     "build:shared": "npm run build --workspace=@fabble/shared",
     "build:couriers": "npm run build --workspace=@fabble/couriers",
