@@ -42,8 +42,13 @@ export async function POST(request: Request) {
     try {
       const pdf = await postex.generateLoadSheetPdf(
         cnNumbers as string[],
-        typeof body?.pickup_address === "string" ? body.pickup_address : undefined,
+        typeof body?.pickup_address === "string" && body.pickup_address.trim() ? body.pickup_address.trim() : undefined,
       );
+      await supabase
+        .from("shipments")
+        .update({ loadsheet_generated_at: new Date().toISOString() })
+        .eq("courier", "postex")
+        .in("cn_number", cnNumbers as string[]);
       return new Response(pdf, {
         headers: {
           "Content-Type": "application/pdf",

@@ -534,14 +534,48 @@ export class PostExClient {
 
   /**
    * `POST /v2/generate-load-sheet` — bundles CNs into a printable pickup
-   * manifest PDF, returned directly (unlike Leopards' two-step
-   * generate-then-download flow, PostEx returns the PDF body immediately).
+   * manifest PDF. PostEx expects `pickupAddress` to be the merchant warehouse
+   * **address code** (same value as create-order's `pickupAddressCode`), not
+   * free-text street address.
    */
-  async generateLoadSheetPdf(trackingNumbers: string[], pickupAddress?: string): Promise<ArrayBuffer> {
-    return this.requestPdf("/v2/generate-load-sheet", {
+  async generateLoadSheetPdf(trackingNumbers: string[], pickupAddressOverride?: string): Promise<ArrayBuffer> {
+    let pickupAddress: string;
+    const override = pickupAddressOverride?.trim();
+    if (override) {
+      const addresses = await this.getPickupAddresses();
+      const match = addresses.find((a) => a.addressCode.trim().toLowerCase() === override.toLowerCase());
+      if (!match) {
+        throw new Error(
+          `PostEx pickup address '${override}' is not valid. Set the correct warehouse in Settings → Integrations → PostEx → Pickup address.`,
+        );
+      }
+      pickupAddress = match.addressCode.trim();
+    } else {
+      pickupAddress = await this.resolvePickupAddressCode();
+    }
+
+    const response = await courierFetch("PostEx", `${POSTEX_BASE_URL}/v2/generate-load-sheet`, {
       method: "POST",
-      body: { trackingNumbers, ...(pickupAddress ? { pickupAddress } : {}) },
+      headers: {
+        "Content-Type": "application/json",
+        token: this.token,
+      },
+      body: JSON.stringify({ trackingNumbers, pickupAddress }),
     });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      let message = detail.slice(0, 300);
+      try {
+        const json = JSON.parse(detail) as { statusMessage?: string };
+        if (json.statusMessage) message = json.statusMessage;
+      } catch {
+        // keep raw detail
+      }
+      throw new Error(
+        `PostEx load sheet failed (${response.status})${message ? `: ${message}` : ""}. Confirm pickup warehouse in Settings → Integrations → PostEx.`,
+      );
+    }
+    return response.arrayBuffer();
   }
 
   /** `GET /v1/get-order-types` — the order types this PostEx account can book (Normal/Reverse/Replacement). */

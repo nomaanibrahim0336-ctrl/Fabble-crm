@@ -34,7 +34,6 @@ function isoDate(date: Date): string {
 export function LoadsheetPanel() {
   const [courier, setCourier] = React.useState<"leopards" | "postex">("leopards");
   const [cnInput, setCnInput] = React.useState("");
-  const [pickupAddress, setPickupAddress] = React.useState("");
   const [riderName, setRiderName] = React.useState("");
   const [riderCode, setRiderCode] = React.useState("");
   const [loadSheetId, setLoadSheetId] = React.useState<string | null>(null);
@@ -48,6 +47,53 @@ export function LoadsheetPanel() {
   const [pendingTotalAmount, setPendingTotalAmount] = React.useState(0);
   const [pendingLoading, setPendingLoading] = React.useState(false);
   const [pendingError, setPendingError] = React.useState<string | null>(null);
+
+  const [postexPickupCode, setPostexPickupCode] = React.useState("");
+  const [postexPickupOptions, setPostexPickupOptions] = React.useState<
+    { addressCode: string; cityName: string; address: string }[]
+  >([]);
+  const [postexPickupLoading, setPostexPickupLoading] = React.useState(false);
+  const [postexPickupError, setPostexPickupError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (courier !== "postex") return;
+    let cancelled = false;
+    (async () => {
+      setPostexPickupError(null);
+      setPostexPickupLoading(true);
+      try {
+        const [pickupRes, accountRes] = await Promise.all([
+          fetch("/api/courier/postex/booking-pickup"),
+          fetch("/api/courier/account"),
+        ]);
+        const pickupPayload = (await pickupRes.json().catch(() => null)) as {
+          addressCode?: string;
+          error?: { message?: string };
+        } | null;
+        const accountPayload = (await accountRes.json().catch(() => null)) as {
+          postex_pickup_addresses?: { addressCode: string; cityName: string; address: string }[];
+        } | null;
+        if (cancelled) return;
+        if (!pickupRes.ok) {
+          setPostexPickupError(pickupPayload?.error?.message ?? "Could not load PostEx pickup warehouse.");
+          setPostexPickupOptions([]);
+          setPostexPickupCode("");
+          return;
+        }
+        const options = accountPayload?.postex_pickup_addresses ?? [];
+        setPostexPickupOptions(options);
+        const code = pickupPayload?.addressCode ?? "";
+        setPostexPickupCode(code || options[0]?.addressCode || "");
+      } catch {
+        if (!cancelled) setPostexPickupError("Network error — please try again.");
+      } finally {
+        if (!cancelled) setPostexPickupLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [courier]);
 
   async function generate() {
     const cnNumbers = cnInput
@@ -66,6 +112,13 @@ export function LoadsheetPanel() {
       setError("Enter the pickup rider's name and code — Leopards requires both to generate a load sheet.");
       return;
     }
+    if (courier === "postex" && !postexPickupCode.trim()) {
+      setError(
+        postexPickupError ??
+          "PostEx pickup warehouse is not set. Open Settings → Integrations → PostEx → Pickup address.",
+      );
+      return;
+    }
     setError(null);
     setLoadSheetId(null);
     if (pdfUrl) URL.revokeObjectURL(pdfUrl);
@@ -79,7 +132,7 @@ export function LoadsheetPanel() {
           cn_numbers: cnNumbers,
           courier,
           ...(courier === "leopards" ? { courier_name: riderName.trim(), courier_code: riderCode.trim() } : {}),
-          ...(courier === "postex" && pickupAddress.trim() ? { pickup_address: pickupAddress.trim() } : {}),
+          ...(courier === "postex" && postexPickupCode.trim() ? { pickup_address: postexPickupCode.trim() } : {}),
         }),
       });
       if (!response.ok) {
@@ -252,12 +305,37 @@ export function LoadsheetPanel() {
           </>
         )}
         {courier === "postex" && (
-          <Input
-            placeholder="Pickup address (optional)"
-            value={pickupAddress}
-            onChange={(e) => setPickupAddress(e.target.value)}
-            className="max-w-xs"
-          />
+          <div className="space-y-1 rounded-md border border-dashed p-3 text-sm">
+            <p className="font-medium">Pickup warehouse (automatic)</p>
+            {postexPickupLoading ? (
+              <p className="text-muted-foreground">Loading from PostEx…</p>
+            ) : postexPickupError ? (
+              <p className="text-destructive">{postexPickupError}</p>
+            ) : postexPickupOptions.length > 1 ? (
+              <Select
+                id="loadsheet-postex-pickup"
+                value={postexPickupCode}
+                onChange={(e) => setPostexPickupCode(e.target.value)}
+              >
+                {postexPickupOptions.map((a) => (
+                  <option key={a.addressCode} value={a.addressCode}>
+                    {a.addressCode} — {a.cityName}
+                  </option>
+                ))}
+              </Select>
+            ) : postexPickupCode ? (
+              <p className="text-muted-foreground">
+                Code <span className="font-mono text-foreground">{postexPickupCode}</span>
+                {postexPickupOptions[0]?.cityName ? ` · ${postexPickupOptions[0].cityName}` : ""}
+              </p>
+            ) : (
+              <p className="text-muted-foreground">No pickup warehouse configured.</p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Same warehouse as booking (Settings → Integrations → PostEx). Do not type street address or a partial
+              code here — PostEx expects the full warehouse address code.
+            </p>
+          </div>
         )}
         <Button type="button" size="sm" disabled={generating} onClick={generate}>
           {generating ? "Generating…" : "Generate load sheet"}
