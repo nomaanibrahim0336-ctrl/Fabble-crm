@@ -49,8 +49,26 @@ export async function POST(_request: Request, { params }: RouteContext) {
       case "postex": {
         const client = await getConnectedPostExClient(supabase);
         if (!client) return apiError(503, "NOT_CONNECTED", "PostEx is not connected.");
-        const cities = await client.getOperationalCities();
-        return NextResponse.json({ ok: true, detail: `Reached PostEx — ${cities.length} operational cities.` });
+        const [cities, addresses] = await Promise.all([
+          client.getOperationalCities(),
+          client.getPickupAddresses(),
+        ]);
+        const codes = addresses.map((a) => a.addressCode.trim()).filter(Boolean);
+        let pickupNote = "";
+        try {
+          const active = await client.getBookingPickupAddressCode();
+          pickupNote = ` Booking will use pickup code ${active}.`;
+        } catch (err) {
+          pickupNote = ` ${err instanceof Error ? err.message : "Pickup address is not configured correctly."}`;
+        }
+        const detail = `Reached PostEx — ${cities.length} operational cities.${pickupNote}`;
+        const pickupOk = pickupNote.includes("Booking will use");
+        return NextResponse.json({
+          ok: true,
+          unverified: !pickupOk,
+          detail: pickupOk ? detail.trim() : `Reached PostEx API, but pickup is not ready.${pickupNote}`,
+          pickup_address_codes: codes,
+        });
       }
       case "whatsapp": {
         const client = await getConnectedWhatsAppClient(supabase);

@@ -200,19 +200,36 @@ export async function POST(request: Request, { params }: RouteContext) {
   // connect-time check at all, so a bad token silently saved as "Connected"
   // and only surfaced at the first real booking attempt.
   if (provider === "postex") {
-    const client = new PostExClient(parsed.data.credentials["token"]!, parsed.data.credentials["pickup_address_code"]);
+    const token = parsed.data.credentials["token"]!;
+    const pickupCodeInput = parsed.data.credentials["pickup_address_code"]?.trim();
+    const client = new PostExClient(token, pickupCodeInput);
     try {
       await client.getOperationalCities();
-      const pickupCode = parsed.data.credentials["pickup_address_code"]?.trim();
-      if (!pickupCode) {
-        const addresses = await client.getPickupAddresses();
-        if (addresses.length === 0) {
+      const addresses = await client.getPickupAddresses();
+      const validCodes = addresses.map((a) => a.addressCode.trim()).filter(Boolean);
+      if (pickupCodeInput) {
+        const match = validCodes.some((c) => c.toLowerCase() === pickupCodeInput.toLowerCase());
+        if (!match) {
           return apiError(
             400,
             "VALIDATION_ERROR",
-            "PostEx token is valid but no pickup address was found. Create one in PostEx, then set Pickup address code here.",
+            validCodes.length > 0
+              ? `Pickup address code '${pickupCodeInput}' was not found in PostEx. Choose one of: ${validCodes.join(", ")}.`
+              : `Pickup address code '${pickupCodeInput}' could not be verified — PostEx returned no pickup addresses for this token.`,
           );
         }
+      } else if (validCodes.length === 0) {
+        return apiError(
+          400,
+          "VALIDATION_ERROR",
+          "PostEx token is valid but no pickup address was found. Create one in PostEx, then connect again and select its code.",
+        );
+      } else if (validCodes.length > 1) {
+        return apiError(
+          400,
+          "VALIDATION_ERROR",
+          `Select a pickup address code when connecting (PostEx returned ${validCodes.length}: ${validCodes.join(", ")}).`,
+        );
       }
     } catch (error) {
       return apiError(

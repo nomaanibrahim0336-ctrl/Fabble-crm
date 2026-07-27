@@ -171,17 +171,42 @@ export class PostExClient {
     return json;
   }
 
+  /** Pickup warehouse code used for create-order (validated against PostEx). */
+  async getBookingPickupAddressCode(): Promise<string> {
+    return this.resolvePickupAddressCode();
+  }
+
   /** PostEx requires a pickup warehouse code for most merchant accounts. */
   private async resolvePickupAddressCode(): Promise<string> {
-    const configured = this.pickupAddressCode?.trim();
-    if (configured) return configured;
-
     const addresses = await this.getPickupAddresses();
-    if (addresses.length === 1 && addresses[0]?.addressCode.trim()) {
-      return addresses[0].addressCode.trim();
+    const withCodes = addresses
+      .map((a) => ({ ...a, code: a.addressCode.trim() }))
+      .filter((a) => a.code.length > 0);
+
+    const configured = this.pickupAddressCode?.trim();
+    if (configured) {
+      const match = withCodes.find((a) => a.code.toLowerCase() === configured.toLowerCase());
+      if (match) return match.code;
+      const valid = withCodes.map((a) => a.code);
+      throw new Error(
+        valid.length > 0
+          ? `PostEx pickup address code '${configured}' is not valid for this account. Valid code(s): ${valid.join(", ")}. In Settings → Integrations → PostEx, choose "Pickup address" or Reconnect and pick from the list.`
+          : `PostEx pickup address code '${configured}' could not be verified — no pickup addresses returned for this token. Add a pickup warehouse in PostEx, then update the code in Settings → Integrations.`,
+      );
     }
+
+    if (withCodes.length === 1) {
+      return withCodes[0]!.code;
+    }
+
+    if (withCodes.length > 1) {
+      throw new Error(
+        `PostEx pickup address code is required (${withCodes.length} warehouses on file: ${withCodes.map((a) => a.code).join(", ")}). In Settings → Integrations → PostEx, open "Pickup address" and select one.`,
+      );
+    }
+
     throw new Error(
-      "PostEx pickup address code is required. In Settings → Integrations → PostEx, set Pickup address code from PostEx → get-merchant-address.",
+      "PostEx has no pickup address on this account. Create one in PostEx (or Courier → Billing → add address), then set the pickup address code in Settings → Integrations → PostEx.",
     );
   }
 
@@ -238,7 +263,13 @@ export class PostExClient {
       },
     });
     if (result.statusCode !== "200") {
-      throw new Error(result.statusMessage || "PostEx booking failed.");
+      const message = result.statusMessage || "PostEx booking failed.";
+      if (/pickup address code/i.test(message)) {
+        throw new Error(
+          `${message} Open Settings → Integrations → PostEx → "Pickup address" and select the warehouse code PostEx shows for your account (Courier → Billing also lists them).`,
+        );
+      }
+      throw new Error(message);
     }
     const trackingNumber = result.dist?.trackingNumber;
     if (!trackingNumber) {
