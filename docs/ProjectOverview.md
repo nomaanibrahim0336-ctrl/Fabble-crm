@@ -104,5 +104,7 @@ ERD.md/ERD-core-flow.md, SoftwareDesignStructure.md, SoftwareConstruction.md, So
 - ⬜ Prettier formatting not yet applied repo-wide (deliberately deferred to avoid a large unrelated diff)
 
 ## ⬜ Deployment readiness
-- `REDIS_URL` must be configured in both Vercel (web) and Railway (worker) or rate limiting silently fails open
-- First live GitHub Actions run not yet observed
+- `REDIS_URL` (Upstash `rediss://`) must be configured with the SAME value in both the web app and the worker or rate limiting silently fails open — see `docs/TechStack.md`'s Infrastructure section and `.env.example`
+- ✅ Every Redis call site now shares one Upstash-tuned connection-options builder (`@fabble/shared`'s `buildRedisConnectionOptions()`) instead of each re-deriving its own — added
+- ✅ AWS S3 wired as an optional object-storage backend for branding uploads (`apps/web/src/lib/aws/s3.ts`), plus real Supabase/Redis/S3 connectivity checks on `/api/ready` and Settings → System Health — added
+- First live GitHub Actions run not yet observed (every push to this branch has failed on GitHub with 0 jobs executed — an Actions/billing configuration issue on the GitHub side, not a code issue; `lint`/`typecheck`/`build`/`test` all pass locally)

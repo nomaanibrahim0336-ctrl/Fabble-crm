@@ -193,7 +193,15 @@ npm run typecheck      # typecheck all workspaces
 
 ## Environment variables
 
-See [.env.example](.env.example) for the full list: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `REDIS_URL`, `CREDENTIALS_ENC_KEY`, `APP_URL`, `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`, `META_APP_ID`, `META_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `HUB_INBOUND_SECRET`.
+See [.env.example](.env.example) for the full list: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `REDIS_URL` (Upstash `rediss://` in every deployed environment), `CREDENTIALS_ENC_KEY`, `APP_URL`, `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`, `META_APP_ID`, `META_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `HUB_INBOUND_SECRET`, and the optional AWS S3 object-storage backend (`AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET`, `AWS_S3_PUBLIC_URL`, `AWS_S3_ENDPOINT`).
+
+### Backing services
+
+- **Supabase** — Postgres, GoTrue auth, PostgREST, and (for the private `whatsapp-media` bucket) Storage. `apps/web/src/lib/supabase/{client,server}.ts` build the browser/server/admin clients; `apps/worker/src/supabase.ts` builds the worker's service-role client.
+- **Upstash (Redis)** — the `REDIS_URL` shared by BullMQ (both apps) and the rate limiter. Use Upstash's `rediss://` TLS connection string in every deployed environment; `packages/shared/src/redis.ts` builds ioredis connection options tuned for it (idle-connection drops, IPv6 DNS flakiness) and every Redis call site in the repo uses it.
+- **AWS S3** *(optional)* — set `AWS_S3_BUCKET` + `AWS_REGION` to store Settings → Branding's logo/background uploads in S3 instead of Supabase Storage (`apps/web/src/lib/aws/s3.ts`). Everything else in the app is unaffected either way.
+
+`GET /api/ready` and Settings → System Health both run live connectivity checks (not just "env var present") against all three.
 
 ## Database migrations
 

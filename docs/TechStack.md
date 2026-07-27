@@ -29,9 +29,11 @@ Pure TypeScript library (RBAC capabilities, order-status transition rules, queue
 ## Infrastructure
 
 - **Database**: Supabase-hosted Postgres (migrations in `supabase/migrations/`, local dev via Supabase CLI + `supabase/config.toml`/`seed.sql`)
-- **Cache/Queue broker**: Redis (Upstash or Railway plugin), shared `REDIS_URL` between BullMQ and the rate limiter
-- **Web hosting**: Vercel
-- **Worker hosting**: Railway (`railway.json` — Railpack builder)
+- **Cache/Queue broker**: Redis — **Upstash** (`rediss://` TLS endpoint) in every deployed environment, shared `REDIS_URL` between BullMQ (both apps) and the rate limiter (apps/web). Connection options are built by `@fabble/shared`'s `buildRedisConnectionOptions()` (`packages/shared/src/redis.ts`), tuned for Upstash's idle-connection drops and IPv6 DNS flakiness (`family: 4`, capped exponential `retryStrategy`), and shared by every ioredis call site (`apps/worker/src/connection.ts`, `apps/web/src/lib/queue.ts`, `apps/web/src/lib/rate-limit.ts`, `apps/web/src/lib/infra-health.ts`) instead of each re-deriving its own options.
+- **Object storage**: Supabase Storage by default (branding logo/background, the private `whatsapp-media` bucket). **AWS S3** is a drop-in alternative for branding uploads only — set `AWS_S3_BUCKET`/`AWS_REGION` (`apps/web/src/lib/aws/s3.ts`) and `/api/settings/branding/logo|background` upload there instead; unset, and the app behaves exactly as before.
+- **Web hosting**: Vercel (or any Node 20 host — AWS included; the app has no Vercel-specific runtime dependency beyond `next build`/`next start`)
+- **Worker hosting**: Railway (`railway.json` — Railpack builder), or any long-running Node 20 process (AWS ECS/EC2 included)
+- **Connectivity/health**: `GET /api/ready` and Settings → System Health (`apps/web/src/lib/infra-health.ts`) both run real checks against Supabase (a bounded query), Redis (a PING) and, when configured, AWS S3 (a `HeadBucket` call) — not just "env var is set".
 - **CI**: GitHub Actions (`.github/workflows/ci.yml`) — install → lint → typecheck → build → test, on push to `main` and all PRs
 
 ## Tooling
