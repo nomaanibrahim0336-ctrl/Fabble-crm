@@ -18,6 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { getCurrentProfile } from "@/lib/auth";
+import { checkRedisHealth, checkS3Health, checkSupabaseHealth, type HealthCheckResult } from "@/lib/infra-health";
 import { listIntegrations } from "@/lib/integrations";
 import { createClient } from "@/lib/supabase/server";
 
@@ -76,6 +77,12 @@ export default async function SystemHealthPage() {
   const supabase = createClient();
   const integrations = await listIntegrations(supabase);
 
+  const [supabaseHealth, redisHealth, s3Health] = await Promise.all([
+    checkSupabaseHealth(),
+    checkRedisHealth(),
+    checkS3Health(),
+  ]);
+
   const { data: failedWebhooks, error: failedError } = await supabase
     .from("webhook_events")
     .select("id, provider, topic, error, created_at")
@@ -101,6 +108,62 @@ export default async function SystemHealthPage() {
         title="System Health"
         description="Integration connectivity, courier status and the webhook dead-letter list."
       />
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Infrastructure connectivity</CardTitle>
+          <CardDescription>
+            Live reachability of the services this deployment depends on — Supabase (database + auth), Redis
+            (Upstash, queues + rate limiting) and, when configured, AWS S3 (object storage).
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Service</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Detail</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow>
+                <TableCell className="font-medium">Supabase</TableCell>
+                <TableCell>
+                  <HealthBadge result={supabaseHealth} />
+                </TableCell>
+                <TableCell className="max-w-md truncate text-muted-foreground">
+                  {supabaseHealth.error ?? "Reachable"}
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="font-medium">Redis (Upstash)</TableCell>
+                <TableCell>
+                  <HealthBadge result={redisHealth} />
+                </TableCell>
+                <TableCell className="max-w-md truncate text-muted-foreground">
+                  {redisHealth.error ?? "Reachable"}
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="font-medium">AWS S3</TableCell>
+                <TableCell>
+                  {s3Health === null ? (
+                    <Badge variant="secondary">Not configured</Badge>
+                  ) : (
+                    <HealthBadge result={s3Health} />
+                  )}
+                </TableCell>
+                <TableCell className="max-w-md truncate text-muted-foreground">
+                  {s3Health === null
+                    ? "Optional — branding uploads use Supabase Storage until AWS_S3_BUCKET/AWS_REGION are set."
+                    : s3Health.error ?? "Reachable"}
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -262,6 +325,14 @@ export default async function SystemHealthPage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function HealthBadge({ result }: { result: HealthCheckResult }) {
+  return result.ok ? (
+    <Badge className="bg-green-100 text-green-800 hover:bg-green-100">Connected</Badge>
+  ) : (
+    <Badge variant="destructive">Unreachable</Badge>
   );
 }
 
