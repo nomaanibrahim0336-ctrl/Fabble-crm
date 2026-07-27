@@ -108,86 +108,120 @@ export function IntegrationsGrid({
   >({});
   const [testingProvider, setTestingProvider] = React.useState<string | null>(null);
 
-  const [postexPickupOptions, setPostexPickupOptions] = React.useState<
+  const [postexConnectPickupOptions, setPostexConnectPickupOptions] = React.useState<
+    { addressCode: string; cityName: string; address: string }[]
+  >([]);
+  const [postexInlineAddresses, setPostexInlineAddresses] = React.useState<
     { addressCode: string; cityName: string; address: string }[]
   >([]);
   const [postexPickupLoading, setPostexPickupLoading] = React.useState(false);
-  const [postexPickupError, setPostexPickupError] = React.useState<string | null>(null);
-  const [postexPickupDialogOpen, setPostexPickupDialogOpen] = React.useState(false);
-  const [postexSavedPickupCode, setPostexSavedPickupCode] = React.useState("");
-  const [postexSavedPickupSaving, setPostexSavedPickupSaving] = React.useState(false);
+  const [postexConnectPickupError, setPostexConnectPickupError] = React.useState<string | null>(null);
+  /** Connected PostEx card: live warehouse list + saved code (Integrations panel). */
+  const [postexInlineCode, setPostexInlineCode] = React.useState("");
+  const [postexInlineSaving, setPostexInlineSaving] = React.useState(false);
+  const [postexInlineLoaded, setPostexInlineLoaded] = React.useState(false);
+  const [postexInlineError, setPostexInlineError] = React.useState<string | null>(null);
+
+  const postexConnected = integrations.some((i) => i.provider === "postex" && i.status === "connected");
 
   const appOrigin = typeof window !== "undefined" ? window.location.origin : "";
 
-  async function loadPostExPickupAddresses() {
-    const token = (formValues.token ?? "").trim();
-    if (!token) {
-      setPostexPickupError("Enter your API token first.");
-      return;
-    }
-    setPostexPickupError(null);
-    setPostexPickupLoading(true);
-    const result = await postJson("/api/integrations/postex/pickup-addresses", { token });
-    setPostexPickupLoading(false);
-    if (!result.ok) {
-      setPostexPickupError(result.error ?? "Failed to load pickup addresses.");
-      setPostexPickupOptions([]);
-      return;
-    }
-    const addresses = (result.data?.addresses as typeof postexPickupOptions | undefined) ?? [];
-    setPostexPickupOptions(addresses);
-    if (addresses.length === 1 && addresses[0]?.addressCode) {
-      setFormValues((prev) => ({ ...prev, pickup_address_code: addresses[0]!.addressCode }));
-    }
+  async function persistPostExPickupCode(code: string): Promise<{ ok: boolean; error?: string }> {
+    const trimmed = code.trim();
+    if (!trimmed) return { ok: false, error: "Select a pickup warehouse." };
+    const result = await postJson("/api/integrations/postex/pickup-code", {
+      pickup_address_code: trimmed,
+    });
+    if (!result.ok) return { ok: false, error: result.error ?? "Failed to save pickup warehouse." };
+    return { ok: true };
   }
 
-  async function openPostExPickupDialog() {
-    setPostexPickupError(null);
-    setPostexSavedPickupCode("");
-    setPostexPickupDialogOpen(true);
+  async function loadPostExInlineSettings() {
+    setPostexInlineError(null);
     setPostexPickupLoading(true);
     try {
-      const response = await fetch("/api/courier/account");
+      const response = await fetch("/api/integrations/postex/pickup-settings");
       const payload = (await response.json().catch(() => null)) as {
-        postex_pickup_addresses?: { addressCode: string; cityName: string; address: string }[];
+        pickup_address_code?: string | null;
+        addresses?: { addressCode: string; cityName: string; address: string }[];
         error?: { message?: string };
       } | null;
       if (!response.ok) {
-        setPostexPickupError(payload?.error?.message ?? "Could not load PostEx pickup addresses.");
-        setPostexPickupOptions([]);
+        setPostexInlineError(payload?.error?.message ?? "Could not load PostEx pickup settings.");
+        setPostexInlineAddresses([]);
+        setPostexInlineCode("");
         return;
       }
-      const addresses = payload?.postex_pickup_addresses ?? [];
-      setPostexPickupOptions(addresses);
-      if (addresses.length === 1 && addresses[0]?.addressCode) {
-        setPostexSavedPickupCode(addresses[0].addressCode);
-      }
+      const addresses = payload?.addresses ?? [];
+      setPostexInlineAddresses(addresses);
+      const saved = payload?.pickup_address_code?.trim() ?? "";
+      setPostexInlineCode(saved || addresses[0]?.addressCode || "");
+      setPostexInlineLoaded(true);
     } catch {
-      setPostexPickupError("Network error — please try again.");
+      setPostexInlineError("Network error — please try again.");
     } finally {
       setPostexPickupLoading(false);
     }
   }
 
-  async function savePostExPickupCode(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!postexSavedPickupCode.trim()) {
-      setPostexPickupError("Select a pickup address code.");
+  React.useEffect(() => {
+    if (!postexConnected) {
+      setPostexInlineLoaded(false);
+      setPostexInlineAddresses([]);
+      setPostexInlineCode("");
       return;
     }
-    setPostexPickupError(null);
-    setPostexSavedPickupSaving(true);
-    const result = await postJson("/api/integrations/postex/pickup-code", {
-      pickup_address_code: postexSavedPickupCode.trim(),
-    });
-    setPostexSavedPickupSaving(false);
+    void loadPostExInlineSettings();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when connection toggles
+  }, [postexConnected]);
+
+  async function onPostExInlinePickupChange(nextCode: string) {
+    setPostexInlineCode(nextCode);
+    setPostexInlineError(null);
+    setPostexInlineSaving(true);
+    const result = await persistPostExPickupCode(nextCode);
+    setPostexInlineSaving(false);
     if (!result.ok) {
-      setPostexPickupError(result.error ?? "Failed to save pickup address code.");
+      setPostexInlineError(result.error ?? "Failed to save pickup warehouse.");
       return;
     }
-    setPostexPickupDialogOpen(false);
     router.refresh();
   }
+
+  async function loadPostExPickupAddresses() {
+    const token = (formValues.token ?? "").trim();
+    if (!token) {
+      setPostexConnectPickupError("Enter your API token first.");
+      return;
+    }
+    setPostexConnectPickupError(null);
+    setPostexPickupLoading(true);
+    const result = await postJson("/api/integrations/postex/pickup-addresses", { token });
+    setPostexPickupLoading(false);
+    if (!result.ok) {
+      setPostexConnectPickupError(result.error ?? "Failed to load pickup addresses.");
+      setPostexConnectPickupOptions([]);
+      return;
+    }
+    const addresses = (result.data?.addresses as typeof postexConnectPickupOptions | undefined) ?? [];
+    setPostexConnectPickupOptions(addresses);
+    if (addresses.length === 1 && addresses[0]?.addressCode) {
+      setFormValues((prev) => ({ ...prev, pickup_address_code: addresses[0]!.addressCode }));
+    } else if (addresses.length > 1 && !(formValues.pickup_address_code ?? "").trim() && postexInlineCode.trim()) {
+      setFormValues((prev) => ({ ...prev, pickup_address_code: postexInlineCode.trim() }));
+    }
+  }
+
+  React.useEffect(() => {
+    if (connectTarget?.provider !== "postex") return;
+    const token = (formValues.token ?? "").trim();
+    if (token.length < 12) return;
+    const timer = window.setTimeout(() => {
+      void loadPostExPickupAddresses();
+    }, 500);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- debounced token fetch only
+  }, [connectTarget?.provider, formValues.token]);
 
   async function testConnection(provider: string) {
     setTestingProvider(provider);
@@ -257,9 +291,11 @@ export function IntegrationsGrid({
       return;
     }
     setFormError(null);
-    setFormValues({});
-    setPostexPickupOptions([]);
-    setPostexPickupError(null);
+    const savedPickup =
+      integration.provider === "postex" && postexInlineCode.trim() ? postexInlineCode.trim() : "";
+    setFormValues(savedPickup ? { pickup_address_code: savedPickup } : {});
+    setPostexConnectPickupOptions([]);
+    setPostexConnectPickupError(null);
     setConnectTarget(integration);
   }
 
@@ -302,6 +338,9 @@ export function IntegrationsGrid({
     if (!result.ok) {
       setFormError(result.error ?? "Something went wrong.");
       return;
+    }
+    if (connectTarget.provider === "postex") {
+      void loadPostExInlineSettings();
     }
     setConnectTarget(null);
     router.refresh();
@@ -394,6 +433,50 @@ export function IntegrationsGrid({
                     secret.
                   </p>
                 )}
+                {isConnected && integration.provider === "postex" && (
+                  <div className="mt-3 space-y-2 rounded-md border border-dashed p-3 text-xs">
+                    <p className="font-medium text-foreground">Pickup warehouse</p>
+                    {postexPickupLoading && !postexInlineLoaded ? (
+                      <p className="text-muted-foreground">Loading from PostEx…</p>
+                    ) : postexInlineAddresses.length === 0 ? (
+                      <p className="text-muted-foreground">
+                        No pickup addresses returned. Add one in PostEx, then refresh this page.
+                      </p>
+                    ) : (
+                      <>
+                        <Select
+                          id={`postex-inline-pickup-${integration.provider}`}
+                          value={postexInlineCode}
+                          disabled={postexInlineSaving || postexPickupLoading}
+                          onChange={(e) => void onPostExInlinePickupChange(e.target.value)}
+                        >
+                          <option value="">Select a warehouse…</option>
+                          {postexInlineAddresses.map((a) => (
+                            <option key={a.addressCode} value={a.addressCode}>
+                              {a.addressCode} — {a.cityName}
+                            </option>
+                          ))}
+                        </Select>
+                        {postexInlineCode ? (
+                          <p className="text-muted-foreground">
+                            Used for booking and load sheets:{" "}
+                            <span className="text-foreground">
+                              {postexInlineAddresses.find((a) => a.addressCode === postexInlineCode)?.address ?? "—"}
+                            </span>
+                          </p>
+                        ) : null}
+                        {postexInlineSaving ? (
+                          <p className="text-muted-foreground">Saving…</p>
+                        ) : (
+                          <p className="text-muted-foreground">Changes save automatically for Courier booking and load sheets.</p>
+                        )}
+                      </>
+                    )}
+                    {postexInlineError && integration.provider === "postex" && (
+                      <p className="text-destructive">{postexInlineError}</p>
+                    )}
+                  </div>
+                )}
               </CardContent>
               <CardFooter className="flex-wrap gap-2 pt-0">
                 {integration.status === "disconnected" && (
@@ -426,16 +509,6 @@ export function IntegrationsGrid({
                     }
                   >
                     Sync now
-                  </Button>
-                )}
-                {isConnected && integration.provider === "postex" && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={isPending || postexPickupLoading}
-                    onClick={() => void openPostExPickupDialog()}
-                  >
-                    Pickup address
                   </Button>
                 )}
                 {isConnected && (
@@ -509,26 +582,19 @@ export function IntegrationsGrid({
                     />
                   </div>
                   <div className="space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Label htmlFor="connect-pickup_address_code">Pickup address code</Label>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={postexPickupLoading}
-                        onClick={() => void loadPostExPickupAddresses()}
-                      >
-                        {postexPickupLoading ? "Loading…" : "Load from PostEx"}
-                      </Button>
-                    </div>
-                    {postexPickupOptions.length > 0 ? (
+                    <Label htmlFor="connect-pickup_address_code">Pickup warehouse</Label>
+                    {postexPickupLoading && postexConnectPickupOptions.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">Loading warehouses from PostEx…</p>
+                    ) : null}
+                    {postexConnectPickupOptions.length > 0 ? (
                       <Select
                         id="connect-pickup_address_code"
                         value={formValues.pickup_address_code ?? ""}
                         onChange={(e) => setFormValues((prev) => ({ ...prev, pickup_address_code: e.target.value }))}
+                        required
                       >
                         <option value="">Select a pickup address…</option>
-                        {postexPickupOptions.map((a) => (
+                        {postexConnectPickupOptions.map((a) => (
                           <option key={a.addressCode} value={a.addressCode}>
                             {a.addressCode} — {a.cityName} ({a.address.slice(0, 40)}
                             {a.address.length > 40 ? "…" : ""})
@@ -540,17 +606,37 @@ export function IntegrationsGrid({
                         id="connect-pickup_address_code"
                         type="text"
                         autoComplete="off"
-                        placeholder="Load addresses after entering token, or paste from PostEx"
+                        placeholder="Enter API token above — warehouses load automatically"
                         value={formValues.pickup_address_code ?? ""}
                         onChange={(e) =>
                           setFormValues((prev) => ({ ...prev, pickup_address_code: e.target.value }))
                         }
                       />
                     )}
-                    {postexPickupError && <p className="text-sm text-destructive">{postexPickupError}</p>}
+                    {(formValues.pickup_address_code ?? "").trim() && postexConnectPickupOptions.length > 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        Full address:{" "}
+                        <span className="text-foreground">
+                          {postexConnectPickupOptions.find((a) => a.addressCode === formValues.pickup_address_code)
+                            ?.address ?? "—"}
+                        </span>
+                      </p>
+                    ) : null}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={postexPickupLoading || !(formValues.token ?? "").trim()}
+                        onClick={() => void loadPostExPickupAddresses()}
+                      >
+                        {postexPickupLoading ? "Loading…" : "Refresh list"}
+                      </Button>
+                    </div>
+                    {postexConnectPickupError && <p className="text-sm text-destructive">{postexConnectPickupError}</p>}
                     <p className="text-xs text-muted-foreground">
-                      Required when your account has multiple pickup warehouses. If you have only one, connect can
-                      auto-select it after validation.
+                      Warehouses load automatically after you enter your API token. If you have only one warehouse, it
+                      is selected for you when you connect.
                     </p>
                   </div>
                   <div className="space-y-2">
@@ -607,78 +693,6 @@ export function IntegrationsGrid({
                 </Button>
                 <Button type="submit" disabled={submitting}>
                   {submitting ? "Connecting…" : "Connect"}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        )}
-      </Dialog>
-
-      <Dialog
-        open={postexPickupDialogOpen}
-        onOpenChange={(open) => {
-          if (!open && !postexSavedPickupSaving) setPostexPickupDialogOpen(open);
-        }}
-      >
-        {postexPickupDialogOpen && (
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>PostEx pickup address</DialogTitle>
-              <DialogDescription>
-                PostEx requires a valid warehouse pickup code for every booking. Choose the code shown in your PostEx
-                merchant portal (same list as Courier → Billing).
-              </DialogDescription>
-            </DialogHeader>
-            <form onSubmit={savePostExPickupCode} className="space-y-4">
-              {postexPickupLoading ? (
-                <p className="text-sm text-muted-foreground">Loading pickup addresses from PostEx…</p>
-              ) : postexPickupOptions.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  No pickup addresses returned. Create one in PostEx or under Courier → Billing, then try again.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  <Label htmlFor="postex-saved-pickup">Pickup address code</Label>
-                  <Select
-                    id="postex-saved-pickup"
-                    value={postexSavedPickupCode}
-                    onChange={(e) => setPostexSavedPickupCode(e.target.value)}
-                    required
-                  >
-                    <option value="">Select a warehouse…</option>
-                    {postexPickupOptions.map((a) => (
-                      <option key={a.addressCode} value={a.addressCode}>
-                        {a.addressCode} — {a.cityName} ({a.address.slice(0, 48)}
-                        {a.address.length > 48 ? "…" : ""})
-                      </option>
-                    ))}
-                  </Select>
-                  {postexSavedPickupCode ? (
-                    <p className="text-xs text-muted-foreground">
-                      Full warehouse address (used for load sheets):{" "}
-                      <span className="text-foreground">
-                        {postexPickupOptions.find((a) => a.addressCode === postexSavedPickupCode)?.address ?? "—"}
-                      </span>
-                    </p>
-                  ) : null}
-                </div>
-              )}
-              {postexPickupError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {postexPickupError}
-                </p>
-              )}
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setPostexPickupDialogOpen(false)}
-                  disabled={postexSavedPickupSaving}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={postexSavedPickupSaving || postexPickupLoading || postexPickupOptions.length === 0}>
-                  {postexSavedPickupSaving ? "Saving…" : "Save"}
                 </Button>
               </DialogFooter>
             </form>
