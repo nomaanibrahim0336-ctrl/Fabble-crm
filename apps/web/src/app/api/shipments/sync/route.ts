@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { canTransitionOrderStatus, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
+import { canTransitionOrderStatus, INVENTORY_COMMITTED_STATUSES, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { getConnectedLeopardsClient, getConnectedPostExClient } from "@fabble/couriers";
@@ -17,6 +17,7 @@ const SHIPMENT_TO_ORDER_STATUS: Partial<Record<ShipmentStatus, OrderStatus>> = {
   failed_attempt: "failed_attempt",
   return_initiated: "returning",
   returned: "returned",
+  cancelled: "cancelled",
 };
 
 /** Minimal shape both couriers' bulk-status calls are reduced to for reconciliation. */
@@ -78,17 +79,20 @@ async function reconcileCourierShipments(
     const targetOrderStatus = SHIPMENT_TO_ORDER_STATUS[latest.status];
     if (order && targetOrderStatus && canTransitionOrderStatus(order.status as OrderStatus, targetOrderStatus)) {
       await supabase.from("orders").update({ status: targetOrderStatus }).eq("id", order.id);
-      // The committed-inventory hold placed at confirm-time is never
-      // released except on cancel -- a courier-confirmed return means the
-      // stock is physically back, so release it here too.
       if (targetOrderStatus === "returned") {
+        await releaseInventoryOnReturn(admin, order.id);
+      }
+      if (
+        targetOrderStatus === "cancelled" &&
+        INVENTORY_COMMITTED_STATUSES.includes(order.status as OrderStatus)
+      ) {
         await releaseInventoryOnReturn(admin, order.id);
       }
     }
 
     await supabase.from("order_timeline").insert({
       order_id: shipment.order_id,
-      event: "shipment_status_changed",
+      event: latest.status === "cancelled" ? "shipment_cancelled" : "shipment_status_changed",
       detail: { courier, cn_number: shipment.cn_number, status: latest.status, status_raw: latest.statusRaw },
       actor: `user:${actorId}`,
     });

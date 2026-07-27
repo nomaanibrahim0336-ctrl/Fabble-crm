@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   canTransitionOrderStatus,
   createLogger,
+  INVENTORY_COMMITTED_STATUSES,
   normalizePostExStatus,
   SHIPMENT_TERMINAL_STATUSES,
   type OrderStatus,
@@ -20,6 +21,7 @@ const SHIPMENT_TO_ORDER_STATUS: Partial<Record<ShipmentStatus, OrderStatus>> = {
   failed_attempt: "failed_attempt",
   return_initiated: "returning",
   returned: "returned",
+  cancelled: "cancelled",
 };
 
 const historyItemSchema = z.object({
@@ -49,6 +51,7 @@ export async function dispatchPostExTopic(topic: string, payload: unknown, supab
   }
 
   const returnedOrderIds: string[] = [];
+  const releaseHoldOrderIds: string[] = [];
 
   for (const update of updates) {
     const status = normalizePostExStatus(update.statusRaw, update.statusCode);
@@ -89,11 +92,17 @@ export async function dispatchPostExTopic(topic: string, payload: unknown, supab
     if (order && targetOrderStatus && canTransitionOrderStatus(order.status, targetOrderStatus)) {
       await supabase.from("orders").update({ status: targetOrderStatus }).eq("id", order.id);
       if (targetOrderStatus === "returned") returnedOrderIds.push(order.id);
+      if (
+        targetOrderStatus === "cancelled" &&
+        INVENTORY_COMMITTED_STATUSES.includes(order.status)
+      ) {
+        releaseHoldOrderIds.push(order.id);
+      }
     }
 
     await supabase.from("order_timeline").insert({
       order_id: shipment.order_id,
-      event: "shipment_status_changed",
+      event: status === "cancelled" ? "shipment_cancelled" : "shipment_status_changed",
       detail: {
         courier: "postex",
         cn_number: update.trackingNumber,
@@ -107,6 +116,9 @@ export async function dispatchPostExTopic(topic: string, payload: unknown, supab
 
   if (returnedOrderIds.length > 0) {
     await releaseInventoryForReturnedOrders(supabase, returnedOrderIds);
+  }
+  if (releaseHoldOrderIds.length > 0) {
+    await releaseInventoryForReturnedOrders(supabase, releaseHoldOrderIds);
   }
 
   log("info", "processed postex status push", { topic, items: updates.length });

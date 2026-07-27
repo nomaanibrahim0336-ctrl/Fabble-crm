@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getConnectedLeopardsClient, getConnectedPostExClient, type LeopardsClient, type PostExClient } from "@fabble/couriers";
-import { canTransitionOrderStatus, log, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
+import { canTransitionOrderStatus, INVENTORY_COMMITTED_STATUSES, log, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
 
 /**
  * Real implementation of the previously-stubbed `courier-tracking-poll`
@@ -23,6 +23,7 @@ const SHIPMENT_TO_ORDER_STATUS: Partial<Record<ShipmentStatus, OrderStatus>> = {
   failed_attempt: "failed_attempt",
   return_initiated: "returning",
   returned: "returned",
+  cancelled: "cancelled",
 };
 
 /** The subset of each courier's bulk-status entry this poller needs, keyed by tracking number. */
@@ -131,6 +132,7 @@ async function pollCourier(
     /** Order ids to move to each target status, so the writes group into one query per status. */
     const ordersByTargetStatus = new Map<OrderStatus, string[]>();
     const returnedOrderIds: string[] = [];
+    const releaseHoldOrderIds: string[] = [];
 
     for (const { shipment, latest } of changed) {
       const shipmentUpdate: Record<string, unknown> = {
@@ -153,6 +155,9 @@ async function pollCourier(
         if (bucket) bucket.push(order.id);
         else ordersByTargetStatus.set(targetOrderStatus, [order.id]);
         if (targetOrderStatus === "returned") returnedOrderIds.push(order.id);
+        if (targetOrderStatus === "cancelled" && INVENTORY_COMMITTED_STATUSES.includes(order.status)) {
+          releaseHoldOrderIds.push(order.id);
+        }
       }
 
       timelineRows.push({
@@ -174,6 +179,7 @@ async function pollCourier(
     }
 
     await releaseInventoryForReturnedOrders(supabase, returnedOrderIds);
+    await releaseInventoryForReturnedOrders(supabase, releaseHoldOrderIds);
   }
 
   return { scanned: shipments?.length ?? 0, changed: changed.length, updated };

@@ -182,6 +182,10 @@ const POSTEX_STATUS_MAP: Record<string, ShipmentStatus> = {
   "delivered": "delivered",
   "returned": "returned",
   "delivery under review": "failed_attempt",
+  "un-assigned by me": "cancelled",
+  "unassigned by me": "cancelled",
+  "cancelled": "cancelled",
+  "canceled": "cancelled",
 };
 
 /**
@@ -218,7 +222,10 @@ const POSTEX_ORDER_STATUS_MAP: Record<string, ShipmentStatus> = {
   "out for return": "return_initiated",
   "attempted": "failed_attempt",
   "delivery under review": "failed_attempt",
-  "un-assigned by me": "in_transit",
+  "un-assigned by me": "cancelled",
+  "unassigned by me": "cancelled",
+  "cancelled": "cancelled",
+  "canceled": "cancelled",
   "expired": "cancelled",
 };
 
