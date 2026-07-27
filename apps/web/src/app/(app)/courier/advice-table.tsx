@@ -65,7 +65,8 @@ export function AdviceTable({ items }: { items: AdviceItem[] }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Packets Leopards is holding for instruction (usually after a failed delivery attempt). Choose{" "}
+        Packets awaiting your instruction after a failed delivery attempt — from Leopards&apos; courier-side queue or
+        PostEx shipments we&apos;ve tracked as failed attempts. Choose{" "}
         <span className="font-medium text-foreground">Retry delivery</span> to attempt delivery again, or{" "}
         <span className="font-medium text-foreground">Return to us</span> to stop it short of a full return cycle.
       </p>

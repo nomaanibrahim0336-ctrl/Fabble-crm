@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { matchLeopardsCityId, useLeopardsCities, usePostExOrderTypes } from "@/components/couriers/use-leopards-cities";
+import { matchLeopardsCityId, matchPostExCityName, useLeopardsCities, usePostExOperationalCities, usePostExOrderTypes } from "@/components/couriers/use-leopards-cities";
 
 /**
  * PostEx's Order Types API (`get-order-types`) lists its account-level types
@@ -84,8 +84,16 @@ export function OrderActions({
   const [bookError, setBookError] = React.useState<string | null>(null);
   const [destinationCityId, setDestinationCityId] = React.useState("");
   const [postexOrderType, setPostexOrderType] = React.useState("Normal");
+  const [postexCityName, setPostexCityName] = React.useState("");
   const { cities: leopardsCities, error: citiesError } = useLeopardsCities(bookOpen && courier === "leopards");
   const { types: postexOrderTypes } = usePostExOrderTypes(bookOpen && courier === "postex");
+  const { cities: postexCities, error: postexCitiesError } = usePostExOperationalCities(bookOpen && courier === "postex");
+
+  React.useEffect(() => {
+    if (postexCities && !postexCityName) {
+      setPostexCityName(matchPostExCityName(postexCities, shippingCity));
+    }
+  }, [postexCities, shippingCity, postexCityName]);
 
   React.useEffect(() => {
     if (leopardsCities && !destinationCityId) {
@@ -148,6 +156,7 @@ export function OrderActions({
       pieces: piecesValue,
       courier,
       destination_city_id: courier === "leopards" && destinationCityId ? destinationCityId : undefined,
+      postex_city_name: courier === "postex" && postexCityName ? postexCityName : undefined,
       postex_order_type: courier === "postex" ? (POSTEX_ORDER_TYPE_VALUE[postexOrderType] ?? "Normal") : undefined,
     });
     setPending(false);
@@ -338,6 +347,7 @@ export function OrderActions({
                   onChange={(e) => {
                     setCourier(e.target.value as "leopards" | "postex" | "tcs" | "trax");
                     setDestinationCityId("");
+                    setPostexCityName("");
                   }}
                 >
                   <option value="leopards">Leopards</option>
@@ -370,25 +380,49 @@ export function OrderActions({
                 </div>
               )}
               {courier === "postex" && (
-                <div className="space-y-2">
-                  <Label htmlFor="book-postex-order-type">Order type</Label>
-                  <Select
-                    id="book-postex-order-type"
-                    value={postexOrderType}
-                    onChange={(e) => setPostexOrderType(e.target.value)}
-                  >
-                    {(postexOrderTypes ?? ["Normal", "Reversed", "Replacement"]).map((type) => (
-                      <option key={type} value={type}>
-                        {type}
-                      </option>
-                    ))}
-                  </Select>
-                  <p className="text-xs text-muted-foreground">
-                    "Normal" is a standard forward delivery — leave this unless PostEx should treat the shipment as a
-                    return pickup or replacement. This app's own order status flow always tracks the order as a
-                    normal delivery regardless of what's picked here.
-                  </p>
-                </div>
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="book-postex-city">Destination city</Label>
+                    <Select
+                      id="book-postex-city"
+                      value={postexCityName}
+                      onChange={(e) => setPostexCityName(e.target.value)}
+                      disabled={!postexCities}
+                      required
+                    >
+                      <option value="">{postexCities ? "Select a city…" : "Loading cities…"}</option>
+                      {postexCities?.map((city) => (
+                        <option key={city.name} value={city.name}>
+                          {city.name}
+                        </option>
+                      ))}
+                    </Select>
+                    {postexCitiesError && <p className="text-sm text-destructive">{postexCitiesError}</p>}
+                    <p className="text-xs text-muted-foreground">
+                      Order's saved city: {shippingCity ?? "—"}. Pre-selected from PostEx's delivery city list when it
+                      matches.
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="book-postex-order-type">Order type</Label>
+                    <Select
+                      id="book-postex-order-type"
+                      value={postexOrderType}
+                      onChange={(e) => setPostexOrderType(e.target.value)}
+                    >
+                      {(postexOrderTypes ?? ["Normal", "Reversed", "Replacement"]).map((type) => (
+                        <option key={type} value={type}>
+                          {type}
+                        </option>
+                      ))}
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      "Normal" is a standard forward delivery — leave this unless PostEx should treat the shipment as a
+                      return pickup or replacement. This app's own order status flow always tracks the order as a
+                      normal delivery regardless of what's picked here.
+                    </p>
+                  </div>
+                </>
               )}
               <div className="space-y-2">
                 <Label htmlFor="book-weight">Package weight (grams)</Label>

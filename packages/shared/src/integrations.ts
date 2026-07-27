@@ -162,7 +162,13 @@ export const PROVIDER_CONFIG: Record<Provider, ProviderConfig> = {
     authType: "token",
     fields: [
       { key: "token", label: "API token", secret: true },
-      { key: "pickup_address_code", label: "Pickup address code", secret: false },
+      {
+        key: "pickup_address_code",
+        label: "Pickup address code",
+        placeholder: "Load addresses after entering your token, or paste from PostEx",
+        secret: false,
+        optional: true,
+      },
       {
         key: "webhook_secret",
         label: "Webhook secret (optional)",

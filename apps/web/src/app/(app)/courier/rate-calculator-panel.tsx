@@ -111,7 +111,8 @@ export function RateCalculatorPanel() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Estimate Leopards' freight charges for a shipment before booking it.
+        Estimate Leopards&apos; freight charges for a shipment before booking it. PostEx does not expose a public rate
+        API — use PostEx&apos;s portal or your account manager for PostEx quotes.
       </p>
 
       {error && (

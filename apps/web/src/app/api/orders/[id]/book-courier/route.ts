@@ -48,6 +48,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       ? requestedCourier
       : "leopards";
   const destinationCityId = typeof body?.destination_city_id === "string" ? body.destination_city_id : undefined;
+  const postexCityName = typeof body?.postex_city_name === "string" ? body.postex_city_name.trim() : undefined;
   const requestedOrderType = body?.postex_order_type;
   const postexOrderType =
     requestedOrderType === "Reverse" || requestedOrderType === "Replacement" ? requestedOrderType : undefined;
@@ -113,6 +114,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       orderRef: order.order_number ?? order.id,
       destinationCityId,
       postexOrderType,
+      postexCityName: postexCityName || undefined,
     });
   } catch (err) {
     // Release the claim so the order is bookable again — the courier call

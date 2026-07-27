@@ -81,4 +81,15 @@ describe("bookCourierShipment", () => {
     await expect(bookCourierShipment({} as never, "postex", baseInput)).rejects.toThrow(UnknownCityError);
     expect(bookShipment).not.toHaveBeenCalled();
   });
+
+  it("PostEx: uses postexCityName when provided instead of fuzzy-matching shippingCity", async () => {
+    const bookShipment = vi.fn().mockResolvedValue({ cnNumber: "PX2", labelUrl: null });
+    getConnectedPostExClient.mockResolvedValue({
+      getOperationalCities: vi.fn().mockResolvedValue([{ name: "Lahore", isDeliveryCity: true, isPickupCity: false }]),
+      findOperationalCity: vi.fn(),
+      bookShipment,
+    });
+    await bookCourierShipment({} as never, "postex", { ...baseInput, postexCityName: "Lahore" });
+    expect(bookShipment).toHaveBeenCalledWith(expect.objectContaining({ cityName: "Lahore" }));
+  });
 });

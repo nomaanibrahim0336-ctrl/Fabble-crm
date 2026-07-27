@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 // Type-only import: no @fabble/shared runtime code in the client bundle.
 import type { IntegrationSummary } from "@/lib/integrations";
 
@@ -107,6 +108,36 @@ export function IntegrationsGrid({
   >({});
   const [testingProvider, setTestingProvider] = React.useState<string | null>(null);
 
+  const [postexPickupOptions, setPostexPickupOptions] = React.useState<
+    { addressCode: string; cityName: string; address: string }[]
+  >([]);
+  const [postexPickupLoading, setPostexPickupLoading] = React.useState(false);
+  const [postexPickupError, setPostexPickupError] = React.useState<string | null>(null);
+
+  const appOrigin = typeof window !== "undefined" ? window.location.origin : "";
+
+  async function loadPostExPickupAddresses() {
+    const token = (formValues.token ?? "").trim();
+    if (!token) {
+      setPostexPickupError("Enter your API token first.");
+      return;
+    }
+    setPostexPickupError(null);
+    setPostexPickupLoading(true);
+    const result = await postJson("/api/integrations/postex/pickup-addresses", { token });
+    setPostexPickupLoading(false);
+    if (!result.ok) {
+      setPostexPickupError(result.error ?? "Failed to load pickup addresses.");
+      setPostexPickupOptions([]);
+      return;
+    }
+    const addresses = (result.data?.addresses as typeof postexPickupOptions | undefined) ?? [];
+    setPostexPickupOptions(addresses);
+    if (addresses.length === 1 && addresses[0]?.addressCode) {
+      setFormValues((prev) => ({ ...prev, pickup_address_code: addresses[0]!.addressCode }));
+    }
+  }
+
   async function testConnection(provider: string) {
     setTestingProvider(provider);
     setTestResult((prev) => {
@@ -176,6 +207,8 @@ export function IntegrationsGrid({
     }
     setFormError(null);
     setFormValues({});
+    setPostexPickupOptions([]);
+    setPostexPickupError(null);
     setConnectTarget(integration);
   }
 
@@ -295,6 +328,21 @@ export function IntegrationsGrid({
                 {integration.last_error && (
                   <p className="text-destructive">{integration.last_error}</p>
                 )}
+                {isConnected && integration.provider === "leopards" && appOrigin && (
+                  <p className="text-xs">
+                    Leopards Push API: POST{" "}
+                    <span className="font-mono text-foreground">{appOrigin}/api/webhooks/leopards</span> with the same
+                    shared secret as in your saved webhook secret (Push API header on Leopards&apos; portal).
+                  </p>
+                )}
+                {isConnected && integration.provider === "postex" && appOrigin && (
+                  <p className="text-xs">
+                    PostEx webhooks: POST{" "}
+                    <span className="font-mono text-foreground">{appOrigin}/api/webhooks/postex</span> with header{" "}
+                    <span className="font-mono text-foreground">X-PostEx-Secret</span> matching your saved webhook
+                    secret.
+                  </p>
+                )}
               </CardContent>
               <CardFooter className="flex-wrap gap-2 pt-0">
                 {integration.status === "disconnected" && (
@@ -386,25 +434,102 @@ export function IntegrationsGrid({
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={submitConnect} className="space-y-4">
-              {connectTarget.fields.map((field) => (
-                <div key={field.key} className="space-y-2">
-                  <Label htmlFor={`connect-${field.key}`}>{field.label}</Label>
-                  <Input
-                    id={`connect-${field.key}`}
-                    type={field.secret === false ? "text" : "password"}
-                    autoComplete="off"
-                    placeholder={field.placeholder}
-                    value={formValues[field.key] ?? ""}
-                    onChange={(e) =>
-                      setFormValues((prev) => ({
-                        ...prev,
-                        [field.key]: e.target.value,
-                      }))
-                    }
-                    required={!field.optional}
-                  />
-                </div>
-              ))}
+              {connectTarget.provider === "postex" ? (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="connect-token">API token</Label>
+                    <Input
+                      id="connect-token"
+                      type="password"
+                      autoComplete="off"
+                      value={formValues.token ?? ""}
+                      onChange={(e) => setFormValues((prev) => ({ ...prev, token: e.target.value }))}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Label htmlFor="connect-pickup_address_code">Pickup address code</Label>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={postexPickupLoading}
+                        onClick={() => void loadPostExPickupAddresses()}
+                      >
+                        {postexPickupLoading ? "Loading…" : "Load from PostEx"}
+                      </Button>
+                    </div>
+                    {postexPickupOptions.length > 0 ? (
+                      <Select
+                        id="connect-pickup_address_code"
+                        value={formValues.pickup_address_code ?? ""}
+                        onChange={(e) => setFormValues((prev) => ({ ...prev, pickup_address_code: e.target.value }))}
+                      >
+                        <option value="">Select a pickup address…</option>
+                        {postexPickupOptions.map((a) => (
+                          <option key={a.addressCode} value={a.addressCode}>
+                            {a.addressCode} — {a.cityName} ({a.address.slice(0, 40)}
+                            {a.address.length > 40 ? "…" : ""})
+                          </option>
+                        ))}
+                      </Select>
+                    ) : (
+                      <Input
+                        id="connect-pickup_address_code"
+                        type="text"
+                        autoComplete="off"
+                        placeholder="Load addresses after entering token, or paste from PostEx"
+                        value={formValues.pickup_address_code ?? ""}
+                        onChange={(e) =>
+                          setFormValues((prev) => ({ ...prev, pickup_address_code: e.target.value }))
+                        }
+                      />
+                    )}
+                    {postexPickupError && <p className="text-sm text-destructive">{postexPickupError}</p>}
+                    <p className="text-xs text-muted-foreground">
+                      Required when your account has multiple pickup warehouses. If you have only one, connect can
+                      auto-select it after validation.
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="connect-webhook_secret">Webhook secret (optional)</Label>
+                    <Input
+                      id="connect-webhook_secret"
+                      type="password"
+                      autoComplete="off"
+                      placeholder="Set PostEx header key to X-PostEx-Secret and paste the same value here."
+                      value={formValues.webhook_secret ?? ""}
+                      onChange={(e) => setFormValues((prev) => ({ ...prev, webhook_secret: e.target.value }))}
+                    />
+                    {appOrigin ? (
+                      <p className="text-xs text-muted-foreground">
+                        Webhook URL: <span className="font-mono text-foreground">{appOrigin}/api/webhooks/postex</span>
+                      </p>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                connectTarget.fields.map((field) => (
+                  <div key={field.key} className="space-y-2">
+                    <Label htmlFor={`connect-${field.key}`}>{field.label}</Label>
+                    <Input
+                      id={`connect-${field.key}`}
+                      type={field.secret === false ? "text" : "password"}
+                      autoComplete="off"
+                      placeholder={field.placeholder}
+                      value={formValues[field.key] ?? ""}
+                      onChange={(e) =>
+                        setFormValues((prev) => ({
+                          ...prev,
+                          [field.key]: e.target.value,
+                        }))
+                      }
+                      required={!field.optional}
+                    />
+                  </div>
+                ))
+              )}
               {formError && (
                 <p role="alert" className="text-sm text-destructive">
                   {formError}

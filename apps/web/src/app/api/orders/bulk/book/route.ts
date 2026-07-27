@@ -49,6 +49,10 @@ export async function POST(request: Request) {
     return apiError(400, "INVALID_BODY", "'weight_grams' must be a positive number.");
   }
   const destinationCityId = typeof body?.destination_city_id === "string" ? body.destination_city_id : undefined;
+  const postexCityName = typeof body?.postex_city_name === "string" ? body.postex_city_name.trim() : undefined;
+  const requestedOrderType = body?.postex_order_type;
+  const postexOrderType =
+    requestedOrderType === "Reverse" || requestedOrderType === "Replacement" ? requestedOrderType : undefined;
 
   const supabase = createClient();
   const actorId = check.auth.user.id;
@@ -293,6 +297,8 @@ export async function POST(request: Request) {
         pieces,
         orderRef: order.order_number ?? order.id,
         destinationCityId,
+        postexOrderType,
+        postexCityName: postexCityName || undefined,
       });
     } catch (err) {
       await releaseClaim(order);

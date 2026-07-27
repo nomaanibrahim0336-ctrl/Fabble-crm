@@ -34,7 +34,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { matchLeopardsCityId, useLeopardsCities } from "@/components/couriers/use-leopards-cities";
+import { matchLeopardsCityId, matchPostExCityName, useLeopardsCities, usePostExOperationalCities, usePostExOrderTypes } from "@/components/couriers/use-leopards-cities";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { postJson } from "@/lib/http";
 
@@ -74,6 +74,13 @@ interface BulkResult {
   error?: string;
 }
 
+const POSTEX_ORDER_TYPE_VALUE: Record<string, "Normal" | "Reverse" | "Replacement"> = {
+  Normal: "Normal",
+  Reversed: "Reverse",
+  Reverse: "Reverse",
+  Replacement: "Replacement",
+};
+
 export function OrdersTable({
   orders,
   total,
@@ -103,6 +110,8 @@ export function OrdersTable({
   const [pieces, setPieces] = React.useState("1");
   const [bulkCourier, setBulkCourier] = React.useState<"leopards" | "postex" | "tcs" | "trax">("leopards");
   const [destinationCityId, setDestinationCityId] = React.useState("");
+  const [postexCityName, setPostexCityName] = React.useState("");
+  const [postexOrderType, setPostexOrderType] = React.useState("Normal");
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const selectedIds = React.useMemo(() => Array.from(selected), [selected]);
@@ -110,6 +119,16 @@ export function OrdersTable({
   const { cities: leopardsCities, error: citiesError } = useLeopardsCities(
     bookOpen && bulkCourier === "leopards" && singleSelectedOrder !== null,
   );
+  const { cities: postexCities, error: postexCitiesError } = usePostExOperationalCities(
+    bookOpen && bulkCourier === "postex" && singleSelectedOrder !== null,
+  );
+  const { types: postexOrderTypes } = usePostExOrderTypes(bookOpen && bulkCourier === "postex");
+
+  React.useEffect(() => {
+    if (postexCities && singleSelectedOrder && !postexCityName) {
+      setPostexCityName(matchPostExCityName(postexCities, singleSelectedOrder.shipping_city));
+    }
+  }, [postexCities, singleSelectedOrder, postexCityName]);
 
   React.useEffect(() => {
     if (leopardsCities && singleSelectedOrder && !destinationCityId) {
@@ -212,6 +231,10 @@ export function OrdersTable({
       courier: bulkCourier,
       destination_city_id:
         bulkCourier === "leopards" && singleSelectedOrder && destinationCityId ? destinationCityId : undefined,
+      postex_city_name:
+        bulkCourier === "postex" && singleSelectedOrder && postexCityName ? postexCityName : undefined,
+      postex_order_type:
+        bulkCourier === "postex" ? (POSTEX_ORDER_TYPE_VALUE[postexOrderType] ?? "Normal") : undefined,
     });
     setPending(false);
     if (!result.ok) {
@@ -224,6 +247,7 @@ export function OrdersTable({
     setWeight("");
     setPieces("1");
     setDestinationCityId("");
+    setPostexCityName("");
     setSelected(new Set());
     router.refresh();
   }
@@ -548,6 +572,7 @@ export function OrdersTable({
                   onChange={(e) => {
                     setBulkCourier(e.target.value as "leopards" | "postex" | "tcs" | "trax");
                     setDestinationCityId("");
+                    setPostexCityName("");
                   }}
                 >
                   <option value="leopards">Leopards</option>
@@ -584,6 +609,48 @@ export function OrdersTable({
                 <p className="text-xs text-muted-foreground">
                   Select a single order to pick its destination city from Leopards' city list. With multiple orders
                   selected, each order's saved shipping city is matched automatically.
+                </p>
+              )}
+              {bulkCourier === "postex" && singleSelectedOrder && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="bulk-book-postex-city">Destination city</Label>
+                    <Select
+                      id="bulk-book-postex-city"
+                      value={postexCityName}
+                      onChange={(e) => setPostexCityName(e.target.value)}
+                      disabled={!postexCities}
+                      required
+                    >
+                      <option value="">{postexCities ? "Select a city…" : "Loading cities…"}</option>
+                      {postexCities?.map((city) => (
+                        <option key={city.name} value={city.name}>
+                          {city.name}
+                        </option>
+                      ))}
+                    </Select>
+                    {postexCitiesError && <p className="text-sm text-destructive">{postexCitiesError}</p>}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="bulk-book-postex-order-type">Order type</Label>
+                    <Select
+                      id="bulk-book-postex-order-type"
+                      value={postexOrderType}
+                      onChange={(e) => setPostexOrderType(e.target.value)}
+                    >
+                      {(postexOrderTypes ?? ["Normal", "Reversed", "Replacement"]).map((type) => (
+                        <option key={type} value={type}>
+                          {type}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                </>
+              )}
+              {bulkCourier === "postex" && !singleSelectedOrder && (
+                <p className="text-xs text-muted-foreground">
+                  With multiple orders selected, each order's shipping city is matched to PostEx automatically. Select
+                  one order to override the destination city or order type.
                 </p>
               )}
               <div className="space-y-2">

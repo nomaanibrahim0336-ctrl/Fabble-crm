@@ -96,3 +96,58 @@ export function usePostExOrderTypes(enabled: boolean) {
 
   return { types, error };
 }
+
+export interface PostExOperationalCity {
+  name: string;
+  isPickupCity: boolean;
+  isDeliveryCity: boolean;
+}
+
+/** Fetches PostEx delivery cities for the book-courier destination picker. */
+export function usePostExOperationalCities(enabled: boolean) {
+  const [cities, setCities] = React.useState<PostExOperationalCity[] | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!enabled || cities) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/courier/postex/operational-cities");
+        const payload = (await response.json().catch(() => null)) as
+          | { cities?: PostExOperationalCity[]; error?: { message?: string } }
+          | null;
+        if (cancelled) return;
+        if (!response.ok) {
+          setError(payload?.error?.message ?? "Failed to load PostEx cities.");
+          return;
+        }
+        setCities(payload?.cities ?? []);
+      } catch {
+        if (!cancelled) setError("Network error — please try again.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, cities]);
+
+  return { cities, error };
+}
+
+/** Best-effort match of an order's shipping city against PostEx's city list. */
+export function matchPostExCityName(
+  cities: PostExOperationalCity[] | null,
+  shippingCity: string | null | undefined,
+): string {
+  if (!cities || !shippingCity) return "";
+  const needle = shippingCity.trim().toLowerCase();
+  if (!needle) return "";
+  const exact = cities.find((c) => c.name.trim().toLowerCase() === needle);
+  if (exact) return exact.name;
+  const partial = cities.find((c) => {
+    const name = c.name.trim().toLowerCase();
+    return name.length > 0 && (name.includes(needle) || needle.includes(name));
+  });
+  return partial?.name ?? "";
+}

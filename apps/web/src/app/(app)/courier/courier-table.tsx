@@ -150,7 +150,7 @@ const TABS = [
   { key: "cod", label: "COD Reconciliation" },
   { key: "performance", label: "Performance" },
   { key: "billing", label: "Billing" },
-  { key: "rate-calculator", label: "Rate Calculator" },
+  { key: "rate-calculator", label: "Rate Calculator (Leopards)" },
   { key: "loadsheets", label: "Load Sheets" },
 ] as const;
 

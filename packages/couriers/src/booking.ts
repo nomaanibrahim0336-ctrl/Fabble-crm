@@ -21,6 +21,8 @@ export interface CourierBookingRequest {
   destinationCityId?: string;
   /** PostEx-only: defaults to "Normal" (a standard forward delivery) when omitted. */
   postexOrderType?: PostExOrderType;
+  /** PostEx-only: operational city name from the picker; bypasses fuzzy match on `shippingCity`. */
+  postexCityName?: string;
 }
 
 export interface CourierBookingResult {
@@ -64,15 +66,25 @@ export async function bookCourierShipment(
     // free-text city name with no ID indirection, but an unserviceable city
     // otherwise fails only after a live booking attempt with a much less
     // actionable error.
-    const matchedCity = await postex.findOperationalCity(input.shippingCity);
-    if (!matchedCity) {
-      throw new UnknownCityError(`Could not match shipping city '${input.shippingCity}' to a PostEx operational city.`);
+    let cityName = input.postexCityName?.trim();
+    if (cityName) {
+      const cities = await postex.getOperationalCities("Delivery");
+      const allowed = cities.some((c) => c.name.trim().toLowerCase() === cityName!.toLowerCase());
+      if (!allowed) {
+        throw new UnknownCityError(`'${cityName}' is not a PostEx delivery city for this account.`);
+      }
+    } else {
+      const matchedCity = await postex.findOperationalCity(input.shippingCity);
+      if (!matchedCity) {
+        throw new UnknownCityError(`Could not match shipping city '${input.shippingCity}' to a PostEx operational city.`);
+      }
+      cityName = matchedCity;
     }
     return postex.bookShipment({
       consigneeName: input.consigneeName,
       consigneePhone: input.consigneePhone,
       consigneeAddress: input.consigneeAddress,
-      cityName: matchedCity,
+      cityName,
       codAmount: input.codAmount,
       pieces: input.pieces,
       orderRef: input.orderRef,

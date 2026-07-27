@@ -93,7 +93,9 @@ export function ShipmentDetailActions({
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const [openPanel, setOpenPanel] = React.useState<"pod" | "activity" | "advice-history" | "verify" | null>(null);
+  const [openPanel, setOpenPanel] = React.useState<"pod" | "activity" | "advice-history" | "verify" | "payment" | null>(
+    null,
+  );
   const [panels, setPanels] = React.useState<Record<string, PanelEntry>>({});
 
   const [editOpen, setEditOpen] = React.useState(false);
@@ -149,7 +151,7 @@ export function ShipmentDetailActions({
     router.refresh();
   }
 
-  async function togglePanel(kind: "pod" | "activity" | "advice-history" | "verify") {
+  async function togglePanel(kind: "pod" | "activity" | "advice-history" | "verify" | "payment") {
     if (openPanel === kind) {
       setOpenPanel(null);
       return;
@@ -159,7 +161,9 @@ export function ShipmentDetailActions({
 
     setPanels((prev) => ({ ...prev, [kind]: { loading: true, error: null, rows: null } }));
     try {
-      const response = await fetch(`/api/shipments/${shipmentId}/${kind}`);
+      const path =
+        kind === "payment" ? `/api/shipments/${shipmentId}/payment-status` : `/api/shipments/${shipmentId}/${kind}`;
+      const response = await fetch(path);
       const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
       if (!response.ok) {
         const message = (payload?.error as { message?: string } | undefined)?.message ?? `Request failed (${response.status}).`;
@@ -167,7 +171,12 @@ export function ShipmentDetailActions({
         return;
       }
       const rows: { label: string; value: string }[] =
-        kind === "pod"
+        kind === "payment"
+          ? Object.entries((payload?.payment as Record<string, unknown>) ?? {}).map(([label, value]) => ({
+              label,
+              value: typeof value === "boolean" ? (value ? "Yes" : "No") : String(value ?? "—"),
+            }))
+          : kind === "pod"
           ? Object.entries((payload?.pod as Record<string, unknown>) ?? {}).map(([label, value]) => ({
               label,
               value: String(value ?? "—"),
@@ -288,9 +297,14 @@ export function ShipmentDetailActions({
             </>
           )}
           {courier === "postex" && cnNumber && (
-            <Button type="button" size="sm" variant="outline" onClick={() => togglePanel("advice-history")}>
-              Advice history
-            </Button>
+            <>
+              <Button type="button" size="sm" variant="outline" onClick={() => togglePanel("advice-history")}>
+                Advice history
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => togglePanel("payment")}>
+                COD payment status
+              </Button>
+            </>
           )}
           {canWrite && canCancel && (
             <Button type="button" size="sm" variant="outline" disabled={pending} onClick={cancelShipment}>
