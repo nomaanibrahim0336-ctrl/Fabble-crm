@@ -3,11 +3,14 @@ import { z } from "zod";
 import {
   canTransitionOrderStatus,
   createLogger,
+  INVENTORY_COMMITTED_STATUSES,
   normalizeLeopardsPushStatus,
   SHIPMENT_TERMINAL_STATUSES,
   type OrderStatus,
   type ShipmentStatus,
 } from "@fabble/shared";
+
+import { getConnectedLeopardsClient, reconcileSingleLeopardsTracking } from "@fabble/couriers";
 
 import { releaseInventoryForReturnedOrders } from "../courier-tracking-poll";
 
@@ -21,6 +24,7 @@ const SHIPMENT_TO_ORDER_STATUS: Partial<Record<ShipmentStatus, OrderStatus>> = {
   failed_attempt: "failed_attempt",
   return_initiated: "returning",
   returned: "returned",
+  cancelled: "cancelled",
 };
 
 // Mirrors apps/web's route.ts validation -- the route already rejects
@@ -54,21 +58,45 @@ export async function dispatchLeopardsTopic(topic: string, payload: unknown, sup
   }
 
   const returnedOrderIds: string[] = [];
+  const releaseHoldOrderIds: string[] = [];
 
   for (const item of parsed.data.data) {
     const cnNumber = String(item.cn_number);
     const status = normalizeLeopardsPushStatus(item.status);
 
-    const { data: shipment } = await supabase
+    let { data: shipment } = await supabase
       .from("shipments")
       .select("id, order_id, status")
       .eq("courier", "leopards")
       .eq("cn_number", cnNumber)
       .maybeSingle<{ id: string; order_id: string; status: ShipmentStatus }>();
+
+    if (!shipment) {
+      const client = await getConnectedLeopardsClient(supabase);
+      if (client) {
+        try {
+          await reconcileSingleLeopardsTracking(supabase, supabase, client, cnNumber, "system:leopards-push", {
+            pushStatusRaw: item.status,
+            onReleaseCommittedHold: async (orderId) => {
+              await releaseInventoryForReturnedOrders(supabase, [orderId]);
+            },
+          });
+        } catch (err) {
+          log("error", "leopards webhook import failed", {
+            cnNumber,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+      ({ data: shipment } = await supabase
+        .from("shipments")
+        .select("id, order_id, status")
+        .eq("courier", "leopards")
+        .eq("cn_number", cnNumber)
+        .maybeSingle<{ id: string; order_id: string; status: ShipmentStatus }>());
+    }
+
     if (!shipment || shipment.status === status) continue;
-    // A shipment already in a terminal state (delivered/returned/lost/
-    // cancelled) must never be overwritten by a later push -- matches
-    // /api/shipments/sync, which excludes these from its poll entirely.
     if (SHIPMENT_TERMINAL_STATUSES.includes(shipment.status)) continue;
 
     const shipmentUpdate: Record<string, unknown> = {
@@ -93,24 +121,36 @@ export async function dispatchLeopardsTopic(topic: string, payload: unknown, sup
     const targetOrderStatus = SHIPMENT_TO_ORDER_STATUS[status];
     if (order && targetOrderStatus && canTransitionOrderStatus(order.status, targetOrderStatus)) {
       await supabase.from("orders").update({ status: targetOrderStatus }).eq("id", order.id);
-      // The committed-inventory hold placed at confirm-time is never
-      // released except on cancel -- a courier-confirmed return means the
-      // stock is physically back, so release it (batched below).
       if (targetOrderStatus === "returned") {
         returnedOrderIds.push(order.id);
+      }
+      if (
+        targetOrderStatus === "cancelled" &&
+        INVENTORY_COMMITTED_STATUSES.includes(order.status)
+      ) {
+        releaseHoldOrderIds.push(order.id);
       }
     }
 
     await supabase.from("order_timeline").insert({
       order_id: shipment.order_id,
-      event: "shipment_status_changed",
-      detail: { courier: "leopards", cn_number: cnNumber, status, status_raw: item.status, reason: item.reason ?? null },
+      event: status === "cancelled" ? "shipment_cancelled" : "shipment_status_changed",
+      detail: {
+        courier: "leopards",
+        cn_number: cnNumber,
+        status,
+        status_raw: item.status,
+        reason: item.reason ?? null,
+      },
       actor: "system:leopards-push",
     });
   }
 
   if (returnedOrderIds.length > 0) {
     await releaseInventoryForReturnedOrders(supabase, returnedOrderIds);
+  }
+  if (releaseHoldOrderIds.length > 0) {
+    await releaseInventoryForReturnedOrders(supabase, releaseHoldOrderIds);
   }
 
   log("info", "processed leopards status push", { topic, items: parsed.data.data.length });

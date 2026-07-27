@@ -106,6 +106,10 @@ const LEOPARDS_STATUS_MAP: Record<string, ShipmentStatus> = {
   "delivery failed": "failed_attempt",
   "no response from consignee": "failed_attempt",
   "lost": "lost",
+  "cancelled": "cancelled",
+  "canceled": "cancelled",
+  "shipment cancelled": "cancelled",
+  "packet cancelled": "cancelled",
 };
 
 export function normalizeLeopardsStatus(rawStatus: string): ShipmentStatus {

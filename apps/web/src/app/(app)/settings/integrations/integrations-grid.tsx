@@ -420,9 +420,10 @@ export function IntegrationsGrid({
                 )}
                 {isConnected && integration.provider === "leopards" && appOrigin && (
                   <p className="text-xs">
-                    Leopards Push API: POST{" "}
-                    <span className="font-mono text-foreground">{appOrigin}/api/webhooks/leopards</span> with the same
-                    shared secret as in your saved webhook secret (Push API header on Leopards&apos; portal).
+                    Leopards Push API (LCS): POST{" "}
+                    <span className="font-mono text-foreground">{appOrigin}/api/webhooks/leopards</span> with header{" "}
+                    <span className="font-mono text-foreground">X-Leopards-Secret</span> matching your saved webhook
+                    secret (ECOM portal Push API settings).
                   </p>
                 )}
                 {isConnected && integration.provider === "postex" && appOrigin && (
