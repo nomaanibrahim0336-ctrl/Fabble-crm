@@ -321,7 +321,7 @@ export class PostExClient {
    * `orderStatusID: 0` means "all statuses" per the docs.
    */
   async listOrders(fromDate: string, toDate: string): Promise<PostExOrderStatus[]> {
-    const result = await this.request<{
+    const result = await this.getQuery<{
       statusCode: string;
       statusMessage?: string;
       dist?: {
@@ -334,8 +334,9 @@ export class PostExClient {
         trackingNumber?: string;
       }[];
     }>("/v1/get-all-order", {
-      method: "GET",
-      body: { orderStatusID: 0, fromDate, toDate },
+      orderStatusID: "0",
+      fromDate,
+      toDate,
     });
     if (result.statusCode !== "200") {
       throw new Error(result.statusMessage || "PostEx order list failed.");
@@ -563,7 +564,7 @@ export class PostExClient {
    * session diagnosed manually.
    */
   async getUnbookedOrders(fromDate: string, toDate: string, cityName?: string): Promise<PostExUnbookedOrder[]> {
-    const result = await this.request<{
+    const result = await this.getQuery<{
       statusCode: string;
       statusMessage?: string;
       dist?: {
@@ -576,8 +577,9 @@ export class PostExClient {
         transactionDate?: string;
       }[];
     }>("/v2/get-unbooked-orders", {
-      method: "GET",
-      body: { startDate: fromDate, endDate: toDate, ...(cityName ? { cityName } : {}) },
+      startDate: fromDate,
+      endDate: toDate,
+      ...(cityName ? { cityName } : {}),
     });
     if (result.statusCode !== "200") {
       throw new Error(result.statusMessage || "Failed to load PostEx un-booked orders.");
