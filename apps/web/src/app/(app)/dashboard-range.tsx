@@ -19,26 +19,26 @@ export type DashboardRange =
   | "custom";
 export type DashboardGranularity = "hour" | "day" | "week" | "month" | "year";
 
-/** Primary analysis windows — charts auto-bucket for readable trend shapes. */
+/** Primary analysis windows — charts plot every day in the selected range. */
 const PRESETS: { value: DashboardRange; label: string; hint: string }[] = [
-  { value: "7d", label: "7 days", hint: "Daily trend" },
-  { value: "30d", label: "30 days", hint: "Weekly trend" },
-  { value: "90d", label: "90 days", hint: "Weekly trend" },
+  { value: "7d", label: "7 days", hint: "7 daily points" },
+  { value: "30d", label: "30 days", hint: "30 daily points" },
+  { value: "90d", label: "90 days", hint: "90 daily points" },
 ];
 
 const MORE_RANGES: { value: DashboardRange; label: string }[] = [
   { value: "today", label: "Today (hourly)" },
   { value: "yesterday", label: "Yesterday (hourly)" },
-  { value: "mtd", label: "Month to date" },
-  { value: "previousMonth", label: "Previous month" },
+  { value: "mtd", label: "Month to date (daily)" },
+  { value: "previousMonth", label: "Previous month (daily)" },
   { value: "ytd", label: "Year to date" },
   { value: "custom", label: "Custom range" },
 ];
 
 /**
- * Range selector for dashboard trend charts. Choosing 7 / 30 / 90 days drives
- * the analysis window; chart granularity is chosen automatically for that span
- * (daily on short windows, weekly on longer ones) so graphs stay easy to read.
+ * Range selector for dashboard trend charts. Choosing 7 / 30 / 90 days sets
+ * the analysis window; charts show day-by-day points for the full span in one
+ * card (30 days = all 30 days on the same trend line).
  */
 export function DashboardRangeSelector({
   range,

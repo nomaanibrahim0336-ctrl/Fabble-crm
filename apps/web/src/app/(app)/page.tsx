@@ -42,6 +42,7 @@ import {
   formatCurrency,
   resolveDateRange,
   resolveTrendGranularity,
+  inclusiveDaySpan,
 } from "./dashboard-data";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
 import { DashboardWorkerBanner } from "./dashboard-worker-banner";
@@ -50,14 +51,6 @@ import { STATUS_BADGE_CLASS } from "./orders/orders-table";
 
 export const metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
-
-const GRANULARITY_LABEL: Record<DashboardGranularity, string> = {
-  hour: "hour",
-  day: "day",
-  week: "week",
-  month: "month",
-  year: "year",
-};
 
 const PENDING_CONFIRMATION_STATUSES = ["new", "confirming"];
 const IN_TRANSIT_STATUSES = ["booked", "in_transit", "out_for_delivery"];
@@ -110,7 +103,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     granularity === "hour"
       ? "Hourly points"
       : granularity === "day"
-        ? "Daily points"
+        ? `${inclusiveDaySpan(fromDate, toDate)} daily points`
         : granularity === "week"
           ? "Weekly points"
           : granularity === "month"
@@ -468,7 +461,9 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <CardTitle className="text-base">Delivered revenue trend</CardTitle>
-                <CardDescription>{resolvedRange.label} · recognized when the courier marks delivery</CardDescription>
+                <CardDescription>
+                  Day-by-day delivered COD across {resolvedRange.label.toLowerCase()} · vs previous period
+                </CardDescription>
               </div>
               <Badge variant="secondary">vs previous</Badge>
             </div>
@@ -480,7 +475,9 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
         <Card className="chart-card hover-lift xl:col-span-5">
           <CardHeader>
             <CardTitle className="text-base">Order velocity</CardTitle>
-            <CardDescription>Orders created per {GRANULARITY_LABEL[granularity]} with previous-period context</CardDescription>
+            <CardDescription>
+              Day-by-day orders across {resolvedRange.label.toLowerCase()}, with previous-period context
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <OrdersChart data={dailySeries} granularity={granularity} />

@@ -97,6 +97,8 @@ function TrendAreaChart({
   }
   const gradientId = `area-${dataKey}`;
   const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
+  // Plot every day; thin out labels on long windows so the full trend stays readable.
+  const tickInterval = data.length > 16 ? Math.ceil(data.length / 10) - 1 : 0;
   return (
     <ResponsiveContainer width="100%" height={272}>
       <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -110,6 +112,8 @@ function TrendAreaChart({
         <XAxis
           dataKey="date"
           {...axisProps}
+          interval={tickInterval}
+          minTickGap={8}
           tickFormatter={(value: string) => formatBucketLabel(value, granularity)}
         />
         <YAxis {...axisProps} allowDecimals={false} width={48} tickFormatter={yTickFormatter} />
@@ -211,11 +215,18 @@ export function SpendRevenueChart({ data }: { data: SpendRevenuePoint[] }) {
     return <EmptyChart label="No ad spend or revenue data for this range." />;
   }
   const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
+  const tickInterval = data.length > 16 ? Math.ceil(data.length / 10) - 1 : 0;
   return (
     <ResponsiveContainer width="100%" height={272}>
       <ComposedChart data={data}>
         <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
-        <XAxis dataKey="date" {...axisProps} tickFormatter={(value: string) => formatBucketLabel(value, "day")} />
+        <XAxis
+          dataKey="date"
+          {...axisProps}
+          interval={tickInterval}
+          minTickGap={8}
+          tickFormatter={(value: string) => formatBucketLabel(value, "day")}
+        />
         <YAxis
           yAxisId="spend"
           {...axisProps}
@@ -269,6 +280,7 @@ export function MessageVolumeChart({ data }: { data: MessageVolumePoint[] }) {
     return <EmptyChart label="No customer messages in this range." />;
   }
   const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
+  const tickInterval = data.length > 16 ? Math.ceil(data.length / 10) - 1 : 0;
   return (
     <ResponsiveContainer width="100%" height={272}>
       <AreaChart data={data}>
@@ -279,7 +291,13 @@ export function MessageVolumeChart({ data }: { data: MessageVolumePoint[] }) {
           </linearGradient>
         </defs>
         <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
-        <XAxis dataKey="date" {...axisProps} tickFormatter={(value: string) => formatBucketLabel(value, "day")} />
+        <XAxis
+          dataKey="date"
+          {...axisProps}
+          interval={tickInterval}
+          minTickGap={8}
+          tickFormatter={(value: string) => formatBucketLabel(value, "day")}
+        />
         <YAxis {...axisProps} allowDecimals={false} width={36} />
         <Tooltip
           contentStyle={chartTooltipStyle(palette)}

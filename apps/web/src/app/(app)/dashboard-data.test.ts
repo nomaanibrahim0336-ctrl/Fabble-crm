@@ -27,14 +27,14 @@ describe("resolveDateRange", () => {
 });
 
 describe("resolveTrendGranularity", () => {
-  it("uses daily points for 7-day analysis and weekly for 30/90-day windows", () => {
+  it("uses daily points for 7, 30 and 90 day analysis windows", () => {
     expect(resolveTrendGranularity("7d", "2026-07-21", "2026-07-27")).toBe("day");
-    expect(resolveTrendGranularity("30d", "2026-06-28", "2026-07-27")).toBe("week");
-    expect(resolveTrendGranularity("90d", "2026-04-29", "2026-07-27")).toBe("week");
+    expect(resolveTrendGranularity("30d", "2026-06-28", "2026-07-27")).toBe("day");
+    expect(resolveTrendGranularity("90d", "2026-04-29", "2026-07-27")).toBe("day");
   });
 
-  it("rejects hourly overrides on long ranges", () => {
-    expect(resolveTrendGranularity("90d", "2026-04-29", "2026-07-27", "hour")).toBe("week");
+  it("rejects hourly overrides on long ranges in favor of daily", () => {
+    expect(resolveTrendGranularity("90d", "2026-04-29", "2026-07-27", "hour")).toBe("day");
   });
 });
 

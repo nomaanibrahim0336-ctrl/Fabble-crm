@@ -53,8 +53,9 @@ export function inclusiveDaySpan(fromDate: string, toDate: string): number {
 }
 
 /**
- * Picks chart bucket size from the selected window so trends stay readable:
- * hourly for 1 day, daily for ≤14 days, weekly for ≤90 days, monthly after that.
+ * Picks chart bucket size from the selected window.
+ * 7 / 30 / 90 day analysis windows always use daily points so the full
+ * period shift is visible in one trend card (30 days = 30 points, etc.).
  */
 export function resolveTrendGranularity(
   range: DashboardRange,
@@ -66,20 +67,19 @@ export function resolveTrendGranularity(
   const auto: DashboardGranularity =
     range === "today" || range === "yesterday" || days <= 1
       ? "hour"
-      : days <= 14
+      : days <= 90 || range === "7d" || range === "30d" || range === "90d"
         ? "day"
-        : days <= 90
-          ? "week"
-          : "month";
+        : "month";
 
   if (!requested) return auto;
 
-  // Ignore URL overrides that would make long windows noisy (e.g. hourly on 90D).
+  // Ignore hourly overrides on multi-day windows — keep day-by-day analysis.
   if (requested === "hour" && days > 2) return auto;
-  if (requested === "day" && days > 45) return auto;
-  if (requested === "week" && days > 180) return "month";
-  if (requested === "year" && days < 180) return auto;
-  return requested;
+  if (requested === "week" || requested === "month" || requested === "year") {
+    // Prefer daily for the primary analysis windows (7/30/90).
+    if (range === "7d" || range === "30d" || range === "90d" || days <= 90) return "day";
+  }
+  return requested === "day" ? "day" : auto;
 }
 
 /** Resolves range params using Pakistan business days (UTC+05:00, no DST). */
