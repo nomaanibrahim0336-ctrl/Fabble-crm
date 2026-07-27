@@ -11,23 +11,14 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-type WorkerMode = "auto" | "manual" | "off";
+import {
+  parseWorkerApiJson,
+  WORKER_MODE_LABELS,
+  type WorkerMode,
+  type WorkerState,
+} from "@/lib/worker-control-shared";
 
-interface WorkerState {
-  mode: WorkerMode;
-  configured: boolean;
-  running: boolean;
-  runningCount: number;
-  desiredCount: number;
-  ok?: boolean;
-  message?: string;
-}
-
-const MODE_LABELS: Record<WorkerMode, string> = {
-  auto: "Auto (Always-on)",
-  manual: "Manual (On-demand)",
-  off: "Off",
-};
+const MODE_LABELS = WORKER_MODE_LABELS;
 
 const MODE_DESCRIPTIONS: Record<WorkerMode, string> = {
   auto: "Starts the ECS worker and keeps it running. Automations and syncs run in real time.",
@@ -61,13 +52,7 @@ export function WorkerControlCard() {
   }
 
   async function safeJson(response: Response): Promise<unknown> {
-    const text = await response.text();
-    if (!text) return {};
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      return { error: { message: "Server returned a non-JSON response. Please reload and try again." } };
-    }
+    return parseWorkerApiJson(response);
   }
 
   useEffect(() => {
