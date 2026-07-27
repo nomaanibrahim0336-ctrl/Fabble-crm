@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { upsertCustomerByIdentity } from "@fabble/shared";
+import { upsertCustomerByIdentity, normalizeOrderShippingPhone } from "@fabble/shared";
 
 import {
   errMsg,
@@ -60,6 +60,8 @@ export async function upsertOrderFromShopify(
   const phone = pickOrderPhone(order);
   const shippingAddress = order.shipping_address;
   const customer = order.customer;
+  const rawShippingPhone = shippingAddress?.phone ?? null;
+  const shipping_phone = rawShippingPhone ? normalizeOrderShippingPhone(rawShippingPhone) : null;
 
   let customerId: string | null = null;
   try {
@@ -97,7 +99,7 @@ export async function upsertOrderFromShopify(
     discount: toNumber(order.total_discounts) ?? 0,
     total: toNumber(order.total_price),
     shipping_name: shippingAddress?.name ?? null,
-    shipping_phone: shippingAddress?.phone ?? null,
+    shipping_phone,
     shipping_address: joinAddress(shippingAddress?.address1, shippingAddress?.address2),
     shipping_city: shippingAddress?.city ?? null,
     attribution: parseAttribution(order),

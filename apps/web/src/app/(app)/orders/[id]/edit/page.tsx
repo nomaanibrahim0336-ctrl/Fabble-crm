@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { can } from "@fabble/shared";
+import { can, formatPhoneLocalPK } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { getCurrentProfile } from "@/lib/auth";
@@ -81,7 +81,7 @@ export default async function EditOrderPage({ params }: { params: { id: string }
             unitPrice: String(Number(i.unit_price ?? 0)),
           }))}
         initialShippingName={order.shipping_name}
-        initialShippingPhone={order.shipping_phone}
+        initialShippingPhone={formatPhoneLocalPK(order.shipping_phone) ?? order.shipping_phone ?? ""}
         initialShippingAddress={order.shipping_address}
         initialShippingCity={order.shipping_city}
         initialNotes={order.internal_notes}

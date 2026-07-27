@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { matchLeopardsCityId, matchPostExCityName, useLeopardsCities, usePostExOperationalCities, usePostExOrderTypes } from "@/components/couriers/use-leopards-cities";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency, formatDate, formatPhone } from "@/lib/format";
 import { postJson } from "@/lib/http";
 
 export interface OrderRow {
@@ -466,7 +466,7 @@ export function OrdersTable({
                   <TableCell>
                     <div>{order.shipping_name ?? "—"}</div>
                     <div className="text-xs text-muted-foreground">
-                      {order.shipping_phone ?? ""}
+                      {formatPhone(order.shipping_phone)}
                     </div>
                   </TableCell>
                   <TableCell>{order.shipping_city ?? "—"}</TableCell>

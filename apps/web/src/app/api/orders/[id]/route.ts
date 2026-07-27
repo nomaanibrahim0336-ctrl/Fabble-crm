@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   computeOrderTotals,
   INVENTORY_COMMITTED_STATUSES,
+  normalizeOrderShippingPhone,
   validateDiscount,
   type OrderStatus,
 } from "@fabble/shared";
@@ -128,6 +129,14 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       }
       update[field] = value;
     }
+  }
+
+  if (typeof update.shipping_phone === "string" && update.shipping_phone.trim() !== "") {
+    const local = normalizeOrderShippingPhone(update.shipping_phone);
+    if (!local) {
+      return apiError(400, "INVALID_PHONE", "Enter a valid Pakistani mobile number (03XXXXXXXXX).");
+    }
+    update.shipping_phone = local;
   }
 
   let shippingFee = Number(order.shipping_fee ?? 0);

@@ -1,5 +1,13 @@
 /** Shared display formatters for client components (order/shipment/inventory tables). */
 
+import { formatPhoneLocalPK } from "@fabble/shared";
+
+/** Pakistani mobile for display (`03…`), or fallback for legacy/foreign values. */
+export function formatPhone(value: string | null | undefined): string {
+  if (value == null || value.trim() === "") return "—";
+  return formatPhoneLocalPK(value) ?? value.trim();
+}
+
 /** `Rs 1,234` — accepts a number, a numeric string (as returned by some numeric DB columns), or null/undefined. */
 export function formatCurrency(value: number | string | null | undefined): string {
   if (value === null || value === undefined) return "—";

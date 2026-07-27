@@ -1,6 +1,7 @@
 import {
   decryptCredentials,
   getEncryptionKeyFromEnv,
+  formatPhoneLocalPK,
   normalizePostExOrderStatus,
   normalizePostExStatus,
   type ShipmentStatus,
@@ -14,28 +15,10 @@ import { courierFetch, type TrackingUpdate } from "./http";
 const POSTEX_BASE_URL = "https://api.postex.pk/services/integration/api/order";
 
 /**
- * PostEx's Order Creation API documents `customerPhone` as "Format:
- * 03xxxxxxxxx" — the local form, not E.164 (`+923xxxxxxxxx`).
- *
- * Shopify often stores Pakistan numbers as `+9203…` (92 + local leading 0).
- * A naive `0${digits.slice(2, 12)}` then yields `003…`, which PostEx rejects.
+ * PostEx create-order expects `03xxxxxxxxx`. Uses shared PK local formatting.
  */
 export function formatPhoneForPostEx(phone: string): string {
-  let digits = phone.replace(/\D/g, "");
-  if (digits.startsWith("92")) {
-    digits = digits.slice(2);
-  }
-  // Drop duplicate leading zeros after the country code (e.g. 031… from +92031…).
-  while (digits.startsWith("0") && digits.length > 11) {
-    digits = digits.slice(1);
-  }
-  if (/^03\d{9}$/.test(digits)) {
-    return digits;
-  }
-  if (/^3\d{9}$/.test(digits)) {
-    return `0${digits}`;
-  }
-  return digits;
+  return formatPhoneLocalPK(phone) ?? phone;
 }
 
 function toPostExLocalPhone(e164Phone: string): string {

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { maskPhone, normalizePhone } from "../dist/phone.js";
+import { maskPhone, normalizePhone, formatPhoneLocalPK, normalizeOrderShippingPhone } from "../dist/phone.js";
 
 const E164 = "+923001234567";
 
@@ -121,4 +121,17 @@ test("maskPhone keeps only the last 3 digits (spec 9.5)", () => {
   assert.equal(maskPhone(null), "(none)");
   assert.equal(maskPhone(undefined), "(none)");
   assert.equal(maskPhone("123"), "***");
+});
+
+test("formatPhoneLocalPK converts E.164 and Shopify +9203… to 03…", () => {
+  assert.equal(formatPhoneLocalPK("+923001234567"), "03001234567");
+  assert.equal(formatPhoneLocalPK("+9203001234567"), "03001234567");
+  assert.equal(formatPhoneLocalPK("923001234567"), "03001234567");
+  assert.equal(formatPhoneLocalPK("03001234567"), "03001234567");
+  assert.equal(formatPhoneLocalPK("003001234567"), "03001234567");
+});
+
+test("normalizeOrderShippingPhone rejects invalid PK mobiles", () => {
+  assert.equal(normalizeOrderShippingPhone("03001234567"), "03001234567");
+  assert.equal(normalizeOrderShippingPhone("0211234567"), null);
 });

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { normalizePhone, upsertCustomerByIdentity } from "@fabble/shared";
+import { normalizePhone, normalizeOrderShippingPhone, upsertCustomerByIdentity } from "@fabble/shared";
 
 import { apiError } from "@/lib/api-auth";
 import { getConnectedManyChatCredentials, verifyManyChatSecret } from "@/lib/manychat/client";
@@ -178,7 +178,7 @@ export async function POST(request: Request) {
       discount: 0,
       total: subtotal,
       shipping_name: parsed.data.full_name ?? customer?.full_name ?? null,
-      shipping_phone: normalizedPhone,
+      shipping_phone: normalizeOrderShippingPhone(parsed.data.phone),
       shipping_address: parsed.data.shipping_address ?? null,
       shipping_city: parsed.data.shipping_city ?? null,
       internal_notes: parsed.data.notes ?? null,

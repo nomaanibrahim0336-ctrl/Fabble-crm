@@ -107,6 +107,54 @@ export function normalizePhone(
 }
 
 /**
+ * Pakistani mobile in local display/storage form (`03XXXXXXXXX`) for order
+ * shipping phones and UI. Accepts the same inputs as {@link normalizePhone}
+ * (including Shopify `+9203…` mistakes). Returns `null` when the number is
+ * not a valid PK mobile. Foreign E.164 numbers are returned unchanged.
+ */
+export function formatPhoneLocalPK(input: string | null | undefined): string | null {
+  if (input == null || typeof input !== "string") return null;
+  const trimmed = input.trim();
+  if (trimmed === "") return null;
+
+  const e164 = normalizePhone(trimmed);
+  if (e164) {
+    const digits = e164.replace(/\D/g, "");
+    if (digits.startsWith("92") && digits.length === 12 && digits.charAt(2) === "3") {
+      return `0${digits.slice(2)}`;
+    }
+    if (e164.startsWith("+") && !digits.startsWith("92")) {
+      return e164;
+    }
+  }
+
+  let digits = trimmed.replace(/\D/g, "");
+  if (digits.startsWith("92")) {
+    digits = digits.slice(2);
+  }
+  while (digits.startsWith("0") && digits.length > 11) {
+    digits = digits.slice(1);
+  }
+  if (/^03\d{9}$/.test(digits)) {
+    return digits;
+  }
+  if (/^3\d{9}$/.test(digits)) {
+    return `0${digits}`;
+  }
+  return null;
+}
+
+/**
+ * Validates a PK mobile and returns the local `03…` form for
+ * `orders.shipping_phone`. Customer identity still uses E.164 via
+ * {@link normalizePhone} separately.
+ */
+export function normalizeOrderShippingPhone(input: string): string | null {
+  if (!normalizePhone(input)) return null;
+  return formatPhoneLocalPK(input);
+}
+
+/**
  * Masks a phone number for logging (spec 9.5: "mask phone numbers in logs").
  * Keeps only the last 3 digits: `+923001234567` → `+*********567`.
  * MUST be used anywhere a phone (or a payload field that may contain one)

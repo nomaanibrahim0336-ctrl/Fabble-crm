@@ -1,5 +1,6 @@
 import {
   courierTrackingUrl,
+  formatPhoneLocalPK,
   ORDER_CHANNELS,
   ORDER_STATUSES,
   SHIPMENT_STATUS_LABELS,
@@ -73,7 +74,7 @@ export async function GET(request: Request) {
       payment_status: order.payment_status,
       total: order.total,
       shipping_name: order.shipping_name,
-      shipping_phone: order.shipping_phone,
+      shipping_phone: formatPhoneLocalPK(order.shipping_phone) ?? order.shipping_phone,
       shipping_city: order.shipping_city,
       courier: latest?.courier ?? "",
       cn_number: latest?.cn_number ?? "",

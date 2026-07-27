@@ -26,6 +26,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { getCurrentProfile } from "@/lib/auth";
+import { formatPhone } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
 import { OrderActions } from "./order-actions";
@@ -200,7 +201,7 @@ export default async function OrderDetailPage({ params }: { params: { id: string
               </div>
               <div>
                 <p className="text-muted-foreground">Phone</p>
-                <p className="font-medium">{order.shipping_phone ?? "—"}</p>
+                <p className="font-medium">{formatPhone(order.shipping_phone)}</p>
               </div>
               <div className="sm:col-span-2">
                 <p className="text-muted-foreground">Address</p>
@@ -250,7 +251,7 @@ export default async function OrderDetailPage({ params }: { params: { id: string
               {customer ? (
                 <>
                   <p className="font-medium">{customer.full_name ?? "—"}</p>
-                  <p className="text-muted-foreground">{customer.phone ?? "—"}</p>
+                  <p className="text-muted-foreground">{formatPhone(customer.phone)}</p>
                   <p className="text-muted-foreground">{customer.city ?? "—"}</p>
                   <div className="flex items-center gap-2 pt-1">
                     <span className="text-muted-foreground">COD risk:</span>

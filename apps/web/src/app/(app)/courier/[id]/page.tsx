@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getCurrentProfile } from "@/lib/auth";
+import { formatPhone } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
 import { ShipmentDetailActions } from "./shipment-detail-actions";
@@ -148,7 +149,7 @@ export default async function ShipmentDetailPage({ params }: { params: { id: str
             <p className="text-muted-foreground">Consignee</p>
             <p className="font-medium">{order?.shipping_name ?? "—"}</p>
             <p className="text-xs text-muted-foreground">
-              {order?.shipping_phone ?? ""} {order?.shipping_city ? `· ${order.shipping_city}` : ""}
+              {formatPhone(order?.shipping_phone)} {order?.shipping_city ? `· ${order.shipping_city}` : ""}
             </p>
           </div>
           <div>

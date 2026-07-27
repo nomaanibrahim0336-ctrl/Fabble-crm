@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   computeOrderTotals,
   normalizePhone,
+  normalizeOrderShippingPhone,
   ORDER_CHANNELS,
   ORDER_STATUSES,
   PAYMENT_METHODS,
@@ -124,6 +125,10 @@ export async function POST(request: Request) {
   if (!normalizedPhone) {
     return apiError(400, "INVALID_PHONE", "Enter a valid Pakistani mobile number.");
   }
+  const shippingPhoneLocal = normalizeOrderShippingPhone(phone);
+  if (!shippingPhoneLocal) {
+    return apiError(400, "INVALID_PHONE", "Enter a valid Pakistani mobile number.");
+  }
   if (!MANUAL_ORDER_CHANNELS.includes(channel as OrderChannel)) {
     return apiError(400, "INVALID_BODY", `'channel' must be one of: ${MANUAL_ORDER_CHANNELS.join(", ")}.`);
   }
@@ -233,7 +238,7 @@ export async function POST(request: Request) {
       discount,
       total,
       shipping_name: (typeof full_name === "string" && full_name.trim()) || customer?.full_name || null,
-      shipping_phone: normalizedPhone,
+      shipping_phone: shippingPhoneLocal,
       shipping_address: typeof address === "string" && address.trim() ? address.trim() : null,
       shipping_city: typeof city === "string" && city.trim() ? city.trim() : null,
       internal_notes: typeof internal_notes === "string" && internal_notes.trim() ? internal_notes.trim() : null,
