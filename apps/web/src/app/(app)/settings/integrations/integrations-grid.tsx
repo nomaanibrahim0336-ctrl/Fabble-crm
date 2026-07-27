@@ -653,6 +653,14 @@ export function IntegrationsGrid({
                       </option>
                     ))}
                   </Select>
+                  {postexSavedPickupCode ? (
+                    <p className="text-xs text-muted-foreground">
+                      Full warehouse address (used for load sheets):{" "}
+                      <span className="text-foreground">
+                        {postexPickupOptions.find((a) => a.addressCode === postexSavedPickupCode)?.address ?? "—"}
+                      </span>
+                    </p>
+                  ) : null}
                 </div>
               )}
               {postexPickupError && (
