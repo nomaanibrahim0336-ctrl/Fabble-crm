@@ -43,6 +43,18 @@ const THEME_OPTIONS: {
     description: "Dark canvas, same saffron-to-coral accent.",
     swatch: "linear-gradient(135deg, hsl(226 16% 16%), hsl(41 100% 58%), hsl(3 100% 66%))",
   },
+  {
+    value: "commerce",
+    label: "Commerce",
+    description: "Shopify Admin style — flat white, teal primary.",
+    swatch: "linear-gradient(135deg, #ffffff 40%, #f6f6f7 40% 70%, #008060 70%)",
+  },
+  {
+    value: "commerce-dark",
+    label: "Commerce Dark",
+    description: "Polaris dark — graphite surfaces, teal primary.",
+    swatch: "linear-gradient(135deg, #202123 40%, #0d0d0d 40% 70%, #00a47c 70%)",
+  },
 ];
 
 /**

@@ -8,9 +8,9 @@ import { applyTheme, getStoredTheme, getToggleCounterpart, isDarkTheme, type The
 
 /**
  * Sun/moon switch: flips between light and dark, staying within the
- * current accent family (Sunset stays Sunset, blue restores whichever of
- * Midnight/Charcoal was last active). For the full choice of themes, see
- * Settings → Branding.
+ * current accent family (Sunset ↔ Sunset Dark, Commerce ↔ Commerce Dark,
+ * blue restores whichever of Midnight/Charcoal was last active). For the
+ * full choice of themes, see Settings → Branding.
  */
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = React.useState<ThemeName>("light");

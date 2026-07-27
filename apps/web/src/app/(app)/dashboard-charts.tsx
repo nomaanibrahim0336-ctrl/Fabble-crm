@@ -68,7 +68,7 @@ export interface MessageVolumePoint {
 /**
  * Shared single-series area chart backing the Orders / Revenue trend boxes.
  * Colors come from the active theme palette so Light / Midnight / Charcoal /
- * Sunset all tint strokes, fills, axes and tooltips consistently.
+ * Sunset / Commerce all tint strokes, fills, axes and tooltips consistently.
  */
 function TrendAreaChart({
   data,

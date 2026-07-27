@@ -43,9 +43,9 @@
        glows). Unlike --primary (a flat color), these give bespoke effect
        classes in the "Bespoke effect classes" section below a theme-aware
        gradient without hardcoding a color per theme in each class. Every
-       theme block in this file (light/dark/charcoal/sunset/sunset-dark)
-       declares its own values; sunset is the only family that differs from
-       blue. */
+       theme block in this file (light/dark/charcoal/sunset/commerce)
+       declares its own values; sunset and commerce are the families that
+       differ from the default blue accent. */
     --accent-grad-start: 217 91% 60%; /* Blue Light */
     --accent-grad-end: 224 76% 48%; /* Blue Dark */
     --accent-glow: 221 83% 53%; /* Blue — shadow/glow tint */
@@ -281,6 +281,108 @@
     --chart-funnel-transit: 3 100% 64%;
     --chart-funnel-delivered: 152 48% 48%;
   }
+
+  /* Fourth theme family — "Commerce" (Shopify Admin / Polaris DNA):
+   * flat white (or near-black) surfaces, teal #008060 primary, subtle borders,
+   * minimal shadows, no decorative glow. Maps onto the same semantic tokens so
+   * the whole CRM (not only the dashboard) inherits the look when selected.
+   * Accent gradient start/end are identical so existing btn-gradient / nav-
+   * active classes render as flat Polaris primary instead of a two-stop wash.
+   */
+  :root[data-theme-variant="commerce"]:not(.dark) {
+    --background: 240 5% 96%; /* #f6f6f7 subdued */
+    --foreground: 180 2% 13%; /* #202223 */
+    --card: 0 0% 100%;
+    --card-foreground: 180 2% 13%;
+    --card-sheen: 0 0% 100%; /* flat — no sheen */
+    --popover: 0 0% 100%;
+    --popover-foreground: 180 2% 13%;
+    --primary: 160 100% 25%; /* #008060 Polaris primary */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 100%;
+    --secondary-foreground: 180 2% 13%;
+    --muted: 240 5% 96%;
+    --muted-foreground: 210 4% 44%; /* #6d7175 */
+    --accent: 140 35% 92%; /* #e3f1e8 primary-subdued */
+    --accent-foreground: 160 100% 16%; /* #00543f */
+    --destructive: 9 89% 45%; /* #d72c0d */
+    --destructive-foreground: 0 0% 100%;
+    --border: 210 7% 90%; /* #e3e5e7 */
+    --input: 210 7% 90%;
+    --ring: 160 100% 25%;
+    --radius: 0.5rem; /* 8px Polaris card radius */
+
+    --accent-grad-start: 160 100% 25%;
+    --accent-grad-end: 160 100% 25%; /* flat primary — no gradient */
+    --accent-glow: 160 100% 25%;
+
+    --chart-1: 160 100% 25%; /* revenue / primary */
+    --chart-2: 233 46% 56%; /* #5c6ac4 orders */
+    --chart-3: 265 61% 64%; /* #9c6ade fulfillment */
+    --chart-4: 27 89% 61%; /* #f49342 marketing */
+    --chart-5: 9 80% 48%; /* #de3618 returns */
+    --chart-grid: 210 7% 90%;
+    --chart-axis: 210 4% 44%;
+    --chart-cursor: 210 4% 44%;
+    --chart-previous: 210 5% 62%;
+    --chart-tooltip-bg: 0 0% 100%;
+    --chart-tooltip-fg: 180 2% 13%;
+    --chart-tooltip-border: 210 7% 90%;
+    --chart-funnel-new: 210 5% 62%;
+    --chart-funnel-confirming: 210 4% 48%;
+    --chart-funnel-confirmed: 160 100% 25%;
+    --chart-funnel-packed: 233 46% 56%;
+    --chart-funnel-booked: 38 92% 50%;
+    --chart-funnel-transit: 27 89% 55%;
+    --chart-funnel-delivered: 145 55% 32%;
+  }
+  .dark[data-theme-variant="commerce"] {
+    --background: 0 0% 5%; /* #0d0d0d */
+    --foreground: 210 7% 90%; /* #e3e5e7 */
+    --card: 240 3% 13%; /* #202123 */
+    --card-foreground: 210 7% 90%;
+    --card-sheen: 240 3% 13%;
+    --popover: 240 3% 13%;
+    --popover-foreground: 210 7% 90%;
+    --primary: 165 100% 32%; /* #00a47c */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 4% 18%; /* #2d2f31 */
+    --secondary-foreground: 210 7% 90%;
+    --muted: 210 4% 9%; /* #161718 */
+    --muted-foreground: 210 5% 65%; /* #a1a5a9 */
+    --accent: 160 30% 14%; /* selected green wash */
+    --accent-foreground: 160 70% 72%;
+    --destructive: 9 85% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 210 4% 18%; /* #2d2f31 */
+    --input: 210 4% 18%;
+    --ring: 165 100% 32%;
+    --radius: 0.5rem;
+
+    --accent-grad-start: 165 100% 32%;
+    --accent-grad-end: 165 100% 32%;
+    --accent-glow: 165 100% 32%;
+
+    --chart-1: 165 100% 42%;
+    --chart-2: 233 50% 68%;
+    --chart-3: 265 55% 72%;
+    --chart-4: 27 89% 64%;
+    --chart-5: 9 80% 58%;
+    --chart-grid: 210 4% 18%;
+    --chart-axis: 210 5% 65%;
+    --chart-cursor: 210 5% 65%;
+    --chart-previous: 210 5% 48%;
+    --chart-tooltip-bg: 240 3% 13%;
+    --chart-tooltip-fg: 210 7% 90%;
+    --chart-tooltip-border: 210 4% 18%;
+    --chart-funnel-new: 210 5% 48%;
+    --chart-funnel-confirming: 210 5% 58%;
+    --chart-funnel-confirmed: 165 100% 42%;
+    --chart-funnel-packed: 233 50% 68%;
+    --chart-funnel-booked: 38 90% 56%;
+    --chart-funnel-transit: 27 85% 58%;
+    --chart-funnel-delivered: 145 50% 48%;
+  }
 }
 
 @layer base {
@@ -334,6 +436,11 @@
       radial-gradient(65% 55% at 85% 6%, hsl(41 100% 58% / 0.07), transparent 62%),
       radial-gradient(55% 50% at 4% 96%, hsl(3 100% 66% / 0.05), transparent 60%),
       radial-gradient(circle, hsl(220 20% 95% / 0.025) 1px, transparent 1.5px);
+  }
+  /* Commerce: flat Polaris canvas — no ambient glow, no dot grid. */
+  :root[data-theme-variant="commerce"] body,
+  .dark[data-theme-variant="commerce"] body {
+    background-image: none;
   }
 }
 
@@ -421,6 +528,82 @@
 }
 
 /* =============================================================================
+ * Commerce (Polaris) surface overrides — flatten decorative treatments when
+ * the Shopify-inspired theme is active. Tokens alone change color; these rules
+ * remove sheens, lifts, hero glows, and chart top stripes so the whole CRM
+ * reads as content-first admin UI.
+ * ========================================================================== */
+[data-theme-variant="commerce"] .stat-card {
+  border-left-width: 1px !important;
+  border-left-color: hsl(var(--border)) !important;
+  background-image: none;
+  background-color: hsl(var(--card));
+  box-shadow: 0 1px 0 0 rgba(0, 0, 0, 0.05), 0 0 1px 0 rgba(0, 0, 0, 0.1);
+}
+[data-theme-variant="commerce"] .stat-card:hover {
+  transform: none;
+  border-color: hsl(var(--border));
+  background-color: hsl(var(--muted));
+  box-shadow: 0 1px 0 0 rgba(0, 0, 0, 0.05), 0 0 1px 0 rgba(0, 0, 0, 0.1);
+}
+[data-theme-variant="commerce"] .hover-lift:hover {
+  transform: none;
+  border-color: hsl(210 5% 80%);
+  box-shadow: 0 1px 0 0 rgba(0, 0, 0, 0.05), 0 0 1px 0 rgba(0, 0, 0, 0.1);
+}
+.dark[data-theme-variant="commerce"] .hover-lift:hover {
+  border-color: hsl(210 5% 28%);
+}
+[data-theme-variant="commerce"] .dashboard-command-hero {
+  background: hsl(var(--card));
+  box-shadow: 0 1px 0 0 rgba(0, 0, 0, 0.05), 0 0 1px 0 rgba(0, 0, 0, 0.1);
+}
+[data-theme-variant="commerce"] .dashboard-command-hero::after {
+  display: none;
+}
+[data-theme-variant="commerce"] .chart-card {
+  background: hsl(var(--card));
+  box-shadow: 0 1px 0 0 rgba(0, 0, 0, 0.05), 0 0 1px 0 rgba(0, 0, 0, 0.1);
+}
+[data-theme-variant="commerce"] .chart-card::before {
+  display: none;
+}
+[data-theme-variant="commerce"] .queue-card {
+  background: hsl(var(--card));
+}
+[data-theme-variant="commerce"] .btn-gradient {
+  background-image: none;
+  background-color: hsl(var(--primary));
+  box-shadow: none;
+}
+[data-theme-variant="commerce"] .btn-gradient:hover {
+  transform: none;
+  background-color: hsl(160 100% 22%); /* #006e52 */
+  box-shadow: none;
+}
+.dark[data-theme-variant="commerce"] .btn-gradient:hover {
+  background-color: hsl(165 100% 38%); /* #00c292 */
+}
+[data-theme-variant="commerce"] .nav-link-active {
+  background-image: none;
+  background-color: hsl(var(--primary));
+  box-shadow: none;
+}
+[data-theme-variant="commerce"] .app-sidebar .nav-link:hover {
+  background-color: hsl(var(--primary) / 0.18);
+  color: hsl(160 70% 72%);
+  transform: none;
+}
+[data-theme-variant="commerce"] .tab-indicator {
+  background-image: none;
+  background-color: hsl(var(--primary));
+  box-shadow: none;
+}
+[data-theme-variant="commerce"] .thunder-loader-glow {
+  filter: drop-shadow(0 0 4px hsl(var(--primary) / 0.55));
+}
+
+/* =============================================================================
  * Sidebar rail: always-dark grey gradient with blue accent panels,
  * independent of the light/dark theme toggle (same pattern as Vercel/
  * Linear/Stripe's persistent dark nav rail). Scoped CSS variables re-theme
@@ -452,8 +635,8 @@
    global accent-gradient tokens (--accent-grad-start, --accent-grad-end,
    --accent-glow — not the sidebar's own fixed dark palette above), so the
    active pill/hover glow follows whichever theme accent is selected — blue
-   for Light/Midnight/Charcoal, saffron/coral for Sunset — while the rail's
-   background/panel tint stays constant. */
+   for Light/Midnight/Charcoal, saffron/coral for Sunset, teal for Commerce —
+   while the rail's background/panel tint stays constant. */
 .nav-link {
   transition: all 0.15s ease;
 }
