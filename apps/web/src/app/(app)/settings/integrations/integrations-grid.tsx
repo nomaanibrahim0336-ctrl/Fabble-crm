@@ -654,6 +654,11 @@ export function IntegrationsGrid({
                       <span className="font-mono">X-PostEx-Secret</span>). Required for live status updates from
                       PostEx.
                     </p>
+                    {appOrigin ? (
+                      <p className="text-xs text-muted-foreground">
+                        Webhook URL: <span className="font-mono text-foreground">{appOrigin}/api/webhooks/postex</span>
+                      </p>
+                    ) : null}
                   </div>
                 </>
               ) : (
