@@ -54,7 +54,15 @@ export async function POST(request: Request) {
   if (body.action === "sync") {
     const mode = await getMode();
     if (mode !== "auto") {
-      await setWorkerDesiredCount(1);
+      try {
+        await setWorkerDesiredCount(1);
+      } catch (err) {
+        return apiError(
+          500,
+          "ECS_UPDATE_FAILED",
+          err instanceof Error ? err.message : "Failed to start worker on ECS.",
+        );
+      }
     }
     return NextResponse.json({
       ok: true,
@@ -77,11 +85,19 @@ export async function POST(request: Request) {
   if (error) return apiError(500, "DB_ERROR", error.message);
 
   // Apply scaling side-effect on ECS immediately when mode changes from the dashboard.
-  if (mode === "auto") {
-    await setWorkerDesiredCount(1);
-  } else {
-    // manual + off: stop the service until Sync Now (manual) or Auto is selected.
-    await setWorkerDesiredCount(0);
+  try {
+    if (mode === "auto") {
+      await setWorkerDesiredCount(1);
+    } else {
+      // manual + off: stop the service until Sync Now (manual) or Auto is selected.
+      await setWorkerDesiredCount(0);
+    }
+  } catch (err) {
+    return apiError(
+      500,
+      "ECS_UPDATE_FAILED",
+      err instanceof Error ? err.message : "Failed to apply worker mode on ECS.",
+    );
   }
 
   const status = await getWorkerStatus();

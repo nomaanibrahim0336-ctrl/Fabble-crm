@@ -53,13 +53,20 @@ export async function setWorkerDesiredCount(count: number): Promise<void> {
   const cfg = getEcsConfigFromEnv();
   if (!cfg) return; // ECS not configured — local/preview env
   const client = buildEcsClient(cfg);
-  await client.send(
-    new UpdateServiceCommand({
-      cluster: cfg.cluster,
-      service: cfg.service,
-      desiredCount: count,
-    }),
-  );
+  try {
+    await client.send(
+      new UpdateServiceCommand({
+        cluster: cfg.cluster,
+        service: cfg.service,
+        desiredCount: count,
+      }),
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `ECS UpdateService failed for ${cfg.cluster}/${cfg.service} (desiredCount=${count}): ${message}`,
+    );
+  }
 }
 
 export interface WorkerStatus {
