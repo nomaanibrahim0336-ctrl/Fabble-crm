@@ -203,6 +203,17 @@ export async function POST(request: Request, { params }: RouteContext) {
     const client = new PostExClient(parsed.data.credentials["token"]!, parsed.data.credentials["pickup_address_code"]);
     try {
       await client.getOperationalCities();
+      const pickupCode = parsed.data.credentials["pickup_address_code"]?.trim();
+      if (!pickupCode) {
+        const addresses = await client.getPickupAddresses();
+        if (addresses.length === 0) {
+          return apiError(
+            400,
+            "VALIDATION_ERROR",
+            "PostEx token is valid but no pickup address was found. Create one in PostEx, then set Pickup address code here.",
+          );
+        }
+      }
     } catch (error) {
       return apiError(
         400,

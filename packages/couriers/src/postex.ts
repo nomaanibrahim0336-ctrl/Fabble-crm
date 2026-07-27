@@ -20,7 +20,25 @@ const POSTEX_BASE_URL = "https://api.postex.pk/services/integration/api/order";
  * this one outbound call.
  */
 function toPostExLocalPhone(e164Phone: string): string {
-  return e164Phone.startsWith("+92") ? `0${e164Phone.slice(3)}` : e164Phone;
+  const digits = e164Phone.replace(/\D/g, "");
+  if (digits.startsWith("92") && digits.length >= 12) {
+    return `0${digits.slice(2, 12)}`;
+  }
+  if (digits.startsWith("0") && digits.length === 11) {
+    return digits;
+  }
+  return e164Phone;
+}
+
+function postExApiError(path: string, status: number, payload: unknown): Error {
+  if (payload && typeof payload === "object") {
+    const message = (payload as { statusMessage?: string }).statusMessage;
+    const code = (payload as { statusCode?: string }).statusCode;
+    if (message) {
+      return new Error(`PostEx API request to ${path} failed (${status}${code ? `, code ${code}` : ""}): ${message}`);
+    }
+  }
+  return new Error(`PostEx API request to ${path} failed (${status}).`);
 }
 
 interface PostExCredentials {
@@ -153,9 +171,23 @@ export class PostExClient {
     });
     const json = (await response.json().catch(() => null)) as T | null;
     if (!response.ok || json === null) {
-      throw new Error(`PostEx API request to ${path} failed (${response.status}).`);
+      throw postExApiError(path, response.status, json);
     }
     return json;
+  }
+
+  /** PostEx requires a pickup warehouse code for most merchant accounts. */
+  private async resolvePickupAddressCode(): Promise<string> {
+    const configured = this.pickupAddressCode?.trim();
+    if (configured) return configured;
+
+    const addresses = await this.getPickupAddresses();
+    if (addresses.length === 1 && addresses[0]?.addressCode.trim()) {
+      return addresses[0].addressCode.trim();
+    }
+    throw new Error(
+      "PostEx pickup address code is required. In Settings → Integrations → PostEx, set Pickup address code from PostEx → get-merchant-address.",
+    );
   }
 
   /**
@@ -181,6 +213,15 @@ export class PostExClient {
 
   /** `POST /v3/create-order` — books a COD order and returns the tracking number. */
   async bookShipment(input: PostExBookingInput): Promise<PostExBookingResult> {
+    const pickupAddressCode = await this.resolvePickupAddressCode();
+    const orderRefNumber = input.orderRef.replace(/^#+/, "").trim();
+    const customerPhone = toPostExLocalPhone(input.consigneePhone);
+    if (!/^03\d{9}$/.test(customerPhone)) {
+      throw new Error(
+        `PostEx requires customer phone in 03xxxxxxxxx format; got '${customerPhone}'. Update the order shipping phone.`,
+      );
+    }
+
     const result = await this.request<{
       statusCode: string;
       statusMessage?: string;
@@ -190,19 +231,15 @@ export class PostExClient {
       body: {
         cityName: input.cityName,
         customerName: input.consigneeName,
-        customerPhone: toPostExLocalPhone(input.consigneePhone),
+        customerPhone,
         deliveryAddress: input.consigneeAddress,
-        invoicePayment: input.codAmount,
-        // Mandatory per PostEx's docs (missing here previously) — number of
-        // airway bills to split this order's items into; 1 = single package,
-        // which is every case we book (multi-envelope splitting isn't a
-        // feature this app exposes).
+        invoicePayment: String(Math.max(0, Math.round(input.codAmount))),
         invoiceDivision: 1,
         items: input.pieces,
-        orderDetail: `Order ${input.orderRef}`,
-        orderRefNumber: input.orderRef,
+        orderDetail: `Order ${orderRefNumber}`,
+        orderRefNumber,
         orderType: input.orderType ?? "Normal",
-        pickupAddressCode: this.pickupAddressCode,
+        pickupAddressCode,
       },
     });
     if (result.statusCode !== "200") {
