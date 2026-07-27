@@ -327,13 +327,19 @@ export function LoadsheetPanel() {
               <p className="text-muted-foreground">
                 Code <span className="font-mono text-foreground">{postexPickupCode}</span>
                 {postexPickupOptions[0]?.cityName ? ` · ${postexPickupOptions[0].cityName}` : ""}
+                {postexPickupOptions[0]?.address ? (
+                  <>
+                    {" "}
+                    · <span className="text-foreground">{postexPickupOptions[0].address}</span>
+                  </>
+                ) : null}
               </p>
             ) : (
               <p className="text-muted-foreground">No pickup warehouse configured.</p>
             )}
             <p className="text-xs text-muted-foreground">
-              Same warehouse as booking (Settings → Integrations → PostEx). Do not type street address or a partial
-              code here — PostEx expects the full warehouse address code.
+              Same warehouse as booking (Settings → Integrations → PostEx). Load sheets use the warehouse address label
+              from PostEx (shown above), not the numeric code alone.
             </p>
           </div>
         )}

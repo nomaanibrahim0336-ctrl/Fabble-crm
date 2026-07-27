@@ -101,6 +101,27 @@ export interface PostExPickupAddress {
   phone2: string;
 }
 
+/**
+ * PostEx `generate-load-sheet` expects `pickupAddress` to match the merchant
+ * warehouse **label** from get-merchant-address (`address`), not
+ * create-order's `pickupAddressCode`. Try sensible variants in order.
+ */
+export function buildPostExLoadSheetPickupAddressCandidates(record: PostExPickupAddress): string[] {
+  const code = record.addressCode.trim();
+  const street = record.address.trim();
+  const city = record.cityName.trim();
+  const withCity = street && city ? `${street}, ${city}` : street;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const candidate of [street, withCity, code]) {
+    const key = candidate.trim();
+    if (!key || seen.has(key.toLowerCase())) continue;
+    seen.add(key.toLowerCase());
+    out.push(key);
+  }
+  return out;
+}
+
 export interface PostExPaymentStatus {
   orderRefNumber: string;
   trackingNumber: string;
@@ -208,6 +229,41 @@ export class PostExClient {
     throw new Error(
       "PostEx has no pickup address on this account. Create one in PostEx (or Courier → Billing → add address), then set the pickup address code in Settings → Integrations → PostEx.",
     );
+  }
+
+  /** Pickup warehouse row for load-sheet generation (code from settings or override). */
+  private async resolvePickupWarehouseRecord(pickupCodeOverride?: string): Promise<PostExPickupAddress> {
+    const addresses = await this.getPickupAddresses();
+    const withCodes = addresses
+      .map((a) => ({ ...a, code: a.addressCode.trim() }))
+      .filter((a) => a.code.length > 0);
+
+    const targetCode =
+      pickupCodeOverride?.trim() ||
+      this.pickupAddressCode?.trim() ||
+      (withCodes.length === 1 ? withCodes[0]!.code : "");
+
+    if (!targetCode) {
+      if (withCodes.length > 1) {
+        throw new Error(
+          `PostEx pickup address code is required (${withCodes.length} warehouses on file: ${withCodes.map((a) => a.code).join(", ")}). In Settings → Integrations → PostEx, open "Pickup address" and select one.`,
+        );
+      }
+      throw new Error(
+        "PostEx has no pickup address on this account. Create one in PostEx, then set the pickup warehouse in Settings → Integrations → PostEx.",
+      );
+    }
+
+    const match = withCodes.find((a) => a.code.toLowerCase() === targetCode.toLowerCase());
+    if (!match) {
+      const valid = withCodes.map((a) => a.code);
+      throw new Error(
+        valid.length > 0
+          ? `PostEx pickup address code '${targetCode}' is not valid for this account. Valid code(s): ${valid.join(", ")}. In Settings → Integrations → PostEx, choose "Pickup address".`
+          : `PostEx pickup address code '${targetCode}' could not be verified — no pickup addresses returned for this token.`,
+      );
+    }
+    return match;
   }
 
   /**
@@ -534,48 +590,54 @@ export class PostExClient {
 
   /**
    * `POST /v2/generate-load-sheet` — bundles CNs into a printable pickup
-   * manifest PDF. PostEx expects `pickupAddress` to be the merchant warehouse
-   * **address code** (same value as create-order's `pickupAddressCode`), not
-   * free-text street address.
+   * manifest PDF. PostEx validates `pickupAddress` against the merchant
+   * warehouse **address** string from get-merchant-address (not the numeric
+   * `pickupAddressCode` used by create-order).
    */
   async generateLoadSheetPdf(trackingNumbers: string[], pickupAddressOverride?: string): Promise<ArrayBuffer> {
-    let pickupAddress: string;
-    const override = pickupAddressOverride?.trim();
-    if (override) {
-      const addresses = await this.getPickupAddresses();
-      const match = addresses.find((a) => a.addressCode.trim().toLowerCase() === override.toLowerCase());
-      if (!match) {
-        throw new Error(
-          `PostEx pickup address '${override}' is not valid. Set the correct warehouse in Settings → Integrations → PostEx → Pickup address.`,
-        );
-      }
-      pickupAddress = match.addressCode.trim();
-    } else {
-      pickupAddress = await this.resolvePickupAddressCode();
+    if (trackingNumbers.length === 0) throw new Error("At least one tracking number is required.");
+
+    const warehouse = await this.resolvePickupWarehouseRecord(pickupAddressOverride?.trim() || undefined);
+    const candidates = buildPostExLoadSheetPickupAddressCandidates(warehouse);
+    if (candidates.length === 0) {
+      throw new Error(
+        "PostEx pickup warehouse has no address on file. In PostEx Courier → Billing, confirm the warehouse street/label, then retry.",
+      );
     }
 
-    const response = await courierFetch("PostEx", `${POSTEX_BASE_URL}/v2/generate-load-sheet`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        token: this.token,
-      },
-      body: JSON.stringify({ trackingNumbers, pickupAddress }),
-    });
-    if (!response.ok) {
+    let lastMessage = "";
+    for (const pickupAddress of candidates) {
+      const response = await courierFetch("PostEx", `${POSTEX_BASE_URL}/v2/generate-load-sheet`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          token: this.token,
+        },
+        body: JSON.stringify({ trackingNumbers, pickupAddress }),
+      });
+      if (response.ok) {
+        return response.arrayBuffer();
+      }
       const detail = await response.text().catch(() => "");
-      let message = detail.slice(0, 300);
+      lastMessage = detail.slice(0, 300);
       try {
         const json = JSON.parse(detail) as { statusMessage?: string };
-        if (json.statusMessage) message = json.statusMessage;
+        if (json.statusMessage) lastMessage = json.statusMessage;
       } catch {
         // keep raw detail
       }
-      throw new Error(
-        `PostEx load sheet failed (${response.status})${message ? `: ${message}` : ""}. Confirm pickup warehouse in Settings → Integrations → PostEx.`,
-      );
+      const retryable =
+        response.status === 400 && /invalid pickup address/i.test(lastMessage) && candidates.indexOf(pickupAddress) < candidates.length - 1;
+      if (!retryable) {
+        throw new Error(
+          `PostEx load sheet failed (${response.status})${lastMessage ? `: ${lastMessage}` : ""}. Confirm pickup warehouse in Settings → Integrations → PostEx (warehouse label must match PostEx Courier → Billing).`,
+        );
+      }
     }
-    return response.arrayBuffer();
+
+    throw new Error(
+      `PostEx load sheet failed: ${lastMessage || "INVALID PICKUP ADDRESS"}. Confirm pickup warehouse in Settings → Integrations → PostEx (warehouse label must match PostEx Courier → Billing).`,
+    );
   }
 
   /** `GET /v1/get-order-types` — the order types this PostEx account can book (Normal/Reverse/Replacement). */

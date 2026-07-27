@@ -1,6 +1,34 @@
 import { describe, expect, it } from "vitest";
 
-import { formatPhoneForPostEx } from "./postex";
+import { buildPostExLoadSheetPickupAddressCandidates, formatPhoneForPostEx } from "./postex";
+
+describe("buildPostExLoadSheetPickupAddressCandidates", () => {
+  it("prefers merchant address label before code", () => {
+    expect(
+      buildPostExLoadSheetPickupAddressCandidates({
+        addressCode: "001",
+        cityName: "Karachi",
+        address: "Main Warehouse",
+        contactPersonName: "",
+        phone1: "",
+        phone2: "",
+      }),
+    ).toEqual(["Main Warehouse", "Main Warehouse, Karachi", "001"]);
+  });
+
+  it("falls back to code when address is empty", () => {
+    expect(
+      buildPostExLoadSheetPickupAddressCandidates({
+        addressCode: "001",
+        cityName: "Karachi",
+        address: "",
+        contactPersonName: "",
+        phone1: "",
+        phone2: "",
+      }),
+    ).toEqual(["001"]);
+  });
+});
 
 describe("formatPhoneForPostEx", () => {
   it("converts standard E.164 +923… to 03…", () => {
