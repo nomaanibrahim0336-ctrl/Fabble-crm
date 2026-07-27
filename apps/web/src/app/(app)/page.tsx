@@ -35,7 +35,14 @@ import {
   StatusFunnelChart,
   MessageVolumeChart,
 } from "./dashboard-charts-lazy";
-import { buildDailySeries, buildFunnel, buildSpendRevenue, formatCurrency, resolveDateRange } from "./dashboard-data";
+import {
+  buildDailySeries,
+  buildFunnel,
+  buildSpendRevenue,
+  formatCurrency,
+  resolveDateRange,
+  resolveTrendGranularity,
+} from "./dashboard-data";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
 import { DashboardWorkerBanner } from "./dashboard-worker-banner";
 import { DashboardRangeSelector, type DashboardGranularity, type DashboardRange } from "./dashboard-range";
@@ -93,15 +100,22 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   const { fromISO, toISO, fromDate, toDate } = resolvedRange;
   const requestedGranularity = searchParams.granularity as DashboardGranularity | undefined;
   const allowedGranularities: DashboardGranularity[] = ["hour", "day", "week", "month", "year"];
-  const granularity: DashboardGranularity = allowedGranularities.includes(requestedGranularity!)
-    ? requestedGranularity!
-    : range === "today" || range === "yesterday"
-      ? "hour"
-      : range === "90d"
-        ? "week"
-        : range === "ytd" || range === "previousMonth"
-          ? "month"
-          : "day";
+  const granularity: DashboardGranularity = resolveTrendGranularity(
+    range,
+    fromDate,
+    toDate,
+    allowedGranularities.includes(requestedGranularity!) ? requestedGranularity : undefined,
+  );
+  const trendHint =
+    granularity === "hour"
+      ? "Hourly points"
+      : granularity === "day"
+        ? "Daily points"
+        : granularity === "week"
+          ? "Weekly points"
+          : granularity === "month"
+            ? "Monthly points"
+            : "Yearly points";
 
   // Previous equal-length window, immediately preceding the selected one, used
   // for the KPI trend pills (e.g. "↑ 12% vs the prior period").
@@ -434,10 +448,11 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <DashboardRangeSelector range={range} granularity={granularity} from={fromDate} to={toDate} />
+            <DashboardRangeSelector range={range} from={fromDate} to={toDate} trendHint={trendHint} />
             <div className="rounded-lg border border-border/60 bg-card/60 px-3 py-2 text-right backdrop-blur">
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Viewing</p>
               <p className="text-sm font-semibold">{resolvedRange.label}</p>
+              <p className="text-[11px] text-muted-foreground">{trendHint}</p>
             </div>
           </div>
         </div>

@@ -45,6 +45,43 @@ function rangeResult(fromDate: string, toDate: string, label: string): DateRange
   };
 }
 
+/** Inclusive calendar-day span between two `YYYY-MM-DD` dates. */
+export function inclusiveDaySpan(fromDate: string, toDate: string): number {
+  const fromMs = new Date(`${fromDate}T00:00:00.000Z`).getTime();
+  const toMs = new Date(`${toDate}T00:00:00.000Z`).getTime();
+  return Math.max(1, Math.round((toMs - fromMs) / DAY_MS) + 1);
+}
+
+/**
+ * Picks chart bucket size from the selected window so trends stay readable:
+ * hourly for 1 day, daily for ≤14 days, weekly for ≤90 days, monthly after that.
+ */
+export function resolveTrendGranularity(
+  range: DashboardRange,
+  fromDate: string,
+  toDate: string,
+  requested?: DashboardGranularity,
+): DashboardGranularity {
+  const days = inclusiveDaySpan(fromDate, toDate);
+  const auto: DashboardGranularity =
+    range === "today" || range === "yesterday" || days <= 1
+      ? "hour"
+      : days <= 14
+        ? "day"
+        : days <= 90
+          ? "week"
+          : "month";
+
+  if (!requested) return auto;
+
+  // Ignore URL overrides that would make long windows noisy (e.g. hourly on 90D).
+  if (requested === "hour" && days > 2) return auto;
+  if (requested === "day" && days > 45) return auto;
+  if (requested === "week" && days > 180) return "month";
+  if (requested === "year" && days < 180) return auto;
+  return requested;
+}
+
 /** Resolves range params using Pakistan business days (UTC+05:00, no DST). */
 export function resolveDateRange(range: DashboardRange, from?: string, to?: string): DateRange {
   const today = pktDateInput();

@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { buildDailySeries, buildSpendRevenue, resolveDateRange } from "./dashboard-data";
+import {
+  buildDailySeries,
+  buildSpendRevenue,
+  resolveDateRange,
+  resolveTrendGranularity,
+} from "./dashboard-data";
 
 describe("resolveDateRange", () => {
   it("returns exactly seven Pakistan business days for 7d", () => {
@@ -18,6 +23,18 @@ describe("resolveDateRange", () => {
     const range = resolveDateRange("custom", "2026-07-20", "2026-07-10");
     expect(range.fromDate).toBe("2026-07-10");
     expect(range.toDate).toBe("2026-07-20");
+  });
+});
+
+describe("resolveTrendGranularity", () => {
+  it("uses daily points for 7-day analysis and weekly for 30/90-day windows", () => {
+    expect(resolveTrendGranularity("7d", "2026-07-21", "2026-07-27")).toBe("day");
+    expect(resolveTrendGranularity("30d", "2026-06-28", "2026-07-27")).toBe("week");
+    expect(resolveTrendGranularity("90d", "2026-04-29", "2026-07-27")).toBe("week");
+  });
+
+  it("rejects hourly overrides on long ranges", () => {
+    expect(resolveTrendGranularity("90d", "2026-04-29", "2026-07-27", "hour")).toBe("week");
   });
 });
 

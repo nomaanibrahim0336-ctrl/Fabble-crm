@@ -19,23 +19,16 @@ export type DashboardRange =
   | "custom";
 export type DashboardGranularity = "hour" | "day" | "week" | "month" | "year";
 
-const PRESETS: { value: DashboardRange; label: string }[] = [
-  { value: "today", label: "Today" },
-  { value: "7d", label: "7D" },
-  { value: "30d", label: "30D" },
-  { value: "90d", label: "90D" },
-];
-
-const GRANULARITIES: { value: DashboardGranularity; label: string }[] = [
-  { value: "hour", label: "Hourly" },
-  { value: "day", label: "Daily" },
-  { value: "week", label: "Weekly" },
-  { value: "month", label: "Monthly" },
-  { value: "year", label: "Yearly" },
+/** Primary analysis windows — charts auto-bucket for readable trend shapes. */
+const PRESETS: { value: DashboardRange; label: string; hint: string }[] = [
+  { value: "7d", label: "7 days", hint: "Daily trend" },
+  { value: "30d", label: "30 days", hint: "Weekly trend" },
+  { value: "90d", label: "90 days", hint: "Weekly trend" },
 ];
 
 const MORE_RANGES: { value: DashboardRange; label: string }[] = [
-  { value: "yesterday", label: "Yesterday" },
+  { value: "today", label: "Today (hourly)" },
+  { value: "yesterday", label: "Yesterday (hourly)" },
   { value: "mtd", label: "Month to date" },
   { value: "previousMonth", label: "Previous month" },
   { value: "ytd", label: "Year to date" },
@@ -43,21 +36,21 @@ const MORE_RANGES: { value: DashboardRange; label: string }[] = [
 ];
 
 /**
- * Date-range + granularity selector for the Dashboard (spec 6.1): Today / 7D
- * / 30D / Custom range, plus a Daily / Monthly / Yearly bucketing toggle.
- * Both reflected in the URL and shared by the Orders/Revenue trend charts.
+ * Range selector for dashboard trend charts. Choosing 7 / 30 / 90 days drives
+ * the analysis window; chart granularity is chosen automatically for that span
+ * (daily on short windows, weekly on longer ones) so graphs stay easy to read.
  */
 export function DashboardRangeSelector({
   range,
-  granularity,
   from,
   to,
+  trendHint,
 }: {
   range: DashboardRange;
-  /** Omit to hide the Daily/Monthly/Yearly toggle (e.g. on pages without a bucketed trend chart). */
-  granularity?: DashboardGranularity;
   from: string;
   to: string;
+  /** Short label of the active chart bucket, e.g. "Daily points". */
+  trendHint?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -68,16 +61,12 @@ export function DashboardRangeSelector({
   function setRange(next: DashboardRange) {
     const params = new URLSearchParams(searchParams.toString());
     params.set("range", next);
+    // Drop stale manual granularity so each range gets its best default bucket.
+    params.delete("granularity");
     if (next !== "custom") {
       params.delete("from");
       params.delete("to");
     }
-    router.push(`${pathname}?${params.toString()}`);
-  }
-
-  function setGranularity(next: DashboardGranularity) {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("granularity", next);
     router.push(`${pathname}?${params.toString()}`);
   }
 
@@ -87,6 +76,7 @@ export function DashboardRangeSelector({
     params.set("range", "custom");
     params.set("from", customFrom);
     params.set("to", customTo);
+    params.delete("granularity");
     router.push(`${pathname}?${params.toString()}`);
   }
 
@@ -99,6 +89,7 @@ export function DashboardRangeSelector({
             type="button"
             size="sm"
             variant={range === preset.value ? "default" : "ghost"}
+            title={preset.hint}
             onClick={() => setRange(preset.value)}
           >
             {preset.label}
@@ -107,8 +98,11 @@ export function DashboardRangeSelector({
         <Select
           aria-label="More date ranges"
           value={MORE_RANGES.some((item) => item.value === range) ? range : ""}
-          onChange={(event) => setRange(event.target.value as DashboardRange)}
-          className="h-9 w-[148px] border-0 bg-transparent text-xs shadow-none"
+          onChange={(event) => {
+            if (!event.target.value) return;
+            setRange(event.target.value as DashboardRange);
+          }}
+          className="h-9 w-[160px] border-0 bg-transparent text-xs shadow-none"
         >
           <option value="">More ranges</option>
           {MORE_RANGES.map((item) => (
@@ -118,20 +112,10 @@ export function DashboardRangeSelector({
           ))}
         </Select>
       </div>
-      {granularity ? (
-        <div className="flex gap-1 border-l border-border/70 pl-1.5">
-          {GRANULARITIES.map((g) => (
-            <Button
-              key={g.value}
-              type="button"
-              size="sm"
-              variant={granularity === g.value ? "default" : "ghost"}
-              onClick={() => setGranularity(g.value)}
-            >
-              {g.label}
-            </Button>
-          ))}
-        </div>
+      {trendHint ? (
+        <span className="hidden rounded-md border border-border/60 bg-background/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground sm:inline-flex">
+          Charts: {trendHint}
+        </span>
       ) : null}
       {range === "custom" && (
         <form onSubmit={applyCustom} className="flex flex-wrap items-center gap-2 border-l border-border/70 pl-2">
