@@ -25,6 +25,7 @@ import { startHealthServer } from "./health-server";
 import { startIdleShutdown } from "./idle-shutdown";
 import { createQueues } from "./queues";
 import { registerWorkers } from "./workers";
+import { fetchWorkerMode } from "./worker-mode";
 
 async function main(): Promise<void> {
   // The banner lines below (`console.log`) are deliberately plain text, not
@@ -131,13 +132,10 @@ async function main(): Promise<void> {
     process.exit(0);
   };
 
-  // In manual/sync-now mode: shut down automatically once all queues drain.
-  // In auto mode the worker is always-on — no idle shutdown.
-  const workerMode = process.env.WORKER_MODE ?? "manual";
-  if (workerMode !== "auto") {
-    startIdleShutdown(queues, () => shutdown("idle-shutdown"));
-    console.log(`Idle-shutdown active (mode=${workerMode}): will stop after queues are empty for 2 min.`);
-  }
+  // Respect dashboard mode from Supabase; idle-shutdown runs unless mode is auto.
+  startIdleShutdown(queues, fetchWorkerMode, () => shutdown("idle-shutdown"));
+  const bootMode = await fetchWorkerMode();
+  console.log(`Worker mode (from dashboard DB): ${bootMode}. Idle-shutdown active unless mode is auto.`);
 
   process.on("SIGINT", () => void shutdown("SIGINT"));
   process.on("SIGTERM", () => void shutdown("SIGTERM"));

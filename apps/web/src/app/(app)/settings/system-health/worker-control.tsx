@@ -19,6 +19,8 @@ interface WorkerState {
   running: boolean;
   runningCount: number;
   desiredCount: number;
+  ok?: boolean;
+  message?: string;
 }
 
 const MODE_LABELS: Record<WorkerMode, string> = {
@@ -28,9 +30,9 @@ const MODE_LABELS: Record<WorkerMode, string> = {
 };
 
 const MODE_DESCRIPTIONS: Record<WorkerMode, string> = {
-  auto: "Worker runs 24/7 — all automations, syncs, and message sends fire in real time. Higher ECS cost.",
-  manual: 'Worker is off by default. Click "Sync Now" to start a one-time run; it stops automatically when queues are empty.',
-  off: "Worker is completely stopped. Queued jobs wait in Redis until you switch to Auto or run a Sync.",
+  auto: "Starts the ECS worker and keeps it running. Automations and syncs run in real time.",
+  manual: "Stops the worker until you click Sync Now. After work finishes, it stops again (~2 min idle).",
+  off: "Stops the ECS worker. Jobs stay queued in Redis until you choose Auto or Sync Now.",
 };
 
 function WorkerStatusBadge({ state }: { state: WorkerState }) {
@@ -46,50 +48,72 @@ function WorkerStatusBadge({ state }: { state: WorkerState }) {
 
 export function WorkerControlCard() {
   const [state, setState] = useState<WorkerState | null>(null);
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
   async function fetchState() {
     try {
-      const res = await fetch("/api/admin/worker");
+      const res = await fetch("/api/admin/worker", { cache: "no-store" });
       if (res.ok) setState(await res.json());
     } catch {
-      // silently ignore — UI degrades gracefully
+      // UI degrades gracefully
     }
   }
 
   useEffect(() => {
     void fetchState();
-    // Refresh every 30 s to pick up ECS state changes.
-    const interval = setInterval(() => void fetchState(), 30_000);
+    const interval = setInterval(() => void fetchState(), 15_000);
     return () => clearInterval(interval);
   }, []);
 
   async function setMode(mode: WorkerMode) {
     startTransition(async () => {
-      setSyncMessage(null);
+      setFeedback(null);
       const res = await fetch("/api/admin/worker", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode }),
       });
-      if (res.ok) setState(await res.json());
+      const data = (await res.json()) as WorkerState & { error?: { message?: string } };
+      if (res.ok) {
+        setState(data);
+        const ecsNote =
+          data.configured && data.desiredCount !== undefined
+            ? ` ECS desired tasks: ${data.desiredCount}.`
+            : "";
+        setFeedback({
+          tone: "ok",
+          text: `Mode set to ${MODE_LABELS[mode]}.${ecsNote} Status updates in a few seconds.`,
+        });
+        setTimeout(() => void fetchState(), 4_000);
+        setTimeout(() => void fetchState(), 12_000);
+      } else {
+        setFeedback({
+          tone: "err",
+          text: data.error?.message ?? "Could not update worker mode. Check Vercel AWS/ECS env vars.",
+        });
+      }
     });
   }
 
   async function triggerSync() {
     startTransition(async () => {
-      setSyncMessage(null);
+      setFeedback(null);
       const res = await fetch("/api/admin/worker", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "sync" }),
       });
+      const data = (await res.json()) as { message?: string; error?: { message?: string } };
       if (res.ok) {
-        const data = await res.json();
-        setSyncMessage(data.message ?? "Sync started.");
-        // Refresh status after a few seconds so the new running count shows.
-        setTimeout(() => void fetchState(), 5_000);
+        setFeedback({ tone: "ok", text: data.message ?? "Sync started." });
+        setTimeout(() => void fetchState(), 4_000);
+        setTimeout(() => void fetchState(), 12_000);
+      } else {
+        setFeedback({
+          tone: "err",
+          text: data.error?.message ?? "Could not start sync.",
+        });
       }
     });
   }
@@ -99,18 +123,20 @@ export function WorkerControlCard() {
       <CardHeader>
         <CardTitle className="text-lg">Worker Control</CardTitle>
         <CardDescription>
-          Control when the background worker runs — processes Shopify syncs, WhatsApp
-          automations, message sends, and reminders.
+          Tap a mode to save it and start or stop the ECS worker on AWS automatically.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        {/* Current status */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm font-medium text-muted-foreground">Status:</span>
           {state ? <WorkerStatusBadge state={state} /> : <Badge variant="secondary">Loading…</Badge>}
+          {state?.configured && (
+            <span className="text-xs text-muted-foreground">
+              ECS desired: {state.desiredCount} · running: {state.runningCount}
+            </span>
+          )}
         </div>
 
-        {/* Mode selector */}
         <div className="space-y-3">
           <p className="text-sm font-medium">Mode</p>
           <div className="grid gap-2 sm:grid-cols-3">
@@ -119,14 +145,15 @@ export function WorkerControlCard() {
               return (
                 <button
                   key={m}
+                  type="button"
                   onClick={() => void setMode(m)}
-                  disabled={isPending || !state || active}
+                  disabled={isPending || !state}
                   className={[
                     "rounded-lg border p-3 text-left text-sm transition-colors",
                     active
                       ? "border-primary bg-primary/5 ring-1 ring-primary"
                       : "border-border hover:bg-muted/50",
-                    isPending ? "opacity-50 cursor-not-allowed" : "",
+                    isPending ? "opacity-60 cursor-wait" : "",
                   ].join(" ")}
                 >
                   <p className="font-medium">{MODE_LABELS[m]}</p>
@@ -137,30 +164,32 @@ export function WorkerControlCard() {
           </div>
         </div>
 
-        {/* Sync Now button (only relevant in manual / off) */}
         {state && state.mode !== "auto" && (
           <div className="space-y-2">
-            <Button
-              variant="outline"
-              disabled={isPending}
-              onClick={() => void triggerSync()}
-            >
-              {isPending ? "Starting…" : "Sync Now"}
+            <Button variant="outline" disabled={isPending} onClick={() => void triggerSync()}>
+              {isPending ? "Applying…" : "Sync Now"}
             </Button>
             <p className="text-xs text-muted-foreground">
-              Starts the worker for one run. It will stop automatically once all queues are empty (≈2 min idle).
+              Starts one ECS task, processes queued jobs, then scales back down when idle.
             </p>
-            {syncMessage && (
-              <p className="text-sm text-green-700">{syncMessage}</p>
-            )}
           </div>
         )}
 
-        {/* ECS not configured notice */}
+        {feedback && (
+          <p
+            className={
+              feedback.tone === "ok"
+                ? "text-sm text-green-700"
+                : "text-sm text-destructive"
+            }
+          >
+            {feedback.text}
+          </p>
+        )}
+
         {state && !state.configured && (
           <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            ECS scaling is not configured (ECS_CLUSTER / ECS_SERVICE env vars missing).
-            Mode changes are saved but will not start or stop the worker automatically.
+            Add ECS_CLUSTER and ECS_SERVICE on Vercel (Production), redeploy, then try again.
           </p>
         )}
       </CardContent>

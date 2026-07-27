@@ -76,13 +76,13 @@ export async function POST(request: Request) {
 
   if (error) return apiError(500, "DB_ERROR", error.message);
 
-  // Apply scaling side-effect.
+  // Apply scaling side-effect on ECS immediately when mode changes from the dashboard.
   if (mode === "auto") {
     await setWorkerDesiredCount(1);
-  } else if (mode === "off") {
+  } else {
+    // manual + off: stop the service until Sync Now (manual) or Auto is selected.
     await setWorkerDesiredCount(0);
   }
-  // "manual" leaves ECS as-is; the user explicitly runs sync when needed.
 
   const status = await getWorkerStatus();
   return NextResponse.json({ ok: true, mode, ...status });
