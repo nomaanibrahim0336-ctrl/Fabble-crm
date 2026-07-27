@@ -306,22 +306,35 @@ export class PostExClient {
    * validate a shipping city before booking (mirrors Leopards' `findCityId`)
    * so a bad/unsupported city fails fast with a clear message instead of a
    * cryptic PostEx booking error.
+   *
+   * PostEx's docs list `operationalCityType=Delivery`, but many merchant
+   * tokens return HTTP 400 for that filter. We therefore fetch the full list
+   * (no filter) and apply Pickup/Delivery filtering locally when needed.
    */
   async getOperationalCities(type?: "Pickup" | "Delivery"): Promise<PostExOperationalCity[]> {
     const result = await this.getQuery<{
       statusCode: string;
       statusMessage?: string;
       dist?: { operationalCityName?: string; countryName?: string; isPickupCity?: boolean | string; isDeliveryCity?: boolean | string }[];
-    }>("/v2/get-operational-city", type ? { operationalCityType: type } : {});
+    }>("/v2/get-operational-city", {});
     if (result.statusCode !== "200") {
       throw new Error(result.statusMessage || "Failed to load PostEx operational cities.");
     }
-    return (result.dist ?? []).map((c) => ({
+    const allCities = (result.dist ?? []).map((c) => ({
       name: c.operationalCityName ?? "",
       countryName: c.countryName ?? "",
       isPickupCity: c.isPickupCity === true || c.isPickupCity === "true",
       isDeliveryCity: c.isDeliveryCity === true || c.isDeliveryCity === "true",
     }));
+    if (type === "Pickup") {
+      const pickup = allCities.filter((c) => c.isPickupCity);
+      return pickup.length > 0 ? pickup : allCities;
+    }
+    if (type === "Delivery") {
+      const delivery = allCities.filter((c) => c.isDeliveryCity);
+      return delivery.length > 0 ? delivery : allCities;
+    }
+    return allCities;
   }
 
   /**
