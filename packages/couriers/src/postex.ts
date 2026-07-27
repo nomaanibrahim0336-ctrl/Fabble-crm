@@ -15,19 +15,31 @@ const POSTEX_BASE_URL = "https://api.postex.pk/services/integration/api/order";
 
 /**
  * PostEx's Order Creation API documents `customerPhone` as "Format:
- * 03xxxxxxxxx" — the local form, not the E.164 form our system normalizes
- * every phone number to internally (`+923xxxxxxxxx`). Converts back for
- * this one outbound call.
+ * 03xxxxxxxxx" — the local form, not E.164 (`+923xxxxxxxxx`).
+ *
+ * Shopify often stores Pakistan numbers as `+9203…` (92 + local leading 0).
+ * A naive `0${digits.slice(2, 12)}` then yields `003…`, which PostEx rejects.
  */
-function toPostExLocalPhone(e164Phone: string): string {
-  const digits = e164Phone.replace(/\D/g, "");
-  if (digits.startsWith("92") && digits.length >= 12) {
-    return `0${digits.slice(2, 12)}`;
+export function formatPhoneForPostEx(phone: string): string {
+  let digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("92")) {
+    digits = digits.slice(2);
   }
-  if (digits.startsWith("0") && digits.length === 11) {
+  // Drop duplicate leading zeros after the country code (e.g. 031… from +92031…).
+  while (digits.startsWith("0") && digits.length > 11) {
+    digits = digits.slice(1);
+  }
+  if (/^03\d{9}$/.test(digits)) {
     return digits;
   }
-  return e164Phone;
+  if (/^3\d{9}$/.test(digits)) {
+    return `0${digits}`;
+  }
+  return digits;
+}
+
+function toPostExLocalPhone(e164Phone: string): string {
+  return formatPhoneForPostEx(e164Phone);
 }
 
 function postExApiError(path: string, status: number, payload: unknown): Error {
