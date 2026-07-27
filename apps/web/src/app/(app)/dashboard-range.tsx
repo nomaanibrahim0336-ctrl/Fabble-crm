@@ -37,19 +37,17 @@ const MORE_RANGES: { value: DashboardRange; label: string }[] = [
 
 /**
  * Range selector for dashboard trend charts. Choosing 7 / 30 / 90 days sets
- * the analysis window; charts show day-by-day points for the full span in one
- * card (30 days = all 30 days on the same trend line).
+ * the analysis window; charts show day-by-day points for the full span.
  */
 export function DashboardRangeSelector({
   range,
   from,
   to,
-  trendHint,
 }: {
   range: DashboardRange;
   from: string;
   to: string;
-  /** Short label of the active chart bucket, e.g. "Daily points". */
+  /** @deprecated Integrated into the page subtitle; kept optional for callers. */
   trendHint?: string;
 }) {
   const router = useRouter();
@@ -61,7 +59,6 @@ export function DashboardRangeSelector({
   function setRange(next: DashboardRange) {
     const params = new URLSearchParams(searchParams.toString());
     params.set("range", next);
-    // Drop stale manual granularity so each range gets its best default bucket.
     params.delete("granularity");
     if (next !== "custom") {
       params.delete("from");
@@ -81,8 +78,8 @@ export function DashboardRangeSelector({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/70 p-1.5 shadow-sm backdrop-blur">
-      <div className="flex gap-1">
+    <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-card p-1">
         {PRESETS.map((preset) => (
           <Button
             key={preset.value}
@@ -90,6 +87,7 @@ export function DashboardRangeSelector({
             size="sm"
             variant={range === preset.value ? "default" : "ghost"}
             title={preset.hint}
+            className="h-8 rounded-md px-2.5 text-xs"
             onClick={() => setRange(preset.value)}
           >
             {preset.label}
@@ -102,7 +100,7 @@ export function DashboardRangeSelector({
             if (!event.target.value) return;
             setRange(event.target.value as DashboardRange);
           }}
-          className="h-9 w-[160px] border-0 bg-transparent text-xs shadow-none"
+          className="h-8 w-[148px] border-0 bg-transparent text-xs shadow-none"
         >
           <option value="">More ranges</option>
           {MORE_RANGES.map((item) => (
@@ -112,29 +110,24 @@ export function DashboardRangeSelector({
           ))}
         </Select>
       </div>
-      {trendHint ? (
-        <span className="hidden rounded-md border border-border/60 bg-background/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground sm:inline-flex">
-          Charts: {trendHint}
-        </span>
-      ) : null}
       {range === "custom" && (
-        <form onSubmit={applyCustom} className="flex flex-wrap items-center gap-2 border-l border-border/70 pl-2">
+        <form onSubmit={applyCustom} className="flex flex-wrap items-center gap-2">
           <Input
             type="date"
             value={customFrom}
             onChange={(e) => setCustomFrom(e.target.value)}
-            className="w-36"
+            className="h-8 w-36"
             required
           />
-          <span className="text-sm text-muted-foreground">to</span>
+          <span className="text-xs text-muted-foreground">to</span>
           <Input
             type="date"
             value={customTo}
             onChange={(e) => setCustomTo(e.target.value)}
-            className="w-36"
+            className="h-8 w-36"
             required
           />
-          <Button type="submit" size="sm" variant="outline">
+          <Button type="submit" size="sm" variant="outline" className="h-8">
             Apply
           </Button>
         </form>

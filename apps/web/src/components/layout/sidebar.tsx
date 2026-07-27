@@ -118,10 +118,10 @@ export function Sidebar({
               {appName.charAt(0).toUpperCase()}
             </span>
           )}
-          {!collapsed && <span className="truncate font-display text-lg font-bold tracking-tight">{appName}</span>}
+          {!collapsed && <span className="truncate text-base font-semibold tracking-tight">{appName}</span>}
         </Link>
       </div>
-      <nav className={cn("flex-1 space-y-1 overflow-y-auto p-2", collapsed && "px-2")}>
+      <nav className={cn("flex-1 space-y-0.5 overflow-y-auto p-2", collapsed && "px-2")}>
         {navItems
           .filter(({ capability }) => !capability || can(role, capability))
           .map(({ href, label, icon: Icon }) => {
@@ -134,7 +134,7 @@ export function Sidebar({
                 onClick={onNavigate}
                 title={collapsed ? label : undefined}
                 className={cn(
-                  "nav-link flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium",
+                  "nav-link flex h-9 items-center gap-3 rounded-lg px-3 text-sm font-medium",
                   collapsed && "justify-center px-0",
                   isActive
                     ? "nav-link-active"

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildDailySeries,
   buildSpendRevenue,
+  generateInsights,
   resolveDateRange,
   resolveTrendGranularity,
 } from "./dashboard-data";
@@ -68,5 +69,20 @@ describe("dashboard series", () => {
       { date: "2026-07-21", spend: 0, revenue: 900 },
       { date: "2026-07-22", spend: 0, revenue: 0 },
     ]);
+  });
+});
+
+describe("generateInsights", () => {
+  it("prioritizes critical insights and caps at three", () => {
+    const insights = generateInsights({
+      revenueChangePct: -20,
+      staleOrderCount: 12,
+      failedAttemptCount: 2,
+      unreadConversationCount: 4,
+      lowStockCount: 3,
+    });
+    expect(insights).toHaveLength(3);
+    expect(insights[0]?.id).toBe("failed-deliveries");
+    expect(insights.map((item) => item.type)).toEqual(["critical", "critical", "warning"]);
   });
 });

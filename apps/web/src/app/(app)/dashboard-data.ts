@@ -235,3 +235,71 @@ export function buildSpendRevenue(
 export function formatCurrency(value: number): string {
   return `Rs ${Math.round(value).toLocaleString("en-PK")}`;
 }
+
+export type DashboardInsightType = "critical" | "warning" | "info";
+
+export interface DashboardInsight {
+  id: string;
+  type: DashboardInsightType;
+  message: string;
+  action?: { label: string; href: string };
+}
+
+/** Auto-generated operational highlights for the insights strip (max 3). */
+export function generateInsights(input: {
+  revenueChangePct: number | null;
+  staleOrderCount: number;
+  failedAttemptCount: number;
+  unreadConversationCount: number;
+  lowStockCount: number;
+}): DashboardInsight[] {
+  const insights: DashboardInsight[] = [];
+
+  if (input.failedAttemptCount > 0) {
+    insights.push({
+      id: "failed-deliveries",
+      type: "critical",
+      message: `${input.failedAttemptCount} order${input.failedAttemptCount === 1 ? "" : "s"} have failed delivery attempts.`,
+      action: { label: "Review failed attempts", href: "/courier" },
+    });
+  }
+
+  if (input.staleOrderCount > 0) {
+    insights.push({
+      id: "stale-confirmations",
+      type: input.staleOrderCount > 10 ? "critical" : "warning",
+      message: `${input.staleOrderCount} order${input.staleOrderCount === 1 ? "" : "s"} awaiting confirmation for over 12 hours.`,
+      action: { label: "Open pending orders", href: "/orders?status=new" },
+    });
+  }
+
+  if (input.revenueChangePct !== null && input.revenueChangePct < -15) {
+    insights.push({
+      id: "revenue-drop",
+      type: "warning",
+      message: `Revenue is down ${Math.abs(input.revenueChangePct).toFixed(0)}% vs last period. Review marketing spend.`,
+      action: { label: "Review ads", href: "/ads" },
+    });
+  }
+
+  if (input.unreadConversationCount > 0) {
+    insights.push({
+      id: "unread-inbox",
+      type: "info",
+      message: `${input.unreadConversationCount} unread conversation${input.unreadConversationCount === 1 ? "" : "s"} need replies.`,
+      action: { label: "Open inbox", href: "/inbox" },
+    });
+  }
+
+  if (input.lowStockCount > 0) {
+    insights.push({
+      id: "low-stock",
+      type: "info",
+      message: `${input.lowStockCount} variant${input.lowStockCount === 1 ? "" : "s"} are running low on stock.`,
+      action: { label: "Check inventory", href: "/inventory" },
+    });
+  }
+
+  const priority: Record<DashboardInsightType, number> = { critical: 0, warning: 1, info: 2 };
+  return insights.sort((a, b) => priority[a.type] - priority[b.type]).slice(0, 3);
+}

@@ -48,13 +48,13 @@ export function AppShell({
           }}
         />
       ) : null}
-      <div className="flex h-14 items-center justify-between border-b px-4 lg:hidden">
+      <div className="flex h-14 items-center justify-between border-b bg-card px-4 lg:hidden">
         <div className="flex min-w-0 items-center gap-2 overflow-hidden">
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logoUrl} alt={appName} className="h-8 w-8 shrink-0 object-contain" />
           ) : null}
-          <span className="truncate font-display text-lg font-bold tracking-tight">{appName}</span>
+          <span className="truncate text-base font-semibold tracking-tight">{appName}</span>
         </div>
         <div className="flex items-center gap-1">
           <NavControls />
@@ -96,7 +96,7 @@ export function AppShell({
         collapsible
       />
 
-      <main className="flex-1 overflow-y-auto p-4 lg:p-6">{children}</main>
+      <main className="flex-1 overflow-y-auto bg-background p-4 lg:p-6">{children}</main>
     </div>
   );
 }

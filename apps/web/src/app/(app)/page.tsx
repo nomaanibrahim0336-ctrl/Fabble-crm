@@ -4,6 +4,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   CheckCircle2,
+  ChevronRight,
   Clock,
   Headphones,
   MessageCircleMore,
@@ -40,10 +41,12 @@ import {
   buildFunnel,
   buildSpendRevenue,
   formatCurrency,
+  generateInsights,
   resolveDateRange,
   resolveTrendGranularity,
   inclusiveDaySpan,
 } from "./dashboard-data";
+import { DashboardInsightsStrip } from "./dashboard-insights";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
 import { DashboardWorkerBanner } from "./dashboard-worker-banner";
 import { DashboardRangeSelector, type DashboardGranularity, type DashboardRange } from "./dashboard-range";
@@ -304,13 +307,13 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   }
 
   const kpis: Kpi[] = [
-    // Sales (blue)
+    // Sales
     {
       label: "Revenue (delivered)",
       value: formatCurrency(revenueDelivered),
       Icon: Wallet,
       href: "/orders?status=delivered",
-      accent: "blue",
+      accent: "sales",
       trend: computeTrend(revenueDelivered, prevRevenue, { goodWhenUp: true }),
       spark: deliveredRevenueSeries.map((point) => point.revenue),
     },
@@ -319,7 +322,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       value: totalOrders.toLocaleString("en-PK"),
       Icon: ShoppingCart,
       href: "/orders",
-      accent: "blue",
+      accent: "sales",
       trend: computeTrend(totalOrders, prevTotalOrders, { goodWhenUp: true }),
       spark: dailySeries.map((point) => point.orders),
     },
@@ -328,16 +331,16 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       value: formatCurrency(averageOrderValue),
       Icon: TrendingUp,
       href: "/orders",
-      accent: "blue",
+      accent: "sales",
       spark: dailySeries.map((point) => (point.orders > 0 ? point.revenue / point.orders : 0)),
     },
-    // Fulfilment (violet)
+    // Fulfilment
     {
       label: "Pending Confirmations",
       value: (pendingConfirmationCount ?? 0).toLocaleString("en-PK"),
       Icon: Clock,
       href: "/orders?status=new",
-      accent: "violet",
+      accent: "fulfillment",
       scope: "Live",
     },
     {
@@ -345,7 +348,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       value: (inTransitCount ?? 0).toLocaleString("en-PK"),
       Icon: Truck,
       href: "/orders?status=in_transit",
-      accent: "violet",
+      accent: "fulfillment",
       scope: "Live",
     },
     {
@@ -353,22 +356,22 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       value: `${deliveredPct.toFixed(1)}%`,
       Icon: PackageCheck,
       href: "/orders?status=delivered",
-      accent: "violet",
+      accent: "fulfillment",
     },
     {
       label: "Return %",
       value: `${returnPct.toFixed(1)}%`,
       Icon: RotateCcw,
       href: "/orders?status=returned",
-      accent: "violet",
+      accent: "critical",
     },
-    // Marketing (amber)
+    // Marketing
     {
       label: "Ad Spend",
       value: formatCurrency(adSpend),
       Icon: Megaphone,
       href: "/ads",
-      accent: "amber",
+      accent: "marketing",
       trend: computeTrend(adSpend, prevAdSpend, { neutral: true }),
       spark: spendRevenue.map((point) => point.spend),
     },
@@ -377,7 +380,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       value: trueRoas === null ? "—" : trueRoas.toFixed(2),
       Icon: TrendingUp,
       href: "/ads",
-      accent: "amber",
+      accent: "marketing",
       trend:
         trueRoas !== null && prevTrueRoas !== null
           ? computeTrend(trueRoas, prevTrueRoas, { goodWhenUp: true })
@@ -388,7 +391,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       value: (openConversationCount ?? 0).toLocaleString("en-PK"),
       Icon: Headphones,
       href: "/inbox?status=open",
-      accent: "violet",
+      accent: "support",
       scope: `${unassignedConversationCount ?? 0} unassigned`,
       spark: messageVolume.map((point) => point.inbound),
     },
@@ -413,184 +416,237 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     timeZone: "Asia/Karachi",
   });
 
+  const revenueTrend = computeTrend(revenueDelivered, prevRevenue, { goodWhenUp: true });
+  const insights = generateInsights({
+    revenueChangePct: revenueTrend?.deltaPct ?? null,
+    staleOrderCount: (staleOrders ?? []).length,
+    failedAttemptCount: (failedAttempts ?? []).length,
+    unreadConversationCount: (unreadConversations ?? []).length,
+    lowStockCount: lowStock.length,
+  });
+
+  const queueCards: QueueCardData[] = [
+    {
+      id: "failed",
+      title: "Failed delivery attempts",
+      emptyLabel: "All caught up!",
+      href: "/courier",
+      count: (failedAttempts ?? []).length,
+      priority: (failedAttempts ?? []).length > 0 ? 1 : 99,
+      urgency: "critical" as const,
+      items: (failedAttempts ?? []).map((shipment) => {
+        const order = Array.isArray(shipment.orders) ? shipment.orders[0] : shipment.orders;
+        return {
+          id: shipment.order_id,
+          href: `/orders/${shipment.order_id}`,
+          primary: order?.order_number ?? shipment.order_id,
+          secondary: `${order?.shipping_name ?? "—"} · ${order?.shipping_city ?? "—"}`,
+          badge: <Badge className={STATUS_BADGE_CLASS.failed_attempt}>{shipment.courier}</Badge>,
+        };
+      }),
+    },
+    {
+      id: "unread",
+      title: "Unread conversations",
+      emptyLabel: "All caught up!",
+      href: "/inbox",
+      count: (unreadConversations ?? []).length,
+      priority: (unreadConversations ?? []).length > 5 ? 1 : (unreadConversations ?? []).length > 0 ? 2 : 99,
+      urgency: ((unreadConversations ?? []).length > 5 ? "critical" : "warning") as "critical" | "warning",
+      items: (unreadConversations ?? []).map((conversation) => {
+        const customer = Array.isArray(conversation.customers) ? conversation.customers[0] : conversation.customers;
+        return {
+          id: conversation.id,
+          href: `/inbox?conversation=${conversation.id}`,
+          primary: customer?.full_name ?? "Unknown customer",
+          secondary: conversation.last_message_preview ?? conversation.channel,
+          badge: <Badge variant="secondary">{conversation.unread_count}</Badge>,
+        };
+      }),
+    },
+    {
+      id: "stale",
+      title: "Awaiting confirmation > 12h",
+      emptyLabel: "All caught up!",
+      href: "/orders?status=new",
+      count: (staleOrders ?? []).length,
+      priority: (staleOrders ?? []).length > 20 ? 2 : (staleOrders ?? []).length > 0 ? 3 : 99,
+      urgency: ((staleOrders ?? []).length > 10 ? "critical" : "warning") as "critical" | "warning",
+      items: (staleOrders ?? []).map((order) => ({
+        id: order.id,
+        href: `/orders/${order.id}`,
+        primary: order.order_number ?? order.id,
+        secondary: order.shipping_name ?? "—",
+        badge: <Badge variant="destructive">{ORDER_AGE_LABEL(order.created_at)}</Badge>,
+      })),
+    },
+    {
+      id: "stock",
+      title: "Low-stock variants",
+      emptyLabel: "All caught up!",
+      href: "/inventory",
+      count: lowStock.length,
+      priority: lowStock.length > 50 ? 3 : lowStock.length > 0 ? 4 : 99,
+      urgency: "warning" as const,
+      items: lowStock.map((item) => ({
+        id: item.variantId,
+        href: "/inventory",
+        primary: item.productTitle,
+        secondary: item.variantLabel,
+        badge: (
+          <Badge variant="destructive">
+            {item.available} / {item.reorderPoint}
+          </Badge>
+        ),
+      })),
+    },
+    {
+      id: "cod",
+      title: "Unsettled COD per courier",
+      emptyLabel: "All caught up!",
+      href: "/courier",
+      count: unsettledByCourier.size,
+      priority: 5,
+      urgency: "info" as const,
+      items: Array.from(unsettledByCourier.entries()).map(([courier, total]) => ({
+        id: courier,
+        href: "/courier",
+        primary: courier,
+        secondary: "Awaiting settlement",
+        badge: <Badge variant="secondary">{formatCurrency(total)}</Badge>,
+      })),
+    },
+  ].sort((a, b) => a.priority - b.priority);
+
   return (
-    <div className="space-y-6">
-      <div
-        className="dashboard-command-hero dash-item relative overflow-hidden rounded-2xl border border-border/60 p-5 sm:p-6"
-        style={{ animationDelay: "0ms" }}
-      >
-        <div className="relative z-10 space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                <TrendingUp className="h-3.5 w-3.5" />
-                Live business cockpit
-              </div>
-              <div>
-                <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
-                  {greeting}, {firstName} <span aria-hidden="true">👋</span>
-                </h1>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {todayLabel} · Performance, customers and fulfilment in one view.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <NavControls className="hidden lg:flex" />
-              <ThemeToggle />
-            </div>
+    <div className="space-y-5">
+      <DashboardInsightsStrip insights={insights} />
+
+      <div className="dashboard-command-hero dash-item flex flex-wrap items-end justify-between gap-4 pb-1">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-[1.25rem]">Dashboard</h1>
+            <span className="hidden text-sm text-muted-foreground sm:inline">
+              {greeting}, {firstName}
+            </span>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <DashboardRangeSelector range={range} from={fromDate} to={toDate} trendHint={trendHint} />
-            <div className="rounded-lg border border-border/60 bg-card/60 px-3 py-2 text-right backdrop-blur">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Viewing</p>
-              <p className="text-sm font-semibold">{resolvedRange.label}</p>
-              <p className="text-[11px] text-muted-foreground">{trendHint}</p>
-            </div>
-          </div>
+          <p className="text-sm text-muted-foreground">
+            {todayLabel} · PKT · {resolvedRange.label} · {trendHint}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <DashboardRangeSelector range={range} from={fromDate} to={toDate} />
+          <NavControls className="hidden lg:flex" />
+          <ThemeToggle />
         </div>
       </div>
-
-      {showWorkerBanner ? <DashboardWorkerBanner /> : null}
 
       <CustomizableKpiGrid cards={kpiCards} />
 
-      <div className="dash-item grid gap-4 xl:grid-cols-12" style={{ animationDelay: "260ms" }}>
-        <Card className="chart-card hover-lift xl:col-span-7">
-          <CardHeader>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <CardTitle className="text-base">Delivered revenue trend</CardTitle>
-                <CardDescription>
-                  Day-by-day delivered COD across {resolvedRange.label.toLowerCase()} · vs previous period
-                </CardDescription>
-              </div>
-              <Badge variant="secondary">vs previous</Badge>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <RevenueChart data={deliveredRevenueSeries} granularity={granularity} />
-          </CardContent>
-        </Card>
-        <Card className="chart-card hover-lift xl:col-span-5">
-          <CardHeader>
-            <CardTitle className="text-base">Order velocity</CardTitle>
-            <CardDescription>
-              Day-by-day orders across {resolvedRange.label.toLowerCase()}, with previous-period context
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <OrdersChart data={dailySeries} granularity={granularity} />
-          </CardContent>
-        </Card>
-        <Card className="chart-card hover-lift xl:col-span-7">
-          <CardHeader>
-            <CardTitle className="text-base">Marketing efficiency</CardTitle>
-            <CardDescription>Campaign spend against delivered COD revenue, using independent scales</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <SpendRevenueChart data={spendRevenue} />
-          </CardContent>
-        </Card>
-        <Card className="chart-card hover-lift xl:col-span-5">
-          <CardHeader>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <CardTitle className="text-base">Customer conversation pulse</CardTitle>
-                <CardDescription>Inbound messages and team replies across connected channels</CardDescription>
-              </div>
-              <MessageCircleMore className="h-5 w-5 text-violet-500" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <MessageVolumeChart data={messageVolume} />
-          </CardContent>
-        </Card>
-        <Card className="chart-card hover-lift xl:col-span-12">
-          <CardHeader>
-            <CardTitle className="text-base">Order status distribution</CardTitle>
-            <CardDescription>Current state of orders created during {resolvedRange.label.toLowerCase()}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <StatusFunnelChart data={funnel} />
-          </CardContent>
-        </Card>
-      </div>
-
-      <section className="dash-item space-y-3" style={{ animationDelay: "340ms" }}>
+      <section className="dash-item space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="font-display text-lg font-semibold">Today&apos;s command queue</h2>
-            <p className="text-sm text-muted-foreground">The customer, delivery and cash tasks that need attention now.</p>
+            <h2 className="text-base font-semibold text-foreground">Today&apos;s command queue</h2>
+            <p className="text-sm text-muted-foreground">Live operations requiring your attention</p>
           </div>
-          <Badge variant="secondary">Live operations</Badge>
+          <Badge variant="secondary" className="gap-1.5 bg-primary/10 text-primary hover:bg-primary/10">
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />
+            Live
+          </Badge>
         </div>
-        <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        <ActionListCard title="Awaiting confirmation > 12h" emptyLabel="Nothing overdue.">
-          {(staleOrders ?? []).map((order) => (
-            <ActionListItem
-              key={order.id}
-              href={`/orders/${order.id}`}
-              primary={order.order_number ?? order.id}
-              secondary={order.shipping_name ?? "—"}
-              badge={<Badge variant="destructive">{ORDER_AGE_LABEL(order.created_at)}</Badge>}
-            />
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {queueCards.map((queue) => (
+            <ActionListCard
+              key={queue.id}
+              title={queue.title}
+              emptyLabel={queue.emptyLabel}
+              count={queue.count}
+              href={queue.href}
+              urgency={queue.count > 0 ? queue.urgency : "info"}
+            >
+              {queue.items.map((item) => (
+                <ActionListItem
+                  key={item.id}
+                  href={item.href}
+                  primary={item.primary}
+                  secondary={item.secondary}
+                  badge={item.badge}
+                />
+              ))}
+            </ActionListCard>
           ))}
-        </ActionListCard>
-
-        <ActionListCard title="Failed delivery attempts" emptyLabel="No failed attempts.">
-          {(failedAttempts ?? []).map((shipment) => {
-            const order = Array.isArray(shipment.orders) ? shipment.orders[0] : shipment.orders;
-            return (
-              <ActionListItem
-                key={shipment.order_id}
-                href={`/orders/${shipment.order_id}`}
-                primary={order?.order_number ?? shipment.order_id}
-                secondary={`${order?.shipping_name ?? "—"} · ${order?.shipping_city ?? "—"}`}
-                badge={<Badge className={STATUS_BADGE_CLASS.failed_attempt}>{shipment.courier}</Badge>}
-              />
-            );
-          })}
-        </ActionListCard>
-
-        <ActionListCard title="Low-stock variants" emptyLabel="All stock above reorder point.">
-          {lowStock.map((item) => (
-            <ActionListItem
-              key={item.variantId}
-              href="/inventory"
-              primary={item.productTitle}
-              secondary={item.variantLabel}
-              badge={
-                <Badge variant="destructive">
-                  {item.available} / {item.reorderPoint}
-                </Badge>
-              }
-            />
-          ))}
-        </ActionListCard>
-
-        <ActionListCard title="Unread conversations" emptyLabel="Inbox is clear.">
-          {(unreadConversations ?? []).map((conversation) => {
-            const customer = Array.isArray(conversation.customers) ? conversation.customers[0] : conversation.customers;
-            return (
-              <ActionListItem
-                key={conversation.id}
-                href={`/inbox?conversation=${conversation.id}`}
-                primary={customer?.full_name ?? "Unknown customer"}
-                secondary={conversation.last_message_preview ?? conversation.channel}
-                badge={<Badge variant="secondary">{conversation.unread_count}</Badge>}
-              />
-            );
-          })}
-        </ActionListCard>
-
-        <ActionListCard title="Unsettled COD per courier" emptyLabel="No unsettled COD.">
-          {Array.from(unsettledByCourier.entries()).map(([courier, total]) => (
-            <ActionListItem key={courier} href="/courier" primary={courier} secondary="Awaiting settlement" badge={<Badge variant="secondary">{formatCurrency(total)}</Badge>} />
-          ))}
-        </ActionListCard>
         </div>
       </section>
+
+      <section className="dash-item space-y-3">
+        <div>
+          <h2 className="text-base font-semibold text-foreground">Performance</h2>
+          <p className="text-sm text-muted-foreground">Trends for {resolvedRange.label.toLowerCase()}</p>
+        </div>
+        <div className="grid gap-4 xl:grid-cols-12">
+          <Card className="chart-card xl:col-span-7">
+            <CardHeader className="p-4 pb-2">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <CardTitle className="text-sm font-semibold">Delivered revenue trend</CardTitle>
+                  <CardDescription className="text-xs">
+                    Day-by-day delivered COD · vs previous period
+                  </CardDescription>
+                </div>
+                <Badge variant="secondary">vs previous</Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="px-4 pb-4 pt-0">
+              <RevenueChart data={deliveredRevenueSeries} granularity={granularity} />
+            </CardContent>
+          </Card>
+          <Card className="chart-card xl:col-span-5">
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="text-sm font-semibold">Order velocity</CardTitle>
+              <CardDescription className="text-xs">Day-by-day orders with previous-period context</CardDescription>
+            </CardHeader>
+            <CardContent className="px-4 pb-4 pt-0">
+              <OrdersChart data={dailySeries} granularity={granularity} />
+            </CardContent>
+          </Card>
+          <Card className="chart-card xl:col-span-7">
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="text-sm font-semibold">Marketing efficiency</CardTitle>
+              <CardDescription className="text-xs">Campaign spend against delivered COD revenue</CardDescription>
+            </CardHeader>
+            <CardContent className="px-4 pb-4 pt-0">
+              <SpendRevenueChart data={spendRevenue} />
+            </CardContent>
+          </Card>
+          <Card className="chart-card xl:col-span-5">
+            <CardHeader className="p-4 pb-2">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <CardTitle className="text-sm font-semibold">Customer conversation pulse</CardTitle>
+                  <CardDescription className="text-xs">Inbound messages and team replies</CardDescription>
+                </div>
+                <MessageCircleMore className="h-4 w-4 text-muted-foreground" />
+              </div>
+            </CardHeader>
+            <CardContent className="px-4 pb-4 pt-0">
+              <MessageVolumeChart data={messageVolume} />
+            </CardContent>
+          </Card>
+          <Card className="chart-card xl:col-span-12">
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="text-sm font-semibold">Order status distribution</CardTitle>
+              <CardDescription className="text-xs">
+                Current state of orders created during {resolvedRange.label.toLowerCase()}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="px-4 pb-4 pt-0">
+              <StatusFunnelChart data={funnel} />
+            </CardContent>
+          </Card>
+        </div>
+      </section>
+
+      {showWorkerBanner ? <DashboardWorkerBanner /> : null}
     </div>
   );
 }
@@ -611,28 +667,32 @@ interface Trend {
   neutral?: boolean;
 }
 
-type AccentKey = "blue" | "violet" | "amber";
+type AccentKey = "sales" | "fulfillment" | "support" | "marketing" | "critical";
 
 /**
- * KPI category accents — same colour groups adjacent cards (Sales = blue,
- * Fulfilment = violet, Marketing = amber). `border` overrides the stat-card's
- * default blue rule; `chip` tints the icon; `spark` colours the sparkline.
+ * KPI category accents — icon tint only (Polaris: no left-border accents on
+ * metric cards). Maps to theme chart tokens so every theme family stays coherent.
  */
-const ACCENT: Record<AccentKey, { chip: string; border: string; spark: string }> = {
-  blue: {
-    chip: "bg-primary/10 text-primary",
-    border: "hsl(var(--chart-1))",
+const ACCENT: Record<AccentKey, { chip: string; spark: string }> = {
+  sales: {
+    chip: "bg-[hsl(var(--chart-1)/0.12)] text-[hsl(var(--chart-1))]",
     spark: "hsl(var(--chart-1))",
   },
-  violet: {
+  fulfillment: {
     chip: "bg-[hsl(var(--chart-3)/0.12)] text-[hsl(var(--chart-3))]",
-    border: "hsl(var(--chart-3))",
     spark: "hsl(var(--chart-3))",
   },
-  amber: {
+  support: {
+    chip: "bg-[hsl(var(--chart-2)/0.12)] text-[hsl(var(--chart-2))]",
+    spark: "hsl(var(--chart-2))",
+  },
+  marketing: {
     chip: "bg-[hsl(var(--chart-4)/0.12)] text-[hsl(var(--chart-4))]",
-    border: "hsl(var(--chart-4))",
     spark: "hsl(var(--chart-4))",
+  },
+  critical: {
+    chip: "bg-[hsl(var(--chart-5)/0.12)] text-[hsl(var(--chart-5))]",
+    spark: "hsl(var(--chart-5))",
   },
 };
 
@@ -652,41 +712,52 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
   const Icon = kpi.Icon;
   const accent = ACCENT[kpi.accent];
   const hasSpark = (kpi.spark?.length ?? 0) > 1;
+  const sparkTone =
+    kpi.accent === "sales"
+      ? "sales"
+      : kpi.accent === "marketing"
+        ? "marketing"
+        : kpi.accent === "critical"
+          ? "critical"
+          : kpi.accent === "support"
+            ? "support"
+            : "fulfillment";
   return (
     <Link
       href={kpi.href}
       className="block h-full rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      aria-label={`${kpi.label}: ${kpi.value}${kpi.trend ? `, ${kpi.trend.up ? "up" : "down"} ${Math.abs(kpi.trend.deltaPct).toFixed(0)} percent vs previous period` : ""}`}
     >
-      <Card className="stat-card h-full" style={{ borderLeftColor: accent.border }}>
-        <CardHeader className="pb-2">
+      <Card className="stat-card h-full">
+        <CardHeader className="space-y-3 p-4 pb-2">
           <div className="flex items-start justify-between gap-2">
             <CardDescription className="text-xs font-medium uppercase tracking-wide">
               {kpi.label}
             </CardDescription>
             <span
               className={cn(
-                "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
                 accent.chip,
               )}
             >
-              <Icon className="h-[18px] w-[18px]" />
+              <Icon className="h-4 w-4" />
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
-            <CardTitle className="text-3xl font-bold tracking-tight text-foreground">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <CardTitle className="text-2xl font-semibold tracking-tight text-foreground">
               {kpi.value}
             </CardTitle>
             {kpi.trend ? <TrendPill trend={kpi.trend} /> : null}
             {kpi.scope ? (
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                 {kpi.scope}
               </span>
             ) : null}
           </div>
         </CardHeader>
         {hasSpark ? (
-          <CardContent className="pt-1">
-            <KpiSparkline id={kpi.label} data={kpi.spark!} tone={kpi.accent} />
+          <CardContent className="px-4 pb-3 pt-0">
+            <KpiSparkline id={kpi.label} data={kpi.spark!} tone={sparkTone} />
           </CardContent>
         ) : null}
       </Card>
@@ -738,48 +809,110 @@ function TrendPill({ trend }: { trend: Trend }) {
 /** Pulsing placeholder shown while the dashboard data resolves (spec 6.1). */
 function DashboardSkeleton() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <div className="h-16 animate-pulse rounded-lg border bg-muted/60" />
       <div className="space-y-2">
-        <div className="h-8 w-64 animate-pulse rounded-md bg-muted" />
-        <div className="h-4 w-80 animate-pulse rounded bg-muted" />
+        <div className="h-6 w-40 animate-pulse rounded-md bg-muted" />
+        <div className="h-4 w-72 animate-pulse rounded bg-muted" />
       </div>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
         {Array.from({ length: 8 }).map((_, i) => (
           <div key={i} className="h-28 animate-pulse rounded-lg border bg-card" />
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="h-[348px] animate-pulse rounded-xl border bg-card" />
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="h-48 animate-pulse rounded-lg border bg-card" />
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="h-40 animate-pulse rounded-lg border bg-card" />
+      <div className="grid gap-4 xl:grid-cols-12">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div
+            key={i}
+            className={cn("h-[280px] animate-pulse rounded-lg border bg-card", i < 2 ? "xl:col-span-6" : "xl:col-span-6")}
+          />
         ))}
       </div>
     </div>
   );
 }
 
-function ActionListCard({ title, emptyLabel, children }: { title: string; emptyLabel: string; children: ReactNode }) {
+interface QueueCardData {
+  id: string;
+  title: string;
+  emptyLabel: string;
+  href: string;
+  count: number;
+  priority: number;
+  urgency: "critical" | "warning" | "info";
+  items: {
+    id: string;
+    href: string;
+    primary: string;
+    secondary: string;
+    badge: ReactNode;
+  }[];
+}
+
+function ActionListCard({
+  title,
+  emptyLabel,
+  children,
+  count,
+  href,
+  urgency = "info",
+}: {
+  title: string;
+  emptyLabel: string;
+  children: ReactNode;
+  count: number;
+  href: string;
+  urgency?: "critical" | "warning" | "info";
+}) {
   const items = Array.isArray(children) ? children : [children];
   const isEmpty = items.flat().filter(Boolean).length === 0;
+  const overflow = Math.max(0, count - items.flat().filter(Boolean).length);
   return (
-    <Card className="queue-card hover-lift">
-      <CardHeader>
-        <CardTitle className="text-base">{title}</CardTitle>
+    <Card
+      className={cn(
+        "queue-card overflow-hidden",
+        !isEmpty && urgency === "critical" && "queue-card-critical",
+        !isEmpty && urgency === "warning" && "queue-card-warning",
+      )}
+    >
+      <CardHeader className="flex-row items-center justify-between space-y-0 border-b p-3 px-4">
+        <CardTitle className="text-sm font-semibold">{title}</CardTitle>
+        <Badge
+          variant="secondary"
+          className={cn(
+            "tabular-nums",
+            count > 0 && urgency === "critical" && "bg-destructive/10 text-destructive hover:bg-destructive/10",
+          )}
+        >
+          {count}
+        </Badge>
       </CardHeader>
-      <CardContent>
+      <CardContent className="p-0">
         {isEmpty ? (
-          <div className="flex flex-col items-center justify-center gap-2 py-6 text-center">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-500 dark:bg-emerald-950 dark:text-emerald-400">
-              <CheckCircle2 className="h-5 w-5" />
+          <div className="flex min-h-[120px] flex-col items-center justify-center gap-2 py-6 text-center">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <CheckCircle2 className="h-4 w-4" />
             </span>
             <p className="text-sm text-muted-foreground">{emptyLabel}</p>
           </div>
         ) : (
-          <ul className="space-y-2">{children}</ul>
+          <>
+            <ul>{children}</ul>
+            {overflow > 0 || count > 0 ? (
+              <Link
+                href={href}
+                className="flex items-center gap-1 border-t px-4 py-3 text-sm font-medium text-primary hover:underline"
+              >
+                {overflow > 0 ? `+ ${overflow} more` : "View all"}
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : null}
+          </>
         )}
       </CardContent>
     </Card>
@@ -801,13 +934,16 @@ function ActionListItem({
     <li>
       <Link
         href={href}
-        className="flex items-center justify-between gap-2 rounded-md border p-2 text-sm transition-all hover:translate-x-0.5 hover:border-primary hover:bg-accent hover:shadow-[0_4px_12px_rgba(37,99,235,0.12)]"
+        className="group flex items-center justify-between gap-2 border-t px-4 py-3 text-sm transition-colors first:border-t-0 hover:bg-muted/70"
       >
         <div className="min-w-0">
-          <p className="truncate font-medium">{primary}</p>
+          <p className="truncate font-medium text-foreground">{primary}</p>
           <p className="truncate text-xs text-muted-foreground">{secondary}</p>
         </div>
-        {badge}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {badge}
+          <ChevronRight className="h-3.5 w-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+        </div>
       </Link>
     </li>
   );

@@ -80,6 +80,7 @@ function TrendAreaChart({
   valueFormatter,
   yTickFormatter,
   previousDataKey,
+  height = 240,
 }: {
   data: DailySeriesPoint[];
   dataKey: "orders" | "revenue";
@@ -90,6 +91,7 @@ function TrendAreaChart({
   valueFormatter?: (value: number) => string;
   yTickFormatter?: (value: number) => string;
   previousDataKey: "previousOrders" | "previousRevenue";
+  height?: number;
 }) {
   const palette = useChartPalette();
   if (data.length === 0) {
@@ -100,11 +102,11 @@ function TrendAreaChart({
   // Plot every day; thin out labels on long windows so the full trend stays readable.
   const tickInterval = data.length > 16 ? Math.ceil(data.length / 10) - 1 : 0;
   return (
-    <ResponsiveContainer width="100%" height={272}>
+    <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity={0.32} />
+            <stop offset="0%" stopColor={color} stopOpacity={0.14} />
             <stop offset="100%" stopColor={color} stopOpacity={0} />
           </linearGradient>
         </defs>
@@ -138,12 +140,11 @@ function TrendAreaChart({
           dataKey={dataKey}
           name={name}
           stroke={color}
-          strokeWidth={2.25}
+          strokeWidth={2}
           fill={`url(#${gradientId})`}
           dot={data.length <= 2}
           activeDot={{ r: 4, strokeWidth: 0, fill: color }}
-          animationDuration={700}
-          animationEasing="ease-out"
+          isAnimationActive={false}
         />
       </AreaChart>
     </ResponsiveContainer>
@@ -162,6 +163,7 @@ export function OrdersChart({ data, granularity }: { data: DailySeriesPoint[]; g
       emptyLabel="No orders in this range."
       granularity={granularity}
       previousDataKey="previousOrders"
+      height={240}
     />
   );
 }
@@ -180,6 +182,7 @@ export function RevenueChart({ data, granularity }: { data: DailySeriesPoint[]; 
       valueFormatter={(value) => `Rs ${value.toLocaleString("en-PK")}`}
       yTickFormatter={(value) => (value >= 1000 ? `${Math.round(value / 1000)}k` : `${value}`)}
       previousDataKey="previousRevenue"
+      height={320}
     />
   );
 }
@@ -192,13 +195,13 @@ export function StatusFunnelChart({ data }: { data: FunnelPoint[] }) {
   }
   const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
   return (
-    <ResponsiveContainer width="100%" height={272}>
+    <ResponsiveContainer width="100%" height={200}>
       <ComposedChart data={data} layout="vertical" margin={{ left: 16 }}>
         <CartesianGrid horizontal={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
         <XAxis type="number" allowDecimals={false} {...axisProps} />
         <YAxis type="category" dataKey="label" width={110} {...axisProps} />
         <Tooltip contentStyle={chartTooltipStyle(palette)} cursor={{ fill: palette.grid, opacity: 0.18 }} />
-        <Bar dataKey="count" name="Orders" radius={[0, 4, 4, 0]} animationDuration={700} animationEasing="ease-out">
+        <Bar dataKey="count" name="Orders" radius={[0, 4, 4, 0]} isAnimationActive={false}>
           {data.map((entry) => (
             <Cell key={entry.status} fill={palette.funnel[entry.status] ?? palette.series3} />
           ))}
@@ -217,7 +220,7 @@ export function SpendRevenueChart({ data }: { data: SpendRevenuePoint[] }) {
   const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
   const tickInterval = data.length > 16 ? Math.ceil(data.length / 10) - 1 : 0;
   return (
-    <ResponsiveContainer width="100%" height={272}>
+    <ResponsiveContainer width="100%" height={320}>
       <ComposedChart data={data}>
         <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
         <XAxis
@@ -282,11 +285,11 @@ export function MessageVolumeChart({ data }: { data: MessageVolumePoint[] }) {
   const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
   const tickInterval = data.length > 16 ? Math.ceil(data.length / 10) - 1 : 0;
   return (
-    <ResponsiveContainer width="100%" height={272}>
+    <ResponsiveContainer width="100%" height={240}>
       <AreaChart data={data}>
         <defs>
           <linearGradient id="inbox-inbound" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={palette.series3} stopOpacity={0.35} />
+            <stop offset="0%" stopColor={palette.series3} stopOpacity={0.14} />
             <stop offset="100%" stopColor={palette.series3} stopOpacity={0} />
           </linearGradient>
         </defs>
@@ -310,8 +313,9 @@ export function MessageVolumeChart({ data }: { data: MessageVolumePoint[] }) {
           dataKey="inbound"
           name="Inbound"
           stroke={palette.series3}
-          strokeWidth={2.5}
+          strokeWidth={2}
           fill="url(#inbox-inbound)"
+          isAnimationActive={false}
           activeDot={{ r: 4, strokeWidth: 0, fill: palette.series3 }}
         />
         <Line
@@ -321,6 +325,7 @@ export function MessageVolumeChart({ data }: { data: MessageVolumePoint[] }) {
           stroke={palette.series2}
           strokeWidth={2}
           dot={false}
+          isAnimationActive={false}
           activeDot={{ r: 4, strokeWidth: 0, fill: palette.series2 }}
         />
       </AreaChart>
@@ -340,14 +345,23 @@ function EmptyChart({ label }: { label: string }) {
 export function KpiSparkline({
   id,
   data,
-  tone = "blue",
+  tone = "sales",
 }: {
   id: string;
   data: number[];
-  tone?: "blue" | "violet" | "amber";
+  tone?: "sales" | "fulfillment" | "support" | "marketing" | "critical";
 }) {
   const palette = useChartPalette();
-  const stroke = tone === "violet" ? palette.series3 : tone === "amber" ? palette.series4 : palette.series1;
+  const stroke =
+    tone === "fulfillment"
+      ? palette.series3
+      : tone === "support"
+        ? palette.series2
+        : tone === "marketing"
+          ? palette.series4
+          : tone === "critical"
+            ? palette.series5
+            : palette.series1;
   if (data.length < 2) return null;
   const points = data.map((value, index) => ({ index, value }));
   const gradientId = `spark-${id.replace(/[^a-zA-Z0-9]/g, "")}`;
