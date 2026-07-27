@@ -60,6 +60,16 @@ export function WorkerControlCard() {
     }
   }
 
+  async function safeJson(response: Response): Promise<unknown> {
+    const text = await response.text();
+    if (!text) return {};
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      return { error: { message: "Server returned a non-JSON response. Please reload and try again." } };
+    }
+  }
+
   useEffect(() => {
     void fetchState();
     const interval = setInterval(() => void fetchState(), 15_000);
@@ -68,29 +78,36 @@ export function WorkerControlCard() {
 
   async function setMode(mode: WorkerMode) {
     startTransition(async () => {
-      setFeedback(null);
-      const res = await fetch("/api/admin/worker", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode }),
-      });
-      const data = (await res.json()) as WorkerState & { error?: { message?: string } };
-      if (res.ok) {
-        setState(data);
-        const ecsNote =
-          data.configured && data.desiredCount !== undefined
-            ? ` ECS desired tasks: ${data.desiredCount}.`
-            : "";
-        setFeedback({
-          tone: "ok",
-          text: `Mode set to ${MODE_LABELS[mode]}.${ecsNote} Status updates in a few seconds.`,
+      try {
+        setFeedback(null);
+        const res = await fetch("/api/admin/worker", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode }),
         });
-        setTimeout(() => void fetchState(), 4_000);
-        setTimeout(() => void fetchState(), 12_000);
-      } else {
+        const data = (await safeJson(res)) as WorkerState & { error?: { message?: string } };
+        if (res.ok) {
+          setState(data);
+          const ecsNote =
+            data.configured && data.desiredCount !== undefined
+              ? ` ECS desired tasks: ${data.desiredCount}.`
+              : "";
+          setFeedback({
+            tone: "ok",
+            text: `Mode set to ${MODE_LABELS[mode]}.${ecsNote} Status updates in a few seconds.`,
+          });
+          setTimeout(() => void fetchState(), 4_000);
+          setTimeout(() => void fetchState(), 12_000);
+        } else {
+          setFeedback({
+            tone: "err",
+            text: data.error?.message ?? "Could not update worker mode. Check Vercel AWS/ECS env vars.",
+          });
+        }
+      } catch {
         setFeedback({
           tone: "err",
-          text: data.error?.message ?? "Could not update worker mode. Check Vercel AWS/ECS env vars.",
+          text: "Could not update worker mode due to a network or server error.",
         });
       }
     });
@@ -98,21 +115,28 @@ export function WorkerControlCard() {
 
   async function triggerSync() {
     startTransition(async () => {
-      setFeedback(null);
-      const res = await fetch("/api/admin/worker", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "sync" }),
-      });
-      const data = (await res.json()) as { message?: string; error?: { message?: string } };
-      if (res.ok) {
-        setFeedback({ tone: "ok", text: data.message ?? "Sync started." });
-        setTimeout(() => void fetchState(), 4_000);
-        setTimeout(() => void fetchState(), 12_000);
-      } else {
+      try {
+        setFeedback(null);
+        const res = await fetch("/api/admin/worker", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "sync" }),
+        });
+        const data = (await safeJson(res)) as { message?: string; error?: { message?: string } };
+        if (res.ok) {
+          setFeedback({ tone: "ok", text: data.message ?? "Sync started." });
+          setTimeout(() => void fetchState(), 4_000);
+          setTimeout(() => void fetchState(), 12_000);
+        } else {
+          setFeedback({
+            tone: "err",
+            text: data.error?.message ?? "Could not start sync.",
+          });
+        }
+      } catch {
         setFeedback({
           tone: "err",
-          text: data.error?.message ?? "Could not start sync.",
+          text: "Could not start sync due to a network or server error.",
         });
       }
     });
