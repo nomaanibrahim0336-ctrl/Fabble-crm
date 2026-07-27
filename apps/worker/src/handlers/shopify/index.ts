@@ -34,7 +34,8 @@ export async function dispatchShopifyTopic(
         try {
           await automationsQueue.add(job.trigger, job, {
             ...AUTOMATION_JOB_OPTIONS,
-            jobId: `${job.trigger}:${orderId}`,
+            // `|`, not `:` -- see apps/web/src/lib/queue.ts's enqueueAutomationTrigger.
+            jobId: `${job.trigger}|${orderId}`,
           });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);

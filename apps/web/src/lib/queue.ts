@@ -102,9 +102,14 @@ export async function enqueueAutomationTrigger(job: AutomationTriggerJob): Promi
     // still waiting/active in the queue, instead of silently duplicating
     // every action the rule runs (e.g. sending the same WhatsApp template
     // twice).
+    //
+    // `|` is the separator, not `:` -- BullMQ only allows a custom jobId to
+    // contain `:` when splitting on it yields exactly 3 parts (an internal
+    // convention for its own repeatable-job ids), so a 2- or 5-part id like
+    // this one is rejected outright with "Custom Id cannot contain :".
     const jobId = job.ruleId
-      ? `${job.trigger}:resume:${job.ruleId}:${job.entityId}:${job.actionIndex ?? 0}`
-      : `${job.trigger}:${job.entityId}`;
+      ? `${job.trigger}|resume|${job.ruleId}|${job.entityId}|${job.actionIndex ?? 0}`
+      : `${job.trigger}|${job.entityId}`;
     await getAutomationsQueue().add(job.trigger, job, { ...AUTOMATION_JOB_OPTIONS, jobId });
   } catch (error) {
     log("error", "queue.automations", "failed to enqueue automation trigger", {

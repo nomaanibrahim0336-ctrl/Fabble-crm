@@ -192,7 +192,9 @@ async function runRuleActions(
       await automationsQueue.add(`${rule.trigger}:resume`, resumeJob, {
         ...AUTOMATION_JOB_OPTIONS,
         delay: delayMs,
-        jobId: `${rule.trigger}:resume:${rule.id}:${entityId}:${i + 1}`,
+        // `|`, not `:` -- see apps/web/src/lib/queue.ts's enqueueAutomationTrigger
+        // for why BullMQ rejects a multi-part `:`-separated custom jobId.
+        jobId: `${rule.trigger}|resume|${rule.id}|${entityId}|${i + 1}`,
       });
       return;
     }
@@ -282,7 +284,8 @@ async function runNoConfirmationScan(
   for (const order of orders ?? []) {
     if (alreadyRunIds.has(order.id)) continue;
     const job: AutomationTriggerJob = { trigger: "order.no_confirmation_24h", entityId: order.id };
-    await automationsQueue.add(job.trigger, job, { ...AUTOMATION_JOB_OPTIONS, jobId: `${job.trigger}:${order.id}` });
+    // `|`, not `:` -- see apps/web/src/lib/queue.ts's enqueueAutomationTrigger.
+    await automationsQueue.add(job.trigger, job, { ...AUTOMATION_JOB_OPTIONS, jobId: `${job.trigger}|${order.id}` });
   }
 }
 
@@ -314,7 +317,8 @@ async function runCartAbandonedScan(
 
   for (const checkout of checkouts ?? []) {
     const job: AutomationTriggerJob = { trigger: "cart.abandoned", entityId: checkout.id };
-    await automationsQueue.add(job.trigger, job, { ...AUTOMATION_JOB_OPTIONS, jobId: `${job.trigger}:${checkout.id}` });
+    // `|`, not `:` -- see apps/web/src/lib/queue.ts's enqueueAutomationTrigger.
+    await automationsQueue.add(job.trigger, job, { ...AUTOMATION_JOB_OPTIONS, jobId: `${job.trigger}|${checkout.id}` });
     await supabase.from("checkouts").update({ recovery_sent_at: new Date().toISOString() }).eq("id", checkout.id);
   }
 }
