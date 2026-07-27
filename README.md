@@ -163,6 +163,8 @@ supabase db reset  # re-apply from scratch
 supabase db push   # apply migrations to a linked remote project
 ```
 
+**No command line / no Supabase CLI?** [`supabase/combined-schema-for-manual-setup.sql`](supabase/combined-schema-for-manual-setup.sql) is every migration concatenated into one file — open a new Supabase project's **SQL Editor**, paste its contents, and click **Run** once to set up the entire schema. (It's a generated snapshot of `supabase/migrations/`, which stays the source of truth going forward.)
+
 ## Setup
 
 Requirements: Node.js >= 18.17, npm >= 9. Redis is needed at runtime for the worker; Supabase credentials are needed once DB features land.
