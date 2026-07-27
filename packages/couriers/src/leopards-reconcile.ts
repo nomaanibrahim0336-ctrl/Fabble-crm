@@ -259,13 +259,14 @@ export async function reconcileLeopardsPortalShipments(
     onReleaseCommittedHold?: (orderId: string) => Promise<void>;
   },
 ): Promise<LeopardsReconcileOutcome> {
+  const db = admin;
   const remotePackets = await client.getLastStatusByDateRange(opts.fromDate, opts.toDate);
   const cnNumbers = remotePackets.map((p) => p.cnNumber).filter(Boolean);
   if (cnNumbers.length === 0) {
     return { courier: "leopards", scanned: 0, updated: 0, imported: 0 };
   }
 
-  const { data: existingRows, error: loadError } = await supabase
+  const { data: existingRows, error: loadError } = await db
     .from("shipments")
     .select("id, order_id, cn_number, status")
     .eq("courier", "leopards")
@@ -288,7 +289,7 @@ export async function reconcileLeopardsPortalShipments(
     const existing = byCn.get(remote.cnNumber);
     if (existing) {
       const changed = await applyShipmentStatusChange(
-        supabase,
+        db,
         existing,
         remote,
         opts.actor,
@@ -298,7 +299,7 @@ export async function reconcileLeopardsPortalShipments(
       continue;
     }
 
-    const ok = await importPortalShipment(supabase, admin, client, remote, opts.actor);
+    const ok = await importPortalShipment(db, admin, client, remote, opts.actor);
     if (ok) imported += 1;
   }
 

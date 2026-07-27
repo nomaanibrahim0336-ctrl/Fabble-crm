@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { buildPostExLoadSheetPickupAddressCandidates, formatPhoneForPostEx } from "./postex";
+import {
+  buildPostExLoadSheetPickupAddressCandidates,
+  formatPhoneForPostEx,
+  parsePostExOrderListEntries,
+} from "./postex";
 
 describe("buildPostExLoadSheetPickupAddressCandidates", () => {
   it("prefers merchant address label before code", () => {
@@ -27,6 +31,34 @@ describe("buildPostExLoadSheetPickupAddressCandidates", () => {
         phone2: "",
       }),
     ).toEqual(["001"]);
+  });
+});
+
+describe("parsePostExOrderListEntries", () => {
+  it("reads trackingResponse under dist", () => {
+    const rows = parsePostExOrderListEntries({
+      dist: [
+        {
+          trackingResponse: {
+            trackingNumber: "CN-1",
+            orderRefNumber: "HUB-1001",
+            transactionStatus: "Delivered",
+            orderDeliveryDate: "2026-07-01",
+          },
+        },
+      ],
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.trackingNumber).toBe("CN-1");
+    expect(rows[0]?.status).toBe("delivered");
+  });
+
+  it("merges data[] the same as dist[]", () => {
+    const rows = parsePostExOrderListEntries({
+      data: [{ trackingNumber: "TN2", transactionStatus: "Booked", orderRefNumber: "1002" }],
+    });
+    expect(rows[0]?.trackingNumber).toBe("TN2");
+    expect(rows[0]?.status).toBe("booked");
   });
 });
 

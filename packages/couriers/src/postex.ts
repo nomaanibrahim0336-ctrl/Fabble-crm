@@ -90,6 +90,68 @@ export interface PostExOrderStatus {
   codAmount?: number;
 }
 
+/** PostEx APIs return statusCode as string `"200"` or occasionally numeric 200. */
+export function isPostExSuccessStatusCode(statusCode: string | number | undefined): boolean {
+  return String(statusCode ?? "") === "200";
+}
+
+type PostExOrderListApiRow = {
+  trackingResponse?: {
+    trackingNumber?: string;
+    orderRefNumber?: string;
+    transactionStatus?: string;
+    orderDeliveryDate?: string;
+    customerName?: string;
+    customerPhone?: string;
+    deliveryAddress?: string;
+    cityName?: string;
+    invoicePayment?: number;
+  };
+  trackingNumber?: string;
+  orderRefNumber?: string;
+  transactionStatus?: string;
+  orderDeliveryDate?: string;
+  customerName?: string;
+  customerPhone?: string;
+  deliveryAddress?: string;
+  cityName?: string;
+  invoicePayment?: number;
+};
+
+/**
+ * Normalizes PostEx `get-all-order` rows whether they arrive under `dist`,
+ * `data`, or as flat `trackingResponse` objects (same shapes as webhooks).
+ */
+export function parsePostExOrderListEntries(payload: {
+  dist?: PostExOrderListApiRow[];
+  data?: PostExOrderListApiRow[];
+}): PostExOrderStatus[] {
+  const rawEntries: PostExOrderListApiRow[] = [...(payload.dist ?? []), ...(payload.data ?? [])];
+  const orders: PostExOrderStatus[] = [];
+
+  for (const entry of rawEntries) {
+    const tr = entry.trackingResponse ?? entry;
+    const trackingNumber = (tr.trackingNumber ?? entry.trackingNumber ?? "").trim();
+    if (!trackingNumber) continue;
+    const rawStatus = (tr.transactionStatus ?? entry.transactionStatus ?? "").trim();
+    const status = rawStatus ? normalizePostExOrderStatus(rawStatus) : "booked";
+    orders.push({
+      trackingNumber,
+      orderRefNumber: tr.orderRefNumber ?? entry.orderRefNumber ?? "",
+      status,
+      statusRaw: rawStatus,
+      deliveryDate: tr.orderDeliveryDate ?? entry.orderDeliveryDate ?? null,
+      customerName: tr.customerName ?? entry.customerName,
+      customerPhone: tr.customerPhone ?? entry.customerPhone,
+      deliveryAddress: tr.deliveryAddress ?? entry.deliveryAddress,
+      cityName: tr.cityName ?? entry.cityName,
+      codAmount: tr.invoicePayment ?? entry.invoicePayment,
+    });
+  }
+
+  return orders;
+}
+
 export interface PostExOperationalCity {
   name: string;
   countryName: string;
@@ -383,22 +445,10 @@ export class PostExClient {
    */
   async listOrders(fromDate: string, toDate: string): Promise<PostExOrderStatus[]> {
     const result = await this.getQuery<{
-      statusCode: string;
+      statusCode: string | number;
       statusMessage?: string;
-      dist?: {
-        trackingResponse?: {
-          trackingNumber?: string;
-          orderRefNumber?: string;
-          transactionStatus?: string;
-          orderDeliveryDate?: string;
-          customerName?: string;
-          customerPhone?: string;
-          deliveryAddress?: string;
-          cityName?: string;
-          invoicePayment?: number;
-        };
-        trackingNumber?: string;
-      }[];
+      dist?: PostExOrderListApiRow[];
+      data?: PostExOrderListApiRow[];
     }>("/v1/get-all-order", {
       orderStatusID: "0",
       fromDate,
@@ -406,30 +456,11 @@ export class PostExClient {
       startDate: fromDate,
       endDate: toDate,
     });
-    if (result.statusCode !== "200") {
+    if (!isPostExSuccessStatusCode(result.statusCode)) {
       throw new Error(result.statusMessage || "PostEx order list failed.");
     }
 
-    const orders: PostExOrderStatus[] = [];
-    for (const entry of result.dist ?? []) {
-      const tr = entry.trackingResponse;
-      const trackingNumber = tr?.trackingNumber ?? entry.trackingNumber;
-      if (!trackingNumber) continue;
-      const rawStatus = tr?.transactionStatus?.trim() ?? "";
-      const status = rawStatus ? normalizePostExOrderStatus(rawStatus) : "booked";
-      orders.push({
-        trackingNumber,
-        orderRefNumber: tr?.orderRefNumber ?? "",
-        status,
-        statusRaw: rawStatus,
-        deliveryDate: tr?.orderDeliveryDate ?? null,
-        customerName: tr?.customerName,
-        customerPhone: tr?.customerPhone,
-        deliveryAddress: tr?.deliveryAddress,
-        cityName: tr?.cityName,
-        codAmount: tr?.invoicePayment,
-      });
-    }
+    const orders = parsePostExOrderListEntries(result);
 
     const enriched: PostExOrderStatus[] = [];
     for (const order of orders) {

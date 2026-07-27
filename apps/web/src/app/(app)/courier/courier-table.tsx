@@ -371,8 +371,32 @@ export function CourierTable({
     const result = await postJson("/api/shipments/sync", "POST");
     setSyncing(false);
     if (!result.ok) {
-      setError(result.error ?? "Something went wrong.");
+      const message = result.error ?? "Something went wrong.";
+      setError(message);
+      toast.error(message);
       return;
+    }
+    const payload = result.data as {
+      scanned?: number;
+      updated?: number;
+      imported?: number;
+      couriers?: { courier: string; scanned: number; updated: number; imported?: number; error?: string }[];
+    };
+    const couriers = payload.couriers ?? [];
+    if (couriers.length === 0) {
+      toast.info("Sync finished — no courier integrations ran.");
+    } else {
+      const summary = couriers
+        .map((c) => {
+          const base = `${COURIER_LABELS[c.courier as Courier] ?? c.courier}: ${c.scanned} scanned, ${c.updated} updated, ${c.imported ?? 0} imported`;
+          return c.error ? `${base} (${c.error})` : base;
+        })
+        .join(" · ");
+      const anyError = couriers.some((c) => c.error);
+      const anyChange = (payload.updated ?? 0) > 0 || (payload.imported ?? 0) > 0;
+      if (anyError) toast.warning(summary);
+      else if (anyChange) toast.success(summary);
+      else toast.info(`${summary} — already up to date.`);
     }
     router.refresh();
   }

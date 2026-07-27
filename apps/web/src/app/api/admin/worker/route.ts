@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { getWorkerStatus, setWorkerDesiredCount } from "@/lib/aws/ecs";
+import { runCourierPortalSync } from "@/lib/courier-portal-sync";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -64,9 +65,46 @@ export async function POST(request: Request) {
         );
       }
     }
+
+    const admin = createAdminClient();
+    let portalSync: Awaited<ReturnType<typeof runCourierPortalSync>> | null = null;
+    try {
+      portalSync = await runCourierPortalSync(admin, `user:${check.auth.user.id}`);
+    } catch (err) {
+      return apiError(
+        500,
+        "SYNC_FAILED",
+        err instanceof Error ? err.message : "Courier portal sync failed.",
+      );
+    }
+
+    if (portalSync.couriers.length === 0) {
+      return NextResponse.json({
+        ok: true,
+        message:
+          "Worker started, but no Leopards/PostEx integration is connected — connect one in Settings → Integrations, then use Sync now on Courier.",
+        portalSync,
+      });
+    }
+
+    const postex = portalSync.couriers.find((c) => c.courier === "postex");
+    const leopards = portalSync.couriers.find((c) => c.courier === "leopards");
+    const parts: string[] = [];
+    if (postex) {
+      parts.push(
+        `PostEx: scanned ${postex.scanned}, updated ${postex.updated}, imported ${postex.imported ?? 0}${postex.error ? ` (${postex.error})` : ""}`,
+      );
+    }
+    if (leopards) {
+      parts.push(
+        `Leopards: scanned ${leopards.scanned}, updated ${leopards.updated}, imported ${leopards.imported ?? 0}${leopards.error ? ` (${leopards.error})` : ""}`,
+      );
+    }
+
     return NextResponse.json({
       ok: true,
-      message: "Sync started. Worker will stop automatically when the queue is empty.",
+      message: `Sync complete. ${parts.join(". ")}. Worker will stop when the queue is idle.`,
+      portalSync,
     });
   }
 
