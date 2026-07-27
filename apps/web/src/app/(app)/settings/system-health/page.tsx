@@ -21,6 +21,7 @@ import { getCurrentProfile } from "@/lib/auth";
 import { checkRedisHealth, checkS3Health, checkSupabaseHealth, type HealthCheckResult } from "@/lib/infra-health";
 import { listIntegrations } from "@/lib/integrations";
 import { createClient } from "@/lib/supabase/server";
+import { WorkerControlCard } from "./worker-control";
 
 export const metadata = { title: "System Health" };
 export const dynamic = "force-dynamic";
@@ -108,6 +109,8 @@ export default async function SystemHealthPage() {
         title="System Health"
         description="Integration connectivity, courier status and the webhook dead-letter list."
       />
+
+      <WorkerControlCard />
 
       <Card>
         <CardHeader>

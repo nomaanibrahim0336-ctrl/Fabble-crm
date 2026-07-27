@@ -22,6 +22,7 @@ import {
 } from "@fabble/shared";
 import { createRedisConnection } from "./connection";
 import { startHealthServer } from "./health-server";
+import { startIdleShutdown } from "./idle-shutdown";
 import { createQueues } from "./queues";
 import { registerWorkers } from "./workers";
 
@@ -129,6 +130,14 @@ async function main(): Promise<void> {
     healthServer.close();
     process.exit(0);
   };
+
+  // In manual/sync-now mode: shut down automatically once all queues drain.
+  // In auto mode the worker is always-on — no idle shutdown.
+  const workerMode = process.env.WORKER_MODE ?? "manual";
+  if (workerMode !== "auto") {
+    startIdleShutdown(queues, () => shutdown("idle-shutdown"));
+    console.log(`Idle-shutdown active (mode=${workerMode}): will stop after queues are empty for 2 min.`);
+  }
 
   process.on("SIGINT", () => void shutdown("SIGINT"));
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
