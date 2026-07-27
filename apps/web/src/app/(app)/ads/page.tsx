@@ -41,10 +41,20 @@ export default async function AdsPage({ searchParams = {} }: AdsPageProps) {
 
   const canWrite = can(auth.profile.role, "ads.write");
 
-  const range: DashboardRange =
-    searchParams.range === "today" || searchParams.range === "30d" || searchParams.range === "custom"
-      ? searchParams.range
-      : "7d";
+  const supportedRanges: DashboardRange[] = [
+    "today",
+    "yesterday",
+    "7d",
+    "30d",
+    "90d",
+    "mtd",
+    "previousMonth",
+    "ytd",
+    "custom",
+  ];
+  const range: DashboardRange = supportedRanges.includes(searchParams.range as DashboardRange)
+    ? (searchParams.range as DashboardRange)
+    : "7d";
   const { fromISO, toISO, fromDate, toDate } = resolveDateRange(range, searchParams.from, searchParams.to);
 
   const supabase = createClient();

@@ -1,0 +1,55 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { buildDailySeries, buildSpendRevenue, resolveDateRange } from "./dashboard-data";
+
+describe("resolveDateRange", () => {
+  it("returns exactly seven Pakistan business days for 7d", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-27T12:00:00.000Z"));
+    const range = resolveDateRange("7d");
+    expect(range.fromDate).toBe("2026-07-21");
+    expect(range.toDate).toBe("2026-07-27");
+    expect(range.fromISO).toBe("2026-07-20T19:00:00.000Z");
+    expect(range.toISO).toBe("2026-07-27T19:00:00.000Z");
+    vi.useRealTimers();
+  });
+
+  it("normalizes a reversed custom range", () => {
+    const range = resolveDateRange("custom", "2026-07-20", "2026-07-10");
+    expect(range.fromDate).toBe("2026-07-10");
+    expect(range.toDate).toBe("2026-07-20");
+  });
+});
+
+describe("dashboard series", () => {
+  it("zero-fills quiet dates", () => {
+    const series = buildDailySeries(
+      [{ created_at: "2026-07-21T08:00:00.000Z", total: 1200 }],
+      "day",
+      { fromDate: "2026-07-20", toDate: "2026-07-22" },
+    );
+    expect(series).toEqual([
+      { date: "2026-07-20", orders: 0, revenue: 0 },
+      { date: "2026-07-21", orders: 1, revenue: 1200 },
+      { date: "2026-07-22", orders: 0, revenue: 0 },
+    ]);
+  });
+
+  it("buckets timestamps after midnight Pakistan time into the local date", () => {
+    const series = buildDailySeries([{ created_at: "2026-07-20T20:30:00.000Z", total: 500 }]);
+    expect(series[0]?.date).toBe("2026-07-21");
+  });
+
+  it("zero-fills spend and delivered revenue independently", () => {
+    const series = buildSpendRevenue(
+      [{ date: "2026-07-20", spend: 100 }],
+      [{ delivered_at: "2026-07-21T10:00:00.000Z", cod_amount: 900 }],
+      { fromDate: "2026-07-20", toDate: "2026-07-22" },
+    );
+    expect(series).toEqual([
+      { date: "2026-07-20", spend: 100, revenue: 0 },
+      { date: "2026-07-21", spend: 0, revenue: 900 },
+      { date: "2026-07-22", spend: 0, revenue: 0 },
+    ]);
+  });
+});

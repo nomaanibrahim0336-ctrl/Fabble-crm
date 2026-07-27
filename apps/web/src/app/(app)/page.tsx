@@ -5,6 +5,8 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Clock,
+  Headphones,
+  MessageCircleMore,
   Megaphone,
   PackageCheck,
   RotateCcw,
@@ -31,6 +33,7 @@ import {
   RevenueChart,
   SpendRevenueChart,
   StatusFunnelChart,
+  MessageVolumeChart,
 } from "./dashboard-charts-lazy";
 import { buildDailySeries, buildFunnel, buildSpendRevenue, formatCurrency, resolveDateRange } from "./dashboard-data";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
@@ -41,7 +44,13 @@ import { STATUS_BADGE_CLASS } from "./orders/orders-table";
 export const metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
 
-const GRANULARITY_LABEL: Record<DashboardGranularity, string> = { day: "day", month: "month", year: "year" };
+const GRANULARITY_LABEL: Record<DashboardGranularity, string> = {
+  hour: "hour",
+  day: "day",
+  week: "week",
+  month: "month",
+  year: "year",
+};
 
 const PENDING_CONFIRMATION_STATUSES = ["new", "confirming"];
 const IN_TRANSIT_STATUSES = ["booked", "in_transit", "out_for_delivery"];
@@ -50,6 +59,18 @@ const DEFAULT_REORDER_POINT = 10;
 interface DashboardPageProps {
   searchParams?: { range?: string; from?: string; to?: string; granularity?: string };
 }
+
+const DASHBOARD_RANGES: DashboardRange[] = [
+  "today",
+  "yesterday",
+  "7d",
+  "30d",
+  "90d",
+  "mtd",
+  "previousMonth",
+  "ytd",
+  "custom",
+];
 
 /**
  * Single-screen business pulse (spec 6.1). The page shell renders instantly
@@ -65,13 +86,22 @@ export default function DashboardPage({ searchParams = {} }: DashboardPageProps)
 }
 
 async function DashboardData({ searchParams = {} }: DashboardPageProps) {
-  const range: DashboardRange =
-    searchParams.range === "today" || searchParams.range === "30d" || searchParams.range === "custom"
-      ? searchParams.range
-      : "7d";
-  const { fromISO, toISO, fromDate, toDate } = resolveDateRange(range, searchParams.from, searchParams.to);
-  const granularity: DashboardGranularity =
-    searchParams.granularity === "month" || searchParams.granularity === "year" ? searchParams.granularity : "day";
+  const range: DashboardRange = DASHBOARD_RANGES.includes(searchParams.range as DashboardRange)
+    ? (searchParams.range as DashboardRange)
+    : "7d";
+  const resolvedRange = resolveDateRange(range, searchParams.from, searchParams.to);
+  const { fromISO, toISO, fromDate, toDate } = resolvedRange;
+  const requestedGranularity = searchParams.granularity as DashboardGranularity | undefined;
+  const allowedGranularities: DashboardGranularity[] = ["hour", "day", "week", "month", "year"];
+  const granularity: DashboardGranularity = allowedGranularities.includes(requestedGranularity!)
+    ? requestedGranularity!
+    : range === "today" || range === "yesterday"
+      ? "hour"
+      : range === "90d"
+        ? "week"
+        : range === "ytd" || range === "previousMonth"
+          ? "month"
+          : "day";
 
   // Previous equal-length window, immediately preceding the selected one, used
   // for the KPI trend pills (e.g. "↑ 12% vs the prior period").
@@ -80,8 +110,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   const prevFromISO = new Date(new Date(fromISO).getTime() - spanMs).toISOString();
   const prevToISO = fromISO;
   const fromDateMs = new Date(`${fromDate}T00:00:00.000Z`).getTime();
-  const toDateMs = new Date(`${toDate}T00:00:00.000Z`).getTime();
-  const spanDays = Math.max(1, Math.round((toDateMs - fromDateMs) / dayMs) + 1);
+  const spanDays = Math.max(1, Math.round(spanMs / dayMs));
   const prevToDate = new Date(fromDateMs - dayMs).toISOString().slice(0, 10);
   const prevFromDate = new Date(fromDateMs - spanDays * dayMs).toISOString().slice(0, 10);
 
@@ -101,6 +130,9 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     { data: variants },
     { data: products },
     { data: unreadConversations },
+    { data: rangeMessages },
+    { count: openConversationCount },
+    { count: unassignedConversationCount },
     { data: unsettledShipments },
     { data: prevOrders },
     { data: prevDeliveredShipments },
@@ -148,6 +180,18 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       .gt("unread_count", 0)
       .order("last_message_at", { ascending: false })
       .limit(10),
+    supabase
+      .from("messages")
+      .select("direction, sent_at")
+      .not("sent_at", "is", null)
+      .gte("sent_at", fromISO)
+      .lt("sent_at", toISO),
+    supabase.from("conversations").select("id", { count: "exact", head: true }).in("status", ["open", "pending"]),
+    supabase
+      .from("conversations")
+      .select("id", { count: "exact", head: true })
+      .in("status", ["open", "pending"])
+      .is("assigned_to", null),
     supabase.from("shipments").select("courier, cod_amount").eq("status", "delivered").eq("cod_settled", false),
     supabase
       .from("orders")
@@ -156,7 +200,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       .lt("created_at", prevToISO),
     supabase
       .from("shipments")
-      .select("cod_amount")
+      .select("cod_amount, delivered_at")
       .eq("status", "delivered")
       .gte("delivered_at", prevFromISO)
       .lt("delivered_at", prevToISO),
@@ -186,9 +230,48 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   const prevAdSpend = (prevAdInsights ?? []).reduce((sum, row) => sum + (row.spend ?? 0), 0);
   const prevTrueRoas = prevAdSpend > 0 ? prevRevenue / prevAdSpend : null;
 
-  const dailySeries = buildDailySeries(orders, granularity);
+  const dailySeriesBase = buildDailySeries(orders, granularity, resolvedRange);
+  const previousRange = { fromDate: prevFromDate, toDate: prevToDate };
+  const previousOrdersSeries = buildDailySeries(prevOrdersArr, granularity, previousRange);
+  const dailySeries = dailySeriesBase.map((point, index) => ({
+    ...point,
+    previousOrders: previousOrdersSeries[index]?.orders ?? 0,
+  }));
+  const deliveredRevenueBase = buildDailySeries(
+    (deliveredShipments ?? [])
+      .filter((shipment) => shipment.delivered_at)
+      .map((shipment) => ({ created_at: shipment.delivered_at!, total: shipment.cod_amount })),
+    granularity,
+    resolvedRange,
+  );
+  const previousRevenueSeries = buildDailySeries(
+    (prevDeliveredShipments ?? [])
+      .filter((shipment) => shipment.delivered_at)
+      .map((shipment) => ({ created_at: shipment.delivered_at!, total: shipment.cod_amount })),
+    granularity,
+    previousRange,
+  );
+  const deliveredRevenueSeries = deliveredRevenueBase.map((point, index) => ({
+    ...point,
+    previousRevenue: previousRevenueSeries[index]?.revenue ?? 0,
+  }));
   const funnel = buildFunnel(orders);
-  const spendRevenue = buildSpendRevenue(adInsights ?? [], deliveredShipments ?? []);
+  const spendRevenue = buildSpendRevenue(adInsights ?? [], deliveredShipments ?? [], resolvedRange);
+  const messageByDate = new Map<string, { inbound: number; outbound: number }>();
+  for (const message of rangeMessages ?? []) {
+    if (!message.sent_at) continue;
+    const date = new Date(new Date(message.sent_at).getTime() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const bucket = messageByDate.get(date) ?? { inbound: 0, outbound: 0 };
+    if (message.direction === "inbound") bucket.inbound += 1;
+    else bucket.outbound += 1;
+    messageByDate.set(date, bucket);
+  }
+  const messageVolume = spendRevenue.map((point) => ({
+    date: point.date,
+    ...(messageByDate.get(point.date) ?? { inbound: 0, outbound: 0 }),
+  }));
+  const grossOrderValue = orders.reduce((sum, order) => sum + (order.total ?? 0), 0);
+  const averageOrderValue = totalOrders > 0 ? grossOrderValue / totalOrders : 0;
 
   const productById = new Map((products ?? []).map((p) => [p.id, p]));
   const variantById = new Map((variants ?? []).map((v) => [v.id, v]));
@@ -222,7 +305,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       href: "/orders?status=delivered",
       accent: "blue",
       trend: computeTrend(revenueDelivered, prevRevenue, { goodWhenUp: true }),
-      spark: spendRevenue.map((point) => point.revenue),
+      spark: deliveredRevenueSeries.map((point) => point.revenue),
     },
     {
       label: "Orders",
@@ -233,6 +316,14 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       trend: computeTrend(totalOrders, prevTotalOrders, { goodWhenUp: true }),
       spark: dailySeries.map((point) => point.orders),
     },
+    {
+      label: "Average order value",
+      value: formatCurrency(averageOrderValue),
+      Icon: TrendingUp,
+      href: "/orders",
+      accent: "blue",
+      spark: dailySeries.map((point) => (point.orders > 0 ? point.revenue / point.orders : 0)),
+    },
     // Fulfilment (violet)
     {
       label: "Pending Confirmations",
@@ -240,6 +331,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       Icon: Clock,
       href: "/orders?status=new",
       accent: "violet",
+      scope: "Live",
     },
     {
       label: "In Transit",
@@ -247,6 +339,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       Icon: Truck,
       href: "/orders?status=in_transit",
       accent: "violet",
+      scope: "Live",
     },
     {
       label: "Delivered %",
@@ -283,6 +376,15 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
           ? computeTrend(trueRoas, prevTrueRoas, { goodWhenUp: true })
           : null,
     },
+    {
+      label: "Open inbox",
+      value: (openConversationCount ?? 0).toLocaleString("en-PK"),
+      Icon: Headphones,
+      href: "/inbox?status=open",
+      accent: "violet",
+      scope: `${unassignedConversationCount ?? 0} unassigned`,
+      spark: messageVolume.map((point) => point.inbound),
+    },
   ];
 
   const kpiCards: KpiCardEntry[] = kpis.map((kpi) => ({
@@ -307,26 +409,37 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   return (
     <div className="space-y-6">
       <div
-        className="dash-item relative flex flex-wrap items-end justify-between gap-4 overflow-hidden rounded-xl border border-border/60 p-5"
-        style={{
-          animationDelay: "0ms",
-          backgroundImage:
-            "linear-gradient(135deg, rgba(37,99,235,0.07), rgba(59,130,246,0.02)), radial-gradient(60% 80% at 100% 0%, rgba(37,99,235,0.10), transparent 70%)",
-        }}
+        className="dashboard-command-hero dash-item relative overflow-hidden rounded-2xl border border-border/60 p-5 sm:p-6"
+        style={{ animationDelay: "0ms" }}
       >
-        <div className="relative space-y-1">
-          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
-            {greeting}, {firstName} <span aria-hidden="true">👋</span>
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {todayLabel} · Here&apos;s how your store is doing.
-          </p>
-        </div>
-        <div className="relative flex items-center gap-2">
-          <DashboardRangeSelector range={range} granularity={granularity} from={fromDate} to={toDate} />
-          {/* Hidden on mobile — the app's mobile topbar already shows these. */}
-          <NavControls className="hidden lg:flex" />
-          <ThemeToggle />
+        <div className="relative z-10 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                <TrendingUp className="h-3.5 w-3.5" />
+                Live business cockpit
+              </div>
+              <div>
+                <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
+                  {greeting}, {firstName} <span aria-hidden="true">👋</span>
+                </h1>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {todayLabel} · Performance, customers and fulfilment in one view.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <NavControls className="hidden lg:flex" />
+              <ThemeToggle />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <DashboardRangeSelector range={range} granularity={granularity} from={fromDate} to={toDate} />
+            <div className="rounded-lg border border-border/60 bg-card/60 px-3 py-2 text-right backdrop-blur">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Viewing</p>
+              <p className="text-sm font-semibold">{resolvedRange.label}</p>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -334,45 +447,73 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
 
       <CustomizableKpiGrid cards={kpiCards} />
 
-      <div className="dash-item grid gap-4 lg:grid-cols-2" style={{ animationDelay: "260ms" }}>
-        <Card className="hover-lift">
+      <div className="dash-item grid gap-4 xl:grid-cols-12" style={{ animationDelay: "260ms" }}>
+        <Card className="chart-card hover-lift xl:col-span-7">
           <CardHeader>
-            <CardTitle className="text-base">Orders by {GRANULARITY_LABEL[granularity]}</CardTitle>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <CardTitle className="text-base">Delivered revenue trend</CardTitle>
+                <CardDescription>{resolvedRange.label} · recognized when the courier marks delivery</CardDescription>
+              </div>
+              <Badge variant="secondary">vs previous</Badge>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <RevenueChart data={deliveredRevenueSeries} granularity={granularity} />
+          </CardContent>
+        </Card>
+        <Card className="chart-card hover-lift xl:col-span-5">
+          <CardHeader>
+            <CardTitle className="text-base">Order velocity</CardTitle>
+            <CardDescription>Orders created per {GRANULARITY_LABEL[granularity]} with previous-period context</CardDescription>
           </CardHeader>
           <CardContent>
             <OrdersChart data={dailySeries} granularity={granularity} />
           </CardContent>
         </Card>
-        <Card className="hover-lift">
+        <Card className="chart-card hover-lift xl:col-span-7">
           <CardHeader>
-            <CardTitle className="text-base">Revenue by {GRANULARITY_LABEL[granularity]}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <RevenueChart data={dailySeries} granularity={granularity} />
-          </CardContent>
-        </Card>
-        <Card className="hover-lift">
-          <CardHeader>
-            <CardTitle className="text-base">Order status funnel</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <StatusFunnelChart data={funnel} />
-          </CardContent>
-        </Card>
-        <Card className="hover-lift">
-          <CardHeader>
-            <CardTitle className="text-base">Spend vs delivered revenue</CardTitle>
+            <CardTitle className="text-base">Marketing efficiency</CardTitle>
+            <CardDescription>Campaign spend against delivered COD revenue, using independent scales</CardDescription>
           </CardHeader>
           <CardContent>
             <SpendRevenueChart data={spendRevenue} />
           </CardContent>
         </Card>
+        <Card className="chart-card hover-lift xl:col-span-5">
+          <CardHeader>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <CardTitle className="text-base">Customer conversation pulse</CardTitle>
+                <CardDescription>Inbound messages and team replies across connected channels</CardDescription>
+              </div>
+              <MessageCircleMore className="h-5 w-5 text-violet-500" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <MessageVolumeChart data={messageVolume} />
+          </CardContent>
+        </Card>
+        <Card className="chart-card hover-lift xl:col-span-12">
+          <CardHeader>
+            <CardTitle className="text-base">Order status distribution</CardTitle>
+            <CardDescription>Current state of orders created during {resolvedRange.label.toLowerCase()}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <StatusFunnelChart data={funnel} />
+          </CardContent>
+        </Card>
       </div>
 
-      <div
-        className="dash-item grid gap-4 lg:grid-cols-2 xl:grid-cols-3"
-        style={{ animationDelay: "340ms" }}
-      >
+      <section className="dash-item space-y-3" style={{ animationDelay: "340ms" }}>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-semibold">Today&apos;s command queue</h2>
+            <p className="text-sm text-muted-foreground">The customer, delivery and cash tasks that need attention now.</p>
+          </div>
+          <Badge variant="secondary">Live operations</Badge>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <ActionListCard title="Awaiting confirmation > 12h" emptyLabel="Nothing overdue.">
           {(staleOrders ?? []).map((order) => (
             <ActionListItem
@@ -422,7 +563,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
             return (
               <ActionListItem
                 key={conversation.id}
-                href="/inbox"
+                href={`/inbox?conversation=${conversation.id}`}
                 primary={customer?.full_name ?? "Unknown customer"}
                 secondary={conversation.last_message_preview ?? conversation.channel}
                 badge={<Badge variant="secondary">{conversation.unread_count}</Badge>}
@@ -436,7 +577,8 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
             <ActionListItem key={courier} href="/courier" primary={courier} secondary="Awaiting settlement" badge={<Badge variant="secondary">{formatCurrency(total)}</Badge>} />
           ))}
         </ActionListCard>
-      </div>
+        </div>
+      </section>
     </div>
   );
 }
@@ -466,9 +608,9 @@ type AccentKey = "blue" | "violet" | "amber";
  */
 const ACCENT: Record<AccentKey, { chip: string; border: string; spark: string }> = {
   blue: {
-    chip: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-    border: "#2563eb",
-    spark: "#2563eb",
+    chip: "bg-primary/10 text-primary",
+    border: "hsl(var(--accent-grad-start))",
+    spark: "hsl(var(--accent-grad-start))",
   },
   violet: {
     chip: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
@@ -490,6 +632,7 @@ interface Kpi {
   accent: AccentKey;
   trend?: Trend | null;
   spark?: number[];
+  scope?: string;
 }
 
 /** A single KPI card: tinted icon chip, large value, optional trend + sparkline. */
@@ -522,6 +665,11 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
               {kpi.value}
             </CardTitle>
             {kpi.trend ? <TrendPill trend={kpi.trend} /> : null}
+            {kpi.scope ? (
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {kpi.scope}
+              </span>
+            ) : null}
           </div>
         </CardHeader>
         {hasSpark ? (
@@ -588,9 +736,9 @@ function DashboardSkeleton() {
           <div key={i} className="h-28 animate-pulse rounded-lg border bg-card" />
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-3">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="h-[312px] animate-pulse rounded-lg border bg-card" />
+      <div className="grid gap-4 lg:grid-cols-2">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="h-[348px] animate-pulse rounded-xl border bg-card" />
         ))}
       </div>
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
@@ -606,7 +754,7 @@ function ActionListCard({ title, emptyLabel, children }: { title: string; emptyL
   const items = Array.isArray(children) ? children : [children];
   const isEmpty = items.flat().filter(Boolean).length === 0;
   return (
-    <Card className="hover-lift">
+    <Card className="queue-card hover-lift">
       <CardHeader>
         <CardTitle className="text-base">{title}</CardTitle>
       </CardHeader>

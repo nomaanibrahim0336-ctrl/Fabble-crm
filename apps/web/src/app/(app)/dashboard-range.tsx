@@ -5,20 +5,41 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 
-export type DashboardRange = "today" | "7d" | "30d" | "custom";
-export type DashboardGranularity = "day" | "month" | "year";
+export type DashboardRange =
+  | "today"
+  | "yesterday"
+  | "7d"
+  | "30d"
+  | "90d"
+  | "mtd"
+  | "previousMonth"
+  | "ytd"
+  | "custom";
+export type DashboardGranularity = "hour" | "day" | "week" | "month" | "year";
 
 const PRESETS: { value: DashboardRange; label: string }[] = [
   { value: "today", label: "Today" },
   { value: "7d", label: "7D" },
   { value: "30d", label: "30D" },
+  { value: "90d", label: "90D" },
 ];
 
 const GRANULARITIES: { value: DashboardGranularity; label: string }[] = [
+  { value: "hour", label: "Hourly" },
   { value: "day", label: "Daily" },
+  { value: "week", label: "Weekly" },
   { value: "month", label: "Monthly" },
   { value: "year", label: "Yearly" },
+];
+
+const MORE_RANGES: { value: DashboardRange; label: string }[] = [
+  { value: "yesterday", label: "Yesterday" },
+  { value: "mtd", label: "Month to date" },
+  { value: "previousMonth", label: "Previous month" },
+  { value: "ytd", label: "Year to date" },
+  { value: "custom", label: "Custom range" },
 ];
 
 /**
@@ -70,8 +91,8 @@ export function DashboardRangeSelector({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex gap-1 rounded-md border p-1">
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/70 p-1.5 shadow-sm backdrop-blur">
+      <div className="flex gap-1">
         {PRESETS.map((preset) => (
           <Button
             key={preset.value}
@@ -83,17 +104,22 @@ export function DashboardRangeSelector({
             {preset.label}
           </Button>
         ))}
-        <Button
-          type="button"
-          size="sm"
-          variant={range === "custom" ? "default" : "ghost"}
-          onClick={() => setRange("custom")}
+        <Select
+          aria-label="More date ranges"
+          value={MORE_RANGES.some((item) => item.value === range) ? range : ""}
+          onChange={(event) => setRange(event.target.value as DashboardRange)}
+          className="h-9 w-[148px] border-0 bg-transparent text-xs shadow-none"
         >
-          Custom
-        </Button>
+          <option value="">More ranges</option>
+          {MORE_RANGES.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </Select>
       </div>
       {granularity ? (
-        <div className="flex gap-1 rounded-md border p-1">
+        <div className="flex gap-1 border-l border-border/70 pl-1.5">
           {GRANULARITIES.map((g) => (
             <Button
               key={g.value}
@@ -108,7 +134,7 @@ export function DashboardRangeSelector({
         </div>
       ) : null}
       {range === "custom" && (
-        <form onSubmit={applyCustom} className="flex items-center gap-2">
+        <form onSubmit={applyCustom} className="flex flex-wrap items-center gap-2 border-l border-border/70 pl-2">
           <Input
             type="date"
             value={customFrom}

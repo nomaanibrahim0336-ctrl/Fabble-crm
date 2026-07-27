@@ -12,60 +12,139 @@ export interface DateRange {
   fromDate: string;
   /** `to` as `YYYY-MM-DD`, for pre-filling the custom-range inputs. */
   toDate: string;
+  /** Human-readable period shown on analytics cards. */
+  label: string;
 }
 
-function toDateInput(date: Date): string {
-  return date.toISOString().slice(0, 10);
+const PKT_OFFSET_MS = 5 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function pktDateInput(date = new Date()): string {
+  return new Date(date.getTime() + PKT_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-/** Resolves the dashboard's date-range query params into ISO bounds (spec 6.1). */
+function dateInputToUtc(date: string): Date {
+  return new Date(new Date(`${date}T00:00:00.000Z`).getTime() - PKT_OFFSET_MS);
+}
+
+function shiftDateInput(date: string, days: number): string {
+  return new Date(new Date(`${date}T00:00:00.000Z`).getTime() + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+function monthStart(date: string): string {
+  return `${date.slice(0, 7)}-01`;
+}
+
+function rangeResult(fromDate: string, toDate: string, label: string): DateRange {
+  return {
+    fromISO: dateInputToUtc(fromDate).toISOString(),
+    toISO: dateInputToUtc(shiftDateInput(toDate, 1)).toISOString(),
+    fromDate,
+    toDate,
+    label,
+  };
+}
+
+/** Resolves range params using Pakistan business days (UTC+05:00, no DST). */
 export function resolveDateRange(range: DashboardRange, from?: string, to?: string): DateRange {
-  const now = new Date();
+  const today = pktDateInput();
 
   if (range === "custom" && from && to) {
-    const fromDate = new Date(`${from}T00:00:00.000Z`);
-    const toDate = new Date(`${to}T00:00:00.000Z`);
-    toDate.setUTCDate(toDate.getUTCDate() + 1);
-    return { fromISO: fromDate.toISOString(), toISO: toDate.toISOString(), fromDate: from, toDate: to };
+    const safeFrom = from <= to ? from : to;
+    const safeTo = from <= to ? to : from;
+    return rangeResult(safeFrom, safeTo, `${safeFrom} – ${safeTo}`);
   }
 
   if (range === "today") {
-    const start = new Date(now);
-    start.setUTCHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setUTCDate(end.getUTCDate() + 1);
-    return { fromISO: start.toISOString(), toISO: end.toISOString(), fromDate: toDateInput(start), toDate: toDateInput(now) };
+    return rangeResult(today, today, "Today");
   }
 
-  const days = range === "30d" ? 30 : 7;
-  const start = new Date(now);
-  start.setUTCDate(start.getUTCDate() - days);
-  start.setUTCHours(0, 0, 0, 0);
-  const end = new Date(now);
-  end.setUTCDate(end.getUTCDate() + 1);
-  end.setUTCHours(0, 0, 0, 0);
-  return { fromISO: start.toISOString(), toISO: end.toISOString(), fromDate: toDateInput(start), toDate: toDateInput(now) };
+  if (range === "yesterday") {
+    const yesterday = shiftDateInput(today, -1);
+    return rangeResult(yesterday, yesterday, "Yesterday");
+  }
+  if (range === "mtd") {
+    return rangeResult(monthStart(today), today, "Month to date");
+  }
+  if (range === "previousMonth") {
+    const previousMonthEnd = shiftDateInput(monthStart(today), -1);
+    return rangeResult(monthStart(previousMonthEnd), previousMonthEnd, "Previous month");
+  }
+  if (range === "ytd") {
+    return rangeResult(`${today.slice(0, 4)}-01-01`, today, "Year to date");
+  }
+
+  const days = range === "90d" ? 90 : range === "30d" ? 30 : 7;
+  return rangeResult(shiftDateInput(today, -(days - 1)), today, `Last ${days} days`);
 }
 
 /** Collapses an ISO date down to the bucket key for the chosen granularity. */
 function bucketKey(date: string, granularity: DashboardGranularity): string {
-  if (granularity === "year") return date.slice(0, 4);
-  if (granularity === "month") return date.slice(0, 7);
-  return date;
+  const local = date.includes("T")
+    ? new Date(new Date(date).getTime() + PKT_OFFSET_MS).toISOString()
+    : date;
+  if (granularity === "hour") {
+    return local.slice(0, 13);
+  }
+  if (granularity === "year") return local.slice(0, 4);
+  if (granularity === "month") return local.slice(0, 7);
+  const day = local.slice(0, 10);
+  if (granularity === "week") {
+    const value = new Date(`${day}T00:00:00.000Z`);
+    const daysFromMonday = (value.getUTCDay() + 6) % 7;
+    value.setUTCDate(value.getUTCDate() - daysFromMonday);
+    return value.toISOString().slice(0, 10);
+  }
+  return day;
 }
 
-/** Buckets orders by creation date for the Orders/Revenue trend charts (spec 6.1). */
+function enumerateBuckets(fromDate: string, toDate: string, granularity: DashboardGranularity): string[] {
+  if (granularity === "year") {
+    const out: string[] = [];
+    for (let year = Number(fromDate.slice(0, 4)); year <= Number(toDate.slice(0, 4)); year += 1) out.push(String(year));
+    return out;
+  }
+  if (granularity === "month") {
+    const out: string[] = [];
+    const cursor = new Date(`${fromDate.slice(0, 7)}-01T00:00:00.000Z`);
+    const end = new Date(`${toDate.slice(0, 7)}-01T00:00:00.000Z`);
+    while (cursor <= end) {
+      out.push(cursor.toISOString().slice(0, 7));
+      cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+    }
+    return out;
+  }
+  if (granularity === "hour") {
+    return Array.from({ length: 24 }, (_, hour) => `${fromDate}T${String(hour).padStart(2, "0")}`);
+  }
+  const out: string[] = [];
+  let cursor = fromDate;
+  while (cursor <= toDate) {
+    const key = bucketKey(cursor, granularity);
+    if (out.at(-1) !== key) out.push(key);
+    cursor = shiftDateInput(cursor, 1);
+  }
+  return out;
+}
+
+/** Buckets orders and zero-fills quiet periods so trends stay honest. */
 export function buildDailySeries(
   orders: { created_at: string; total: number | null }[],
   granularity: DashboardGranularity = "day",
+  range?: Pick<DateRange, "fromDate" | "toDate">,
 ): DailySeriesPoint[] {
   const byDate = new Map<string, { orders: number; revenue: number }>();
   for (const order of orders) {
-    const date = bucketKey(order.created_at.slice(0, 10), granularity);
+    const date = bucketKey(order.created_at, granularity);
     const entry = byDate.get(date) ?? { orders: 0, revenue: 0 };
     entry.orders += 1;
     entry.revenue += order.total ?? 0;
     byDate.set(date, entry);
+  }
+  if (range) {
+    for (const bucket of enumerateBuckets(range.fromDate, range.toDate, granularity)) {
+      if (!byDate.has(bucket)) byDate.set(bucket, { orders: 0, revenue: 0 });
+    }
   }
   return Array.from(byDate.entries())
     .sort(([a], [b]) => a.localeCompare(b))
@@ -91,6 +170,7 @@ export function buildFunnel(orders: { status: OrderStatus }[]): FunnelPoint[] {
 export function buildSpendRevenue(
   spend: { date: string; spend: number | null }[],
   delivered: { delivered_at: string; cod_amount: number | null }[],
+  range?: Pick<DateRange, "fromDate" | "toDate">,
 ): SpendRevenuePoint[] {
   const byDate = new Map<string, { spend: number; revenue: number }>();
   for (const row of spend) {
@@ -100,10 +180,15 @@ export function buildSpendRevenue(
   }
   for (const row of delivered) {
     if (!row.delivered_at) continue;
-    const date = row.delivered_at.slice(0, 10);
+    const date = bucketKey(row.delivered_at, "day");
     const entry = byDate.get(date) ?? { spend: 0, revenue: 0 };
     entry.revenue += row.cod_amount ?? 0;
     byDate.set(date, entry);
+  }
+  if (range) {
+    for (const date of enumerateBuckets(range.fromDate, range.toDate, "day")) {
+      if (!byDate.has(date)) byDate.set(date, { spend: 0, revenue: 0 });
+    }
   }
   return Array.from(byDate.entries())
     .sort(([a], [b]) => a.localeCompare(b))

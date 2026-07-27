@@ -12,14 +12,17 @@ import type { ConversationListItem, Teammate } from "./types";
 
 interface InboxClientProps {
   initialConversations: ConversationListItem[];
+  initialSelectedId?: string;
   teammates: Teammate[];
   currentUserId: string;
   canSend: boolean;
 }
 
-export function InboxClient({ initialConversations, teammates, canSend }: InboxClientProps) {
+export function InboxClient({ initialConversations, initialSelectedId, teammates, canSend }: InboxClientProps) {
   const [conversations, setConversations] = React.useState(initialConversations);
-  const [selectedId, setSelectedId] = React.useState<string | null>(initialConversations[0]?.id ?? null);
+  const [selectedId, setSelectedId] = React.useState<string | null>(
+    initialSelectedId ?? initialConversations[0]?.id ?? null,
+  );
   const [statusFilter, setStatusFilter] = React.useState("");
   const [channelFilter, setChannelFilter] = React.useState("");
   const [assigneeFilter, setAssigneeFilter] = React.useState("");
@@ -87,10 +90,10 @@ export function InboxClient({ initialConversations, teammates, canSend }: InboxC
   const selected = conversations.find((c) => c.id === selectedId) ?? null;
 
   return (
-    <div className="flex h-[calc(100vh-5.5rem)] gap-4 lg:h-[calc(100vh-3rem)]">
+    <div className="flex h-[calc(100vh-10.5rem)] min-h-[520px] gap-4">
       <div
         className={cn(
-          "w-full shrink-0 overflow-hidden rounded-lg border lg:w-80",
+          "w-full shrink-0 overflow-hidden rounded-xl border bg-card/80 shadow-sm backdrop-blur lg:w-80",
           selectedId ? "hidden lg:block" : "block",
         )}
       >
@@ -111,7 +114,7 @@ export function InboxClient({ initialConversations, teammates, canSend }: InboxC
       </div>
       <div
         className={cn(
-          "min-w-0 flex-1 overflow-hidden rounded-lg border",
+          "min-w-0 flex-1 overflow-hidden rounded-xl border bg-card/80 shadow-sm backdrop-blur",
           selectedId ? "block" : "hidden lg:block",
         )}
       >
@@ -131,7 +134,7 @@ export function InboxClient({ initialConversations, teammates, canSend }: InboxC
           </div>
         )}
       </div>
-      <div className="hidden w-80 shrink-0 overflow-y-auto rounded-lg border lg:block">
+      <div className="hidden w-80 shrink-0 overflow-y-auto rounded-xl border bg-card/80 shadow-sm backdrop-blur lg:block">
         {selected ? <CustomerPanel key={selected.id} conversationId={selected.id} canSend={canSend} /> : null}
       </div>
     </div>

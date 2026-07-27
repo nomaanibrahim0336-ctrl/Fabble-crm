@@ -8,6 +8,7 @@ import {
   Cell,
   ComposedChart,
   Line,
+  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -19,6 +20,10 @@ import type { DashboardGranularity } from "./dashboard-range";
 /** Renders a bucket key ("2026-06-19" / "2026-06" / "2026") as a readable label. */
 function formatBucketLabel(value: string, granularity: DashboardGranularity): string {
   if (granularity === "year") return value;
+  if (granularity === "hour") {
+    const hour = Number(value.slice(11, 13));
+    return new Date(2020, 0, 1, hour).toLocaleTimeString("en-PK", { hour: "numeric" });
+  }
   if (granularity === "month") {
     const [year, month] = value.split("-");
     return new Date(Number(year), Number(month) - 1, 1).toLocaleDateString("en-US", {
@@ -33,6 +38,8 @@ export interface DailySeriesPoint {
   date: string;
   orders: number;
   revenue: number;
+  previousOrders?: number;
+  previousRevenue?: number;
 }
 
 export interface SpendRevenuePoint {
@@ -47,7 +54,20 @@ export interface FunnelPoint {
   count: number;
 }
 
-const AXIS_PROPS = { tick: { fontSize: 12 }, stroke: "currentColor" };
+export interface MessageVolumePoint {
+  date: string;
+  inbound: number;
+  outbound: number;
+}
+
+const AXIS_PROPS = { tick: { fontSize: 11 }, stroke: "hsl(var(--muted-foreground))", tickLine: false };
+const TOOLTIP_STYLE = {
+  borderRadius: 12,
+  border: "1px solid hsl(var(--border))",
+  background: "hsl(var(--popover))",
+  color: "hsl(var(--popover-foreground))",
+  boxShadow: "0 12px 32px hsl(var(--foreground) / 0.12)",
+};
 
 /**
  * Per-status bar colours for the order funnel: grey (early/unconfirmed) →
@@ -78,6 +98,7 @@ function TrendAreaChart({
   granularity,
   valueFormatter,
   yTickFormatter,
+  previousDataKey,
 }: {
   data: DailySeriesPoint[];
   dataKey: "orders" | "revenue";
@@ -87,13 +108,14 @@ function TrendAreaChart({
   granularity: DashboardGranularity;
   valueFormatter?: (value: number) => string;
   yTickFormatter?: (value: number) => string;
+  previousDataKey: "previousOrders" | "previousRevenue";
 }) {
   if (data.length === 0) {
     return <EmptyChart label={emptyLabel} />;
   }
   const gradientId = `area-${dataKey}`;
   return (
-    <ResponsiveContainer width="100%" height={240}>
+    <ResponsiveContainer width="100%" height={272}>
       <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -101,7 +123,7 @@ function TrendAreaChart({
             <stop offset="100%" stopColor={color} stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.65} />
         <XAxis
           dataKey="date"
           {...AXIS_PROPS}
@@ -116,8 +138,20 @@ function TrendAreaChart({
           tickFormatter={yTickFormatter}
         />
         <Tooltip
+          contentStyle={TOOLTIP_STYLE}
+          cursor={{ stroke: "hsl(var(--muted-foreground))", strokeDasharray: "3 3" }}
           labelFormatter={(label: string) => formatBucketLabel(label, granularity)}
           formatter={(value: number) => [valueFormatter ? valueFormatter(value) : value, name]}
+        />
+        <Line
+          type="monotone"
+          dataKey={previousDataKey}
+          name={`Previous ${name.toLowerCase()}`}
+          stroke="hsl(var(--muted-foreground))"
+          strokeDasharray="5 5"
+          strokeWidth={1.5}
+          dot={false}
+          isAnimationActive={false}
         />
         <Area
           type="monotone"
@@ -142,9 +176,10 @@ export function OrdersChart({ data, granularity }: { data: DailySeriesPoint[]; g
       data={data}
       dataKey="orders"
       name="Orders"
-      color="#2563eb"
+      color="hsl(var(--accent-grad-start))"
       emptyLabel="No orders in this range."
       granularity={granularity}
+      previousDataKey="previousOrders"
     />
   );
 }
@@ -156,11 +191,12 @@ export function RevenueChart({ data, granularity }: { data: DailySeriesPoint[]; 
       data={data}
       dataKey="revenue"
       name="Revenue"
-      color="#16a34a"
+      color="hsl(var(--accent-grad-end))"
       emptyLabel="No revenue in this range."
       granularity={granularity}
       valueFormatter={(value) => `Rs ${value.toLocaleString("en-PK")}`}
       yTickFormatter={(value) => (value >= 1000 ? `${Math.round(value / 1000)}k` : `${value}`)}
+      previousDataKey="previousRevenue"
     />
   );
 }
@@ -171,12 +207,12 @@ export function StatusFunnelChart({ data }: { data: FunnelPoint[] }) {
     return <EmptyChart label="No orders in this range." />;
   }
   return (
-    <ResponsiveContainer width="100%" height={240}>
+    <ResponsiveContainer width="100%" height={272}>
       <ComposedChart data={data} layout="vertical" margin={{ left: 16 }}>
-        <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+        <CartesianGrid horizontal={false} strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.65} />
         <XAxis type="number" allowDecimals={false} {...AXIS_PROPS} className="text-muted-foreground" />
         <YAxis type="category" dataKey="label" width={110} {...AXIS_PROPS} className="text-muted-foreground" />
-        <Tooltip />
+        <Tooltip contentStyle={TOOLTIP_STYLE} />
         <Bar dataKey="count" name="Orders" radius={[0, 4, 4, 0]} animationDuration={700} animationEasing="ease-out">
           {data.map((entry) => (
             <Cell key={entry.status} fill={FUNNEL_COLORS[entry.status] ?? "#6366f1"} />
@@ -193,13 +229,16 @@ export function SpendRevenueChart({ data }: { data: SpendRevenuePoint[] }) {
     return <EmptyChart label="No ad spend or revenue data for this range." />;
   }
   return (
-    <ResponsiveContainer width="100%" height={240}>
+    <ResponsiveContainer width="100%" height={272}>
       <ComposedChart data={data}>
-        <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-        <XAxis dataKey="date" {...AXIS_PROPS} className="text-muted-foreground" />
-        <YAxis {...AXIS_PROPS} className="text-muted-foreground" />
-        <Tooltip formatter={(value: number) => `Rs ${value.toLocaleString("en-PK")}`} />
+        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.65} />
+        <XAxis dataKey="date" {...AXIS_PROPS} tickFormatter={(value: string) => formatBucketLabel(value, "day")} />
+        <YAxis yAxisId="spend" {...AXIS_PROPS} width={48} tickFormatter={(value) => (value >= 1000 ? `${Math.round(value / 1000)}k` : value)} />
+        <YAxis yAxisId="revenue" orientation="right" {...AXIS_PROPS} width={48} tickFormatter={(value) => (value >= 1000 ? `${Math.round(value / 1000)}k` : value)} />
+        <Tooltip contentStyle={TOOLTIP_STYLE} labelFormatter={(label: string) => formatBucketLabel(label, "day")} formatter={(value: number) => `Rs ${value.toLocaleString("en-PK")}`} />
+        <Legend iconType="circle" iconSize={8} />
         <Bar
+          yAxisId="spend"
           dataKey="spend"
           name="Ad spend"
           fill="#f97316"
@@ -208,6 +247,7 @@ export function SpendRevenueChart({ data }: { data: SpendRevenuePoint[] }) {
           animationEasing="ease-out"
         />
         <Line
+          yAxisId="revenue"
           type="monotone"
           dataKey="revenue"
           name="Delivered revenue"
@@ -222,8 +262,34 @@ export function SpendRevenueChart({ data }: { data: SpendRevenuePoint[] }) {
   );
 }
 
+/** Inbound/outbound support volume for Inbox analytics. */
+export function MessageVolumeChart({ data }: { data: MessageVolumePoint[] }) {
+  if (data.every((point) => point.inbound === 0 && point.outbound === 0)) {
+    return <EmptyChart label="No customer messages in this range." />;
+  }
+  return (
+    <ResponsiveContainer width="100%" height={272}>
+      <AreaChart data={data}>
+        <defs>
+          <linearGradient id="inbox-inbound" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.35} />
+            <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.65} />
+        <XAxis dataKey="date" {...AXIS_PROPS} tickFormatter={(value: string) => formatBucketLabel(value, "day")} />
+        <YAxis {...AXIS_PROPS} allowDecimals={false} width={36} />
+        <Tooltip contentStyle={TOOLTIP_STYLE} labelFormatter={(label: string) => formatBucketLabel(label, "day")} />
+        <Legend iconType="circle" iconSize={8} />
+        <Area type="monotone" dataKey="inbound" name="Inbound" stroke="#8b5cf6" strokeWidth={2.5} fill="url(#inbox-inbound)" />
+        <Line type="monotone" dataKey="outbound" name="Replies" stroke="hsl(var(--accent-grad-end))" strokeWidth={2} dot={false} />
+      </AreaChart>
+    </ResponsiveContainer>
+  );
+}
+
 function EmptyChart({ label }: { label: string }) {
-  return <div className="flex h-[240px] items-center justify-center text-sm text-muted-foreground">{label}</div>;
+  return <div className="flex h-[272px] items-center justify-center text-sm text-muted-foreground">{label}</div>;
 }
 
 /**

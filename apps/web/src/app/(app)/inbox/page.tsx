@@ -1,5 +1,8 @@
 import { can } from "@fabble/shared";
+import { Inbox } from "lucide-react";
 
+import { PageHeader } from "@/components/layout/page-header";
+import { Badge } from "@/components/ui/badge";
 import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -14,7 +17,11 @@ export const dynamic = "force-dynamic";
  * context panel. Initial data loads server-side; the client component
  * handles selection, filters, realtime updates and sending.
  */
-export default async function InboxPage() {
+export default async function InboxPage({
+  searchParams = {},
+}: {
+  searchParams?: { conversation?: string };
+}) {
   const auth = await getCurrentProfile();
   if (!auth) return null;
 
@@ -38,13 +45,37 @@ export default async function InboxPage() {
     ...conversation,
     customers: Array.isArray(conversation.customers) ? conversation.customers[0] ?? null : conversation.customers,
   })) as ConversationListItem[];
+  const requestedConversation = conversationList.some((conversation) => conversation.id === searchParams.conversation)
+    ? searchParams.conversation
+    : undefined;
+  const openCount = conversationList.filter((conversation) => ["open", "pending"].includes(conversation.status)).length;
+  const unreadCount = conversationList.reduce((sum, conversation) => sum + conversation.unread_count, 0);
+  const unassignedCount = conversationList.filter(
+    (conversation) => ["open", "pending"].includes(conversation.status) && !conversation.assigned_to,
+  ).length;
 
   return (
-    <InboxClient
-      initialConversations={conversationList}
-      teammates={teammates ?? []}
-      currentUserId={auth.user.id}
-      canSend={can(auth.profile.role, "inbox.send")}
-    />
+    <div className="space-y-4">
+      <PageHeader
+        title="Inbox"
+        description="Customer conversations, assignments and response workflow."
+        icon={Inbox}
+        accent="violet"
+        actions={
+          <div className="hidden items-center gap-2 xl:flex">
+            <Badge variant="secondary">{openCount} open</Badge>
+            <Badge className="bg-violet-500/10 text-violet-600 dark:text-violet-400">{unreadCount} unread</Badge>
+            {unassignedCount > 0 ? <Badge variant="destructive">{unassignedCount} unassigned</Badge> : null}
+          </div>
+        }
+      />
+      <InboxClient
+        initialConversations={conversationList}
+        initialSelectedId={requestedConversation}
+        teammates={teammates ?? []}
+        currentUserId={auth.user.id}
+        canSend={can(auth.profile.role, "inbox.send")}
+      />
+    </div>
   );
 }

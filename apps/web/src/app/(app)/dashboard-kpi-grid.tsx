@@ -111,7 +111,7 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {visible.map((card, index) => (
           <div key={card.id} className="dash-item h-full" style={{ animationDelay: `${60 + index * 40}ms` }}>
             {card.node}

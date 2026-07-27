@@ -53,17 +53,17 @@ export interface OrderRow {
 }
 
 export const STATUS_BADGE_CLASS: Record<OrderStatus, string> = {
-  new: "border-transparent bg-blue-100 text-blue-800",
-  confirming: "border-transparent bg-amber-100 text-amber-800",
-  confirmed: "border-transparent bg-emerald-100 text-emerald-800",
-  packed: "border-transparent bg-indigo-100 text-indigo-800",
-  booked: "border-transparent bg-purple-100 text-purple-800",
-  in_transit: "border-transparent bg-sky-100 text-sky-800",
-  out_for_delivery: "border-transparent bg-cyan-100 text-cyan-800",
-  delivered: "border-transparent bg-green-100 text-green-800",
-  failed_attempt: "border-transparent bg-orange-100 text-orange-800",
-  returning: "border-transparent bg-orange-100 text-orange-800",
-  returned: "border-transparent bg-red-100 text-red-800",
+  new: "border-transparent bg-primary/10 text-primary",
+  confirming: "border-transparent bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+  confirmed: "border-transparent bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+  packed: "border-transparent bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300",
+  booked: "border-transparent bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300",
+  in_transit: "border-transparent bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300",
+  out_for_delivery: "border-transparent bg-cyan-100 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-300",
+  delivered: "border-transparent bg-green-100 text-green-800 dark:bg-green-950/60 dark:text-green-300",
+  failed_attempt: "border-transparent bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300",
+  returning: "border-transparent bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300",
+  returned: "border-transparent bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300",
   cancelled: "border-transparent bg-muted text-muted-foreground",
   refunded: "border-transparent bg-muted text-muted-foreground",
 };

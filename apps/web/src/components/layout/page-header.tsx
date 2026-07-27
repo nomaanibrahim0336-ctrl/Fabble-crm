@@ -6,11 +6,11 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 export type PageHeaderAccent = "blue" | "violet" | "teal" | "amber" | "rose";
 
 const ACCENT_CLASSES: Record<PageHeaderAccent, string> = {
-  blue: "bg-blue-50 text-blue-600",
-  violet: "bg-violet-50 text-violet-600",
-  teal: "bg-teal-50 text-teal-600",
-  amber: "bg-amber-50 text-amber-600",
-  rose: "bg-rose-50 text-rose-600",
+  blue: "bg-primary/10 text-primary ring-1 ring-primary/15",
+  violet: "bg-violet-500/10 text-violet-600 ring-1 ring-violet-500/15 dark:text-violet-400",
+  teal: "bg-teal-500/10 text-teal-600 ring-1 ring-teal-500/15 dark:text-teal-400",
+  amber: "bg-amber-500/10 text-amber-700 ring-1 ring-amber-500/15 dark:text-amber-400",
+  rose: "bg-rose-500/10 text-rose-600 ring-1 ring-rose-500/15 dark:text-rose-400",
 };
 
 interface PageHeaderProps {

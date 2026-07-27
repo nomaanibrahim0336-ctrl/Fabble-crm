@@ -3,6 +3,7 @@
 import { Bot, Facebook, Instagram, MessageCircle } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
@@ -75,7 +76,7 @@ export function ConversationList({
     <div className="flex h-full flex-col">
       <div className="space-y-2 border-b p-3">
         <div className="grid grid-cols-2 gap-2">
-          <Select value={channelFilter} onChange={(e) => onChannelFilterChange(e.target.value)}>
+          <Select aria-label="Filter by channel" value={channelFilter} onChange={(e) => onChannelFilterChange(e.target.value)}>
             <option value="">All channels</option>
             {CONVERSATION_CHANNELS.map((channel) => (
               <option key={channel} value={channel}>
@@ -83,7 +84,7 @@ export function ConversationList({
               </option>
             ))}
           </Select>
-          <Select value={statusFilter} onChange={(e) => onStatusFilterChange(e.target.value)}>
+          <Select aria-label="Filter by status" value={statusFilter} onChange={(e) => onStatusFilterChange(e.target.value)}>
             <option value="">All statuses</option>
             {CONVERSATION_STATUSES.map((status) => (
               <option key={status} value={status}>
@@ -92,7 +93,7 @@ export function ConversationList({
             ))}
           </Select>
         </div>
-        <Select value={assigneeFilter} onChange={(e) => onAssigneeFilterChange(e.target.value)}>
+        <Select aria-label="Filter by assignee" value={assigneeFilter} onChange={(e) => onAssigneeFilterChange(e.target.value)}>
           <option value="">Everyone</option>
           <option value="unassigned">Unassigned</option>
           {teammates.map((teammate) => (
@@ -114,7 +115,11 @@ export function ConversationList({
 
       <div className="flex-1 overflow-y-auto">
         {conversations.length === 0 ? (
-          <p className="p-4 text-center text-sm text-muted-foreground">No conversations.</p>
+          <EmptyState
+            title="No conversations found"
+            description="Try clearing a filter or wait for a new customer message."
+            className="px-4"
+          />
         ) : (
           conversations.map((conversation) => {
             const Icon = CHANNEL_ICONS[conversation.channel];
