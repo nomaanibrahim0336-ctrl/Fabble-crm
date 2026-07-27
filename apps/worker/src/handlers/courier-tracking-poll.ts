@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getConnectedLeopardsClient, getConnectedPostExClient, type LeopardsClient, type PostExClient } from "@fabble/couriers";
+import { getConnectedLeopardsClient, getConnectedPostExClient, reconcilePostExPortalShipments, type LeopardsClient } from "@fabble/couriers";
 import { canTransitionOrderStatus, INVENTORY_COMMITTED_STATUSES, log, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
 
 /**
@@ -190,11 +190,6 @@ async function fetchLeopardsLatestByCn(client: LeopardsClient, fromDate: string,
   return new Map(statuses.map((s) => [s.cnNumber, { status: s.status, statusRaw: s.statusRaw, deliveryDate: s.deliveryDate }]));
 }
 
-async function fetchPostExLatestByCn(client: PostExClient, fromDate: string, toDate: string): Promise<Map<string, LatestStatus>> {
-  const statuses = await client.listOrders(fromDate, toDate);
-  return new Map(statuses.map((s) => [s.trackingNumber, { status: s.status, statusRaw: s.statusRaw, deliveryDate: s.deliveryDate }]));
-}
-
 /**
  * Polls every connected courier for its non-terminal shipments' latest
  * status. Leopards and PostEx are independent: one being disconnected, or
@@ -223,8 +218,20 @@ export async function runCourierTrackingPoll(supabase: SupabaseClient): Promise<
 
   if (postex) {
     try {
-      const latestByCn = await fetchPostExLatestByCn(postex, fromDate, toDate);
-      results.postex = await pollCourier(supabase, "postex", latestByCn);
+      const outcome = await reconcilePostExPortalShipments(supabase, supabase, postex, {
+        fromDate,
+        toDate,
+        actor: "system:courier-tracking-poll",
+        onReleaseCommittedHold: async (orderId) => {
+          await releaseInventoryForReturnedOrders(supabase, [orderId]);
+        },
+      });
+      results.postex = {
+        scanned: outcome.scanned,
+        changed: outcome.updated + outcome.imported,
+        updated: outcome.updated + outcome.imported,
+        imported: outcome.imported,
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       log("error", "worker.courier-tracking-poll", "postex poll failed", { error: message });

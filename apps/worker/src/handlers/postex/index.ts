@@ -4,11 +4,14 @@ import {
   canTransitionOrderStatus,
   createLogger,
   INVENTORY_COMMITTED_STATUSES,
+  normalizePostExOrderStatus,
   normalizePostExStatus,
   SHIPMENT_TERMINAL_STATUSES,
   type OrderStatus,
   type ShipmentStatus,
 } from "@fabble/shared";
+
+import { getConnectedPostExClient, reconcileSinglePostExTracking } from "@fabble/couriers";
 
 import { releaseInventoryForReturnedOrders } from "../courier-tracking-poll";
 
@@ -32,6 +35,7 @@ const historyItemSchema = z.object({
 const postexRecordSchema = z.object({
   trackingNumber: z.string().optional(),
   transactionStatus: z.string().optional(),
+  transactionStatusMessage: z.string().optional(),
   orderDeliveryDate: z.string().optional(),
   transactionStatusHistory: z.array(historyItemSchema).optional(),
 });
@@ -54,7 +58,9 @@ export async function dispatchPostExTopic(topic: string, payload: unknown, supab
   const releaseHoldOrderIds: string[] = [];
 
   for (const update of updates) {
-    const status = normalizePostExStatus(update.statusRaw, update.statusCode);
+    const status = update.statusCode
+      ? normalizePostExStatus(update.statusRaw, update.statusCode)
+      : normalizePostExOrderStatus(update.statusRaw);
 
     const { data: shipment } = await supabase
       .from("shipments")
@@ -62,7 +68,23 @@ export async function dispatchPostExTopic(topic: string, payload: unknown, supab
       .eq("courier", "postex")
       .eq("cn_number", update.trackingNumber)
       .maybeSingle<{ id: string; order_id: string; status: ShipmentStatus }>();
-    if (!shipment || shipment.status === status) continue;
+    if (!shipment) {
+      const client = await getConnectedPostExClient(supabase);
+      if (client) {
+        try {
+          await reconcileSinglePostExTracking(supabase, supabase, client, update.trackingNumber, "system:postex-webhook", async (orderId) => {
+            await releaseInventoryForReturnedOrders(supabase, [orderId]);
+          });
+        } catch (err) {
+          log("error", "postex webhook import failed", {
+            trackingNumber: update.trackingNumber,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+      continue;
+    }
+    if (shipment.status === status) continue;
     if (SHIPMENT_TERMINAL_STATUSES.includes(shipment.status)) continue;
 
     const shipmentUpdate: Record<string, unknown> = {
@@ -146,6 +168,7 @@ function extractPostExUpdates(payload: unknown): PostExUpdate[] {
     const latestHistory = record.transactionStatusHistory?.at(-1);
     const statusRaw =
       latestHistory?.transactionStatusMessage ??
+      record.transactionStatusMessage ??
       record.transactionStatus ??
       "";
     if (!statusRaw) continue;

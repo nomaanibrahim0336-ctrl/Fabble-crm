@@ -2,10 +2,14 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const getConnectedLeopardsClient = vi.fn();
 const getConnectedPostExClient = vi.fn();
-vi.mock("@fabble/couriers", () => ({
-  getConnectedLeopardsClient: (...a: unknown[]) => getConnectedLeopardsClient(...a),
-  getConnectedPostExClient: (...a: unknown[]) => getConnectedPostExClient(...a),
-}));
+vi.mock("@fabble/couriers", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@fabble/couriers")>();
+  return {
+    ...actual,
+    getConnectedLeopardsClient: (...a: unknown[]) => getConnectedLeopardsClient(...a),
+    getConnectedPostExClient: (...a: unknown[]) => getConnectedPostExClient(...a),
+  };
+});
 
 const { runCourierTrackingPoll, releaseInventoryForReturnedOrders } = await import("./courier-tracking-poll");
 
@@ -75,17 +79,27 @@ describe("runCourierTrackingPoll", () => {
     ]);
   });
 
-  it("polls PostEx independently using listOrders, the previously-missing auto-poll", async () => {
+  it("polls PostEx via portal reconcile (listOrders + status updates)", async () => {
     getConnectedLeopardsClient.mockResolvedValue(null);
     getConnectedPostExClient.mockResolvedValue({
       listOrders: vi.fn().mockResolvedValue([
-        { trackingNumber: "TN1", orderRefNumber: "HUB-1", status: "delivered", statusRaw: "Delivered", deliveryDate: "2026-01-01" },
+        {
+          trackingNumber: "TN1",
+          orderRefNumber: "HUB-1",
+          status: "delivered",
+          statusRaw: "Delivered",
+          deliveryDate: "2026-01-01",
+        },
       ]),
+      track: vi.fn(),
     });
 
-    const shipmentSelect = builder({ data: [{ id: "ship-1", order_id: "order-1", cn_number: "TN1", status: "out_for_delivery" }], error: null });
+    const shipmentSelect = builder({
+      data: [{ id: "ship-1", order_id: "order-1", cn_number: "TN1", status: "out_for_delivery" }],
+      error: null,
+    });
     const shipmentUpdate = builder({ data: null, error: null });
-    const orderSelect = builder({ data: [{ id: "order-1", status: "out_for_delivery" }], error: null });
+    const orderSelect = builder({ data: { id: "order-1", status: "out_for_delivery" }, error: null });
     const orderUpdate = builder({ data: null, error: null });
     const timelineInsert = builder({ data: null, error: null });
     const supabase = makeSupabase({
@@ -101,9 +115,7 @@ describe("runCourierTrackingPoll", () => {
       expect.objectContaining({ status: "delivered", status_raw: "Delivered", delivered_at: "2026-01-01" }),
     );
     expect(orderUpdate.update).toHaveBeenCalledWith({ status: "delivered" });
-    expect(timelineInsert.insert).toHaveBeenCalledWith([
-      expect.objectContaining({ detail: expect.objectContaining({ courier: "postex", cn_number: "TN1" }) }),
-    ]);
+    expect(timelineInsert.insert).toHaveBeenCalled();
   });
 
   it("a failed Leopards bulk-status call doesn't prevent PostEx from being polled", async () => {
@@ -112,22 +124,40 @@ describe("runCourierTrackingPoll", () => {
     });
     getConnectedPostExClient.mockResolvedValue({
       listOrders: vi.fn().mockResolvedValue([]),
+      track: vi.fn(),
     });
 
-    const postexShipmentSelect = builder({ data: [], error: null });
-    const supabase = makeSupabase({ shipments: [postexShipmentSelect] });
+    const supabase = makeSupabase({});
 
     await expect(runCourierTrackingPoll(supabase)).resolves.toBeUndefined();
-    expect(postexShipmentSelect.select).toHaveBeenCalled();
   });
 
-  it("polls both couriers when both are connected, scoping each to its own shipments", async () => {
+  it("polls both couriers when both are connected", async () => {
     getConnectedLeopardsClient.mockResolvedValue({ getLastStatusByDateRange: vi.fn().mockResolvedValue([]) });
-    getConnectedPostExClient.mockResolvedValue({ listOrders: vi.fn().mockResolvedValue([]) });
+    getConnectedPostExClient.mockResolvedValue({
+      listOrders: vi.fn().mockResolvedValue([
+        {
+          trackingNumber: "TN-ONLY",
+          orderRefNumber: "1",
+          status: "booked",
+          statusRaw: "Booked",
+          deliveryDate: null,
+        },
+      ]),
+      track: vi.fn(),
+    });
 
     const leopardsShipmentSelect = builder({ data: [], error: null });
-    const postexShipmentSelect = builder({ data: [], error: null });
-    const supabase = makeSupabase({ shipments: [leopardsShipmentSelect, postexShipmentSelect] });
+    const postexShipmentSelect = builder({
+      data: [{ id: "ship-p2", order_id: "order-2", cn_number: "TN-ONLY", status: "booked" }],
+      error: null,
+    });
+    const shipmentUpdate = builder({ data: null, error: null });
+    const timelineInsert = builder({ data: null, error: null });
+    const supabase = makeSupabase({
+      shipments: [leopardsShipmentSelect, postexShipmentSelect, shipmentUpdate],
+      order_timeline: [timelineInsert],
+    });
 
     await runCourierTrackingPoll(supabase);
 

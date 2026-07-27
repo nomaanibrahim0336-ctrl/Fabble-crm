@@ -83,6 +83,11 @@ export interface PostExOrderStatus {
   statusRaw: string;
   /** `orderDeliveryDate`, when PostEx includes it — documented as optional. */
   deliveryDate: string | null;
+  customerName?: string;
+  customerPhone?: string;
+  deliveryAddress?: string;
+  cityName?: string;
+  codAmount?: number;
 }
 
 export interface PostExOperationalCity {
@@ -386,6 +391,11 @@ export class PostExClient {
           orderRefNumber?: string;
           transactionStatus?: string;
           orderDeliveryDate?: string;
+          customerName?: string;
+          customerPhone?: string;
+          deliveryAddress?: string;
+          cityName?: string;
+          invoicePayment?: number;
         };
         trackingNumber?: string;
       }[];
@@ -393,6 +403,8 @@ export class PostExClient {
       orderStatusID: "0",
       fromDate,
       toDate,
+      startDate: fromDate,
+      endDate: toDate,
     });
     if (result.statusCode !== "200") {
       throw new Error(result.statusMessage || "PostEx order list failed.");
@@ -400,18 +412,48 @@ export class PostExClient {
 
     const orders: PostExOrderStatus[] = [];
     for (const entry of result.dist ?? []) {
-      const trackingNumber = entry.trackingResponse?.trackingNumber ?? entry.trackingNumber;
+      const tr = entry.trackingResponse;
+      const trackingNumber = tr?.trackingNumber ?? entry.trackingNumber;
       if (!trackingNumber) continue;
-      const rawStatus = entry.trackingResponse?.transactionStatus ?? "";
+      const rawStatus = tr?.transactionStatus?.trim() ?? "";
+      const status = rawStatus ? normalizePostExOrderStatus(rawStatus) : "booked";
       orders.push({
         trackingNumber,
-        orderRefNumber: entry.trackingResponse?.orderRefNumber ?? "",
-        status: normalizePostExOrderStatus(rawStatus),
+        orderRefNumber: tr?.orderRefNumber ?? "",
+        status,
         statusRaw: rawStatus,
-        deliveryDate: entry.trackingResponse?.orderDeliveryDate ?? null,
+        deliveryDate: tr?.orderDeliveryDate ?? null,
+        customerName: tr?.customerName,
+        customerPhone: tr?.customerPhone,
+        deliveryAddress: tr?.deliveryAddress,
+        cityName: tr?.cityName,
+        codAmount: tr?.invoicePayment,
       });
     }
-    return orders;
+
+    const enriched: PostExOrderStatus[] = [];
+    for (const order of orders) {
+      if (order.statusRaw) {
+        enriched.push(order);
+        continue;
+      }
+      try {
+        const history = await this.track(order.trackingNumber);
+        const last = history.at(-1);
+        if (last?.statusRaw) {
+          enriched.push({
+            ...order,
+            statusRaw: last.statusRaw,
+            status: last.status,
+          });
+        } else {
+          enriched.push(order);
+        }
+      } catch {
+        enriched.push(order);
+      }
+    }
+    return enriched;
   }
 
   /** True query-string GET — plain `?key=value` params, no JSON body (the shape most PostEx GET endpoints actually use). */

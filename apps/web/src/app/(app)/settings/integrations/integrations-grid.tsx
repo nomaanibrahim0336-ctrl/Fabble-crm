@@ -649,11 +649,11 @@ export function IntegrationsGrid({
                       value={formValues.webhook_secret ?? ""}
                       onChange={(e) => setFormValues((prev) => ({ ...prev, webhook_secret: e.target.value }))}
                     />
-                    {appOrigin ? (
-                      <p className="text-xs text-muted-foreground">
-                        Webhook URL: <span className="font-mono text-foreground">{appOrigin}/api/webhooks/postex</span>
-                      </p>
-                    ) : null}
+                    <p className="text-xs text-muted-foreground">
+                      Must match PostEx Integration Guide → Webhook Configuration (header{" "}
+                      <span className="font-mono">X-PostEx-Secret</span>). Required for live status updates from
+                      PostEx.
+                    </p>
                   </div>
                 </>
               ) : (

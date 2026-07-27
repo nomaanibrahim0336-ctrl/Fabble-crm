@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { canTransitionOrderStatus, INVENTORY_COMMITTED_STATUSES, type OrderStatus, type ShipmentStatus } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { getConnectedLeopardsClient, getConnectedPostExClient } from "@fabble/couriers";
+import { getConnectedLeopardsClient, getConnectedPostExClient, reconcilePostExPortalShipments } from "@fabble/couriers";
 import { releaseInventoryOnReturn } from "@/lib/inventory";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
@@ -31,6 +31,7 @@ interface SyncOutcome {
   courier: string;
   scanned: number;
   updated: number;
+  imported?: number;
   error?: string;
 }
 
@@ -140,9 +141,21 @@ export async function POST() {
   const postex = await getConnectedPostExClient(supabase);
   if (postex) {
     try {
-      const statuses = await postex.listOrders(fromDate, toDate);
-      const byCn = new Map(statuses.map((s) => [s.trackingNumber, s]));
-      outcomes.push(await reconcileCourierShipments(supabase, admin, "postex", byCn, check.auth.user.id));
+      const outcome = await reconcilePostExPortalShipments(supabase, admin, postex, {
+        fromDate,
+        toDate,
+        actor: `user:${check.auth.user.id}`,
+        onReleaseCommittedHold: async (orderId) => {
+          await releaseInventoryOnReturn(admin, orderId);
+        },
+      });
+      outcomes.push({
+        courier: "postex",
+        scanned: outcome.scanned,
+        updated: outcome.updated,
+        imported: outcome.imported,
+        error: outcome.error,
+      });
     } catch (err) {
       outcomes.push({
         courier: "postex",
@@ -164,6 +177,7 @@ export async function POST() {
   return NextResponse.json({
     scanned: outcomes.reduce((sum, o) => sum + o.scanned, 0),
     updated: outcomes.reduce((sum, o) => sum + o.updated, 0),
+    imported: outcomes.reduce((sum, o) => sum + (o.imported ?? 0), 0),
     couriers: outcomes,
   });
 }

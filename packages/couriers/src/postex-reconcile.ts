@@ -1,0 +1,297 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  canTransitionOrderStatus,
+  INVENTORY_COMMITTED_STATUSES,
+  type OrderStatus,
+  type ShipmentStatus,
+} from "@fabble/shared";
+
+import type { PostExClient, PostExOrderStatus } from "./postex";
+
+const SHIPMENT_TO_ORDER_STATUS: Partial<Record<ShipmentStatus, OrderStatus>> = {
+  in_transit: "in_transit",
+  out_for_delivery: "out_for_delivery",
+  delivered: "delivered",
+  failed_attempt: "failed_attempt",
+  return_initiated: "returning",
+  returned: "returned",
+  cancelled: "cancelled",
+};
+
+export interface PostExReconcileOutcome {
+  courier: "postex";
+  scanned: number;
+  updated: number;
+  imported: number;
+  error?: string;
+}
+
+function normalizeOrderRef(ref: string): string {
+  return ref.replace(/^#+/, "").trim();
+}
+
+async function findOrderForPostExRef(
+  supabase: SupabaseClient,
+  orderRef: string,
+): Promise<{ id: string; status: OrderStatus } | null> {
+  const base = normalizeOrderRef(orderRef);
+  if (!base) return null;
+  const candidates = [base, `#${base}`, `HUB-${base}`, base.toUpperCase(), `HUB-${base.toUpperCase()}`];
+  for (const orderNumber of candidates) {
+    const { data } = await supabase
+      .from("orders")
+      .select("id, status")
+      .eq("order_number", orderNumber)
+      .maybeSingle<{ id: string; status: OrderStatus }>();
+    if (data) return data;
+  }
+  return null;
+}
+
+async function createOrderForPortalShipment(
+  admin: SupabaseClient,
+  remote: PostExOrderStatus,
+): Promise<{ id: string; status: OrderStatus } | null> {
+  const { data: orderNumber, error: rpcError } = await admin.rpc<string>("generate_order_number");
+  if (rpcError || !orderNumber) return null;
+
+  const shipmentStatus = remote.status;
+  const orderStatus: OrderStatus =
+    shipmentStatus === "cancelled"
+      ? "cancelled"
+      : shipmentStatus === "delivered"
+        ? "delivered"
+        : shipmentStatus === "returned"
+          ? "returned"
+          : shipmentStatus === "in_transit" || shipmentStatus === "out_for_delivery"
+            ? shipmentStatus
+            : "booked";
+
+  const cod = remote.codAmount ?? 0;
+  const { data, error } = await admin
+    .from("orders")
+    .insert({
+      order_number: orderNumber,
+      channel: "manual",
+      status: orderStatus,
+      payment_method: "cod",
+      payment_status: "pending",
+      subtotal: cod,
+      shipping_fee: 0,
+      discount: 0,
+      total: cod,
+      shipping_name: remote.customerName ?? "PostEx portal",
+      shipping_phone: remote.customerPhone ?? null,
+      shipping_address: remote.deliveryAddress ?? null,
+      shipping_city: remote.cityName ?? null,
+    })
+    .select("id, status")
+    .maybeSingle<{ id: string; status: OrderStatus }>();
+  if (error || !data) return null;
+
+  await admin.from("order_timeline").insert({
+    order_id: data.id,
+    event: "postex_portal_order_imported",
+    detail: {
+      tracking_number: remote.trackingNumber,
+      order_ref: remote.orderRefNumber,
+      status_raw: remote.statusRaw,
+    },
+    actor: "system:postex-reconcile",
+  });
+
+  return data;
+}
+
+async function applyShipmentStatusChange(
+  supabase: SupabaseClient,
+  shipment: { id: string; order_id: string; cn_number: string | null; status: ShipmentStatus },
+  remote: PostExOrderStatus,
+  actor: string,
+  onReleaseCommittedHold?: (orderId: string) => Promise<void>,
+): Promise<boolean> {
+  if (remote.status === shipment.status) return false;
+
+  const shipmentUpdate: Record<string, unknown> = {
+    status: remote.status,
+    status_raw: remote.statusRaw || remote.status,
+    last_polled_at: new Date().toISOString(),
+  };
+  if (remote.status === "delivered" && remote.deliveryDate) shipmentUpdate.delivered_at = remote.deliveryDate;
+  if (remote.status === "returned" && remote.deliveryDate) shipmentUpdate.returned_at = remote.deliveryDate;
+
+  const { error: updateError } = await supabase.from("shipments").update(shipmentUpdate).eq("id", shipment.id);
+  if (updateError) return false;
+
+  const { data: order } = await supabase
+    .from("orders")
+    .select("id, status")
+    .eq("id", shipment.order_id)
+    .maybeSingle<{ id: string; status: OrderStatus }>();
+  const targetOrderStatus = SHIPMENT_TO_ORDER_STATUS[remote.status];
+  if (order && targetOrderStatus && canTransitionOrderStatus(order.status, targetOrderStatus)) {
+    await supabase.from("orders").update({ status: targetOrderStatus }).eq("id", order.id);
+    if (targetOrderStatus === "cancelled" && INVENTORY_COMMITTED_STATUSES.includes(order.status) && onReleaseCommittedHold) {
+      await onReleaseCommittedHold(order.id);
+    }
+  }
+
+  await supabase.from("order_timeline").insert({
+    order_id: shipment.order_id,
+    event: remote.status === "cancelled" ? "shipment_cancelled" : "shipment_status_changed",
+    detail: {
+      courier: "postex",
+      cn_number: shipment.cn_number,
+      status: remote.status,
+      status_raw: remote.statusRaw,
+      source: "postex_reconcile",
+    },
+    actor,
+  });
+  return true;
+}
+
+/**
+ * Pulls PostEx order logs for a date range, imports portal-only CNs into
+ * `shipments` (and stub orders when needed), and updates statuses — including
+ * merchant-portal cancellations ("Un-Assigned By Me").
+ */
+export async function reconcilePostExPortalShipments(
+  supabase: SupabaseClient,
+  admin: SupabaseClient,
+  client: PostExClient,
+  opts: {
+    fromDate: string;
+    toDate: string;
+    actor: string;
+    onReleaseCommittedHold?: (orderId: string) => Promise<void>;
+  },
+): Promise<PostExReconcileOutcome> {
+  const remoteOrders = await client.listOrders(opts.fromDate, opts.toDate);
+  const trackingNumbers = remoteOrders.map((o) => o.trackingNumber).filter(Boolean);
+  if (trackingNumbers.length === 0) {
+    return { courier: "postex", scanned: 0, updated: 0, imported: 0 };
+  }
+
+  const { data: existingRows, error: loadError } = await supabase
+    .from("shipments")
+    .select("id, order_id, cn_number, status")
+    .eq("courier", "postex")
+    .in("cn_number", trackingNumbers);
+  if (loadError) {
+    return { courier: "postex", scanned: 0, updated: 0, imported: 0, error: loadError.message };
+  }
+
+  const byCn = new Map(
+    (existingRows ?? []).map((s) => [s.cn_number as string, s as { id: string; order_id: string; cn_number: string | null; status: ShipmentStatus }]),
+  );
+
+  let updated = 0;
+  let imported = 0;
+
+  for (const remote of remoteOrders) {
+    const existing = byCn.get(remote.trackingNumber);
+    if (existing) {
+      const changed = await applyShipmentStatusChange(supabase, existing, remote, opts.actor, opts.onReleaseCommittedHold);
+      if (changed) updated += 1;
+      continue;
+    }
+
+    let order = remote.orderRefNumber ? await findOrderForPostExRef(supabase, remote.orderRefNumber) : null;
+    if (!order) {
+      order = await createOrderForPortalShipment(admin, remote);
+    }
+    if (!order) continue;
+
+    const { error: insertError } = await supabase.from("shipments").insert({
+      order_id: order.id,
+      courier: "postex",
+      cn_number: remote.trackingNumber,
+      cod_amount: remote.codAmount ?? null,
+      pieces: 1,
+      status: remote.status,
+      status_raw: remote.statusRaw || remote.status,
+      last_polled_at: new Date().toISOString(),
+    });
+    if (insertError) continue;
+    imported += 1;
+
+    await supabase.from("order_timeline").insert({
+      order_id: order.id,
+      event: "shipment_booked",
+      detail: {
+        courier: "postex",
+        cn_number: remote.trackingNumber,
+        source: "postex_portal_import",
+        status_raw: remote.statusRaw,
+      },
+      actor: opts.actor,
+    });
+  }
+
+  return {
+    courier: "postex",
+    scanned: remoteOrders.length,
+    updated,
+    imported,
+  };
+}
+
+/** Import or refresh one CN after a webhook when no local row exists yet. */
+export async function reconcileSinglePostExTracking(
+  supabase: SupabaseClient,
+  admin: SupabaseClient,
+  client: PostExClient,
+  trackingNumber: string,
+  actor: string,
+  onReleaseCommittedHold?: (orderId: string) => Promise<void>,
+): Promise<void> {
+  const toDate = new Date().toISOString().slice(0, 10);
+  const fromDate = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const remoteOrders = await client.listOrders(fromDate, toDate);
+  const remote = remoteOrders.find((o) => o.trackingNumber === trackingNumber);
+  if (remote) {
+    await reconcilePostExPortalShipments(supabase, admin, client, {
+      fromDate,
+      toDate,
+      actor,
+      onReleaseCommittedHold,
+    });
+    return;
+  }
+
+  const history = await client.track(trackingNumber);
+  const last = history.at(-1);
+  const statusRaw = last?.statusRaw ?? "";
+  const status = last?.status ?? "booked";
+  const stub: PostExOrderStatus = {
+    trackingNumber,
+    orderRefNumber: "",
+    status,
+    statusRaw,
+    deliveryDate: null,
+  };
+
+  const { data: existing } = await supabase
+    .from("shipments")
+    .select("id, order_id, cn_number, status")
+    .eq("courier", "postex")
+    .eq("cn_number", trackingNumber)
+    .maybeSingle<{ id: string; order_id: string; cn_number: string | null; status: ShipmentStatus }>();
+  if (existing) {
+    await applyShipmentStatusChange(supabase, existing, stub, actor, onReleaseCommittedHold);
+    return;
+  }
+
+  const order = await createOrderForPortalShipment(admin, stub);
+  if (!order) return;
+  await supabase.from("shipments").insert({
+    order_id: order.id,
+    courier: "postex",
+    cn_number: trackingNumber,
+    pieces: 1,
+    status,
+    status_raw: statusRaw || status,
+    last_polled_at: new Date().toISOString(),
+  });
+}

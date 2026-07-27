@@ -93,12 +93,14 @@ export async function POST(request: Request) {
   if (!payload) {
     return responseError("Body must be valid JSON.", 400);
   }
+  if (!payloadLooksLikePostExTracking(payload)) {
+    return responseError("Payload must include a PostEx tracking number or tracking response.", 400);
+  }
   const parsed = webhookBodySchema.safeParse(payload);
   if (!parsed.success) {
-    return responseError(
-      parsed.error.issues.slice(0, 3).map((i) => i.message).join("; ") || "Invalid payload.",
-      400,
-    );
+    log("warn", "postex webhook payload shape unusual, accepting for worker", {
+      issues: parsed.error.issues.slice(0, 3).map((i) => i.message),
+    });
   }
 
   const externalId = bodyHash;
@@ -172,6 +174,16 @@ function parseJson(raw: string): unknown | null {
   } catch {
     return null;
   }
+}
+
+function payloadLooksLikePostExTracking(payload: unknown): boolean {
+  if (!payload || typeof payload !== "object") return false;
+  const root = payload as Record<string, unknown>;
+  if (typeof root.trackingNumber === "string" && root.trackingNumber.trim()) return true;
+  if (root.trackingResponse && typeof root.trackingResponse === "object") return true;
+  if (Array.isArray(root.dist) && root.dist.length > 0) return true;
+  if (Array.isArray(root.data) && root.data.length > 0) return true;
+  return false;
 }
 
 const log = createLogger("api.webhooks.postex");
