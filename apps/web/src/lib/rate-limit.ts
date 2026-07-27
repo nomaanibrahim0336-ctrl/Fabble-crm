@@ -15,7 +15,7 @@
  */
 
 import IORedis from "ioredis";
-import { log } from "@fabble/shared";
+import { buildRedisConnectionOptions, log } from "@fabble/shared";
 
 interface RateLimitGlobal {
   __fabbleRateLimitConnection?: IORedis;
@@ -44,12 +44,15 @@ function getConnection(): IORedis | null {
     return null;
   }
   if (!globalRef.__fabbleRateLimitConnection) {
-    globalRef.__fabbleRateLimitConnection = new IORedis(url, {
-      maxRetriesPerRequest: 1,
-      enableReadyCheck: false,
-      connectTimeout: 2_000,
-      lazyConnect: false,
-    });
+    globalRef.__fabbleRateLimitConnection = new IORedis(
+      url,
+      buildRedisConnectionOptions(url, {
+        maxRetriesPerRequest: 1,
+        enableReadyCheck: false,
+        connectTimeout: 2_000,
+        lazyConnect: false,
+      }),
+    );
     globalRef.__fabbleRateLimitConnection.on("error", (err) => {
       log("error", "rate-limit.redis", err.message);
     });

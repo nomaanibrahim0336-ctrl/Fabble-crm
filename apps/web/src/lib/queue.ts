@@ -17,6 +17,7 @@ import { Queue } from "bullmq";
 import IORedis from "ioredis";
 import {
   AUTOMATION_JOB_OPTIONS,
+  buildRedisConnectionOptions,
   log,
   QUEUE_NAMES,
   type AutomationTriggerJob,
@@ -39,14 +40,17 @@ function getConnection(): IORedis {
     if (!url) {
       throw new Error("Missing required environment variable: REDIS_URL");
     }
-    globalRef.__fabbleQueueConnection = new IORedis(url, {
-      // BullMQ requirement.
-      maxRetriesPerRequest: null,
-      enableReadyCheck: false,
-      // Fail fast inside a request instead of queueing commands forever
-      // when Redis is unreachable.
-      connectTimeout: 5_000,
-    });
+    globalRef.__fabbleQueueConnection = new IORedis(
+      url,
+      buildRedisConnectionOptions(url, {
+        // BullMQ requirement.
+        maxRetriesPerRequest: null,
+        enableReadyCheck: false,
+        // Fail fast inside a request instead of queueing commands forever
+        // when Redis is unreachable.
+        connectTimeout: 5_000,
+      }),
+    );
     globalRef.__fabbleQueueConnection.on("error", (err) => {
       log("error", "queue.redis", err.message);
     });

@@ -13,6 +13,7 @@ export * from "./meta";
 export * from "./orders";
 export * from "./phone";
 export * from "./rbac";
+export * from "./redis";
 export * from "./shipments";
 export * from "./shopify";
 export * from "./whatsapp";
