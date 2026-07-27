@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { getS3ConfigFromEnv, uploadObjectToS3 } from "@/lib/aws/s3";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -16,9 +17,10 @@ const ALLOWED: Record<string, string> = {
 
 /**
  * POST /api/settings/branding/background — owner-only upload of the dashboard
- * background image (multipart form, field `file`). Stores the image in the
- * public `branding` bucket and saves the resulting public URL on the
- * singleton `app_settings` row.
+ * background image (multipart form, field `file`). Stores the image in AWS S3
+ * when `AWS_S3_BUCKET`/`AWS_REGION` are configured, otherwise the public
+ * Supabase Storage `branding` bucket, and saves the resulting public URL on
+ * the singleton `app_settings` row.
  */
 export async function POST(request: Request) {
   const check = await requireRole("integrations.manage");
@@ -43,19 +45,30 @@ export async function POST(request: Request) {
     return apiError(400, "TOO_LARGE", "Background image must be 5 MB or smaller.");
   }
 
-  const supabase = createAdminClient();
   const path = `background-${Date.now()}.${ext}`;
   const bytes = new Uint8Array(await file.arrayBuffer());
 
-  const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, bytes, {
-    contentType: file.type,
-    upsert: true,
-  });
-  if (uploadError) return apiError(500, "UPLOAD_FAILED", uploadError.message);
+  const s3Config = getS3ConfigFromEnv();
+  let backgroundImageUrl: string;
+  if (s3Config) {
+    try {
+      backgroundImageUrl = await uploadObjectToS3(s3Config, `branding/${path}`, bytes, file.type);
+    } catch (err) {
+      return apiError(500, "UPLOAD_FAILED", err instanceof Error ? err.message : "S3 upload failed.");
+    }
+  } else {
+    const supabase = createAdminClient();
+    const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, bytes, {
+      contentType: file.type,
+      upsert: true,
+    });
+    if (uploadError) return apiError(500, "UPLOAD_FAILED", uploadError.message);
 
-  const { data: publicData } = supabase.storage.from(BUCKET).getPublicUrl(path);
-  const backgroundImageUrl = publicData.publicUrl;
+    const { data: publicData } = supabase.storage.from(BUCKET).getPublicUrl(path);
+    backgroundImageUrl = publicData.publicUrl;
+  }
 
+  const supabase = createAdminClient();
   const { error: dbError } = await supabase
     .from("app_settings")
     .update({
