@@ -397,33 +397,162 @@
 }
 
 /* =============================================================================
- * Polaris-inspired surfaces (applied to EVERY theme). Content-first density:
- * flat cards, subtle borders, minimal shadows, no decorative gradients/glows.
- * Theme families still differ via semantic color tokens (--primary, --chart-*).
+ * Dashboard surfaces — KPI tickets carry a hard ticket frame + watermark;
+ * chart/queue cards get a quieter framed treatment. Accents use --chart-*.
  * ========================================================================== */
 
 .stat-card {
-  border: 1px solid hsl(var(--border));
-  background-image: none;
-  background-color: hsl(var(--card));
-  box-shadow: none;
+  --stat-accent: var(--chart-1);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1.5px solid transparent;
+  border-radius: 0.85rem;
+  background:
+    linear-gradient(
+        165deg,
+        hsl(var(--card)) 0%,
+        hsl(var(--card)) 55%,
+        hsl(var(--stat-accent) / 0.07) 100%
+      )
+      padding-box,
+    linear-gradient(
+        135deg,
+        hsl(var(--stat-accent) / 0.95) 0%,
+        hsl(var(--stat-accent) / 0.35) 28%,
+        hsl(var(--border)) 55%,
+        hsl(var(--stat-accent) / 0.55) 100%
+      )
+      border-box;
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.06),
+    inset 0 0 0 1px hsl(var(--stat-accent) / 0.08),
+    0 10px 28px -14px hsl(var(--foreground) / 0.28),
+    0 2px 0 hsl(var(--stat-accent) / 0.18);
   transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease;
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    background 0.2s ease;
+}
+.stat-card[data-accent="sales"] {
+  --stat-accent: var(--chart-1);
+}
+.stat-card[data-accent="fulfillment"] {
+  --stat-accent: var(--chart-3);
+}
+.stat-card[data-accent="support"] {
+  --stat-accent: var(--chart-2);
+}
+.stat-card[data-accent="marketing"] {
+  --stat-accent: var(--chart-4);
+}
+.stat-card[data-accent="critical"] {
+  --stat-accent: var(--chart-5);
 }
 .stat-card:hover {
-  transform: none;
-  background-color: hsl(var(--card));
-  border-color: hsl(var(--foreground) / 0.22);
-  box-shadow: none;
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.08),
+    inset 0 0 0 1px hsl(var(--stat-accent) / 0.14),
+    0 16px 34px -16px hsl(var(--foreground) / 0.34),
+    0 3px 0 hsl(var(--stat-accent) / 0.28);
 }
 
-/* Bare cartoon icons — no bordered chip/box. */
+/* Top accent rail + bottom ticket stub line */
+.stat-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    hsl(var(--stat-accent)) 0%,
+    hsl(var(--stat-accent) / 0.35) 55%,
+    transparent 100%
+  );
+  z-index: 2;
+  pointer-events: none;
+}
+.stat-card::after {
+  content: "";
+  position: absolute;
+  left: 0.9rem;
+  right: 0.9rem;
+  bottom: 0.55rem;
+  height: 0;
+  border-top: 1.5px dashed hsl(var(--stat-accent) / 0.35);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.stat-card-watermark {
+  position: absolute;
+  right: -0.15rem;
+  bottom: 0.15rem;
+  z-index: 0;
+  max-width: 78%;
+  overflow: hidden;
+  font-size: clamp(2.4rem, 4.2vw, 3.35rem);
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 0.85;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: hsl(var(--stat-accent) / 0.11);
+  transform: rotate(-6deg);
+  pointer-events: none;
+  user-select: none;
+}
+.stat-card-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: hsl(var(--stat-accent));
+}
+.stat-card-mark::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 1px;
+  background: hsl(var(--stat-accent));
+  box-shadow: 0 0 0 3px hsl(var(--stat-accent) / 0.18);
+}
+.stat-card-label {
+  color: hsl(var(--muted-foreground));
+  font-weight: 650;
+  letter-spacing: 0.08em;
+}
+.stat-card-value {
+  position: relative;
+  z-index: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  text-shadow: 0 1px 0 hsl(var(--foreground) / 0.08);
+}
+.stat-card-body {
+  position: relative;
+  z-index: 1;
+}
+
+/* Icon sits in a hard accent frame so the ticket reads as a unit. */
 .kpi-icon-tile {
-  --icon-tone: var(--primary);
-  border: none;
-  background: transparent;
-  box-shadow: none;
+  --icon-tone: var(--stat-accent, var(--primary));
+  border: 1px solid hsl(var(--stat-accent) / 0.45);
+  background:
+    linear-gradient(
+      145deg,
+      hsl(var(--stat-accent) / 0.18),
+      hsl(var(--stat-accent) / 0.04)
+    );
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.08),
+    0 4px 10px -6px hsl(var(--stat-accent) / 0.45);
 }
 .kpi-icon-sales {
   --icon-tone: var(--chart-1);
@@ -488,28 +617,66 @@ a:hover .action-caret {
 }
 
 .chart-card {
+  position: relative;
   overflow: hidden;
-  border: 1px solid hsl(var(--border));
-  background: hsl(var(--card));
-  box-shadow: none;
-  transition: border-color 0.15s ease;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+    linear-gradient(
+        135deg,
+        hsl(var(--foreground) / 0.18),
+        hsl(var(--border)) 45%,
+        hsl(var(--primary) / 0.35)
+      )
+      border-box;
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.04),
+    0 8px 22px -14px hsl(var(--foreground) / 0.22);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
 }
 .chart-card:hover {
-  border-color: hsl(var(--foreground) / 0.2);
-  box-shadow: none;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.06),
+    0 14px 28px -16px hsl(var(--foreground) / 0.3);
 }
 .chart-card::before {
-  display: none;
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, hsl(var(--primary) / 0.7), transparent 70%);
+  pointer-events: none;
 }
 .queue-card {
-  border: 1px solid hsl(var(--border));
-  background: hsl(var(--card));
-  box-shadow: none;
-  transition: border-color 0.15s ease;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+    linear-gradient(
+        135deg,
+        hsl(var(--foreground) / 0.16),
+        hsl(var(--border)) 50%,
+        hsl(var(--primary) / 0.28)
+      )
+      border-box;
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.04),
+    0 6px 18px -12px hsl(var(--foreground) / 0.2);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
 }
 .queue-card:hover {
-  border-color: hsl(var(--foreground) / 0.2);
-  box-shadow: none;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.06),
+    0 12px 24px -14px hsl(var(--foreground) / 0.28);
 }
 .queue-card-critical {
   border-left: 3px solid hsl(var(--destructive));
@@ -738,11 +905,18 @@ a:hover .action-caret {
   .animate-fade-in,
   .dash-item,
   .stat-card,
+  .chart-card,
+  .queue-card,
   .hover-lift,
   .nav-link,
   .btn-gradient {
     animation: none !important;
     transition: none !important;
+  }
+  .stat-card:hover,
+  .chart-card:hover,
+  .queue-card:hover {
+    transform: none !important;
   }
   .skeleton-shimmer::after,
   .dashboard-skeleton .animate-pulse::after {

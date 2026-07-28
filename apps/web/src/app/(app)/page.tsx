@@ -661,29 +661,34 @@ interface Trend {
 type AccentKey = "sales" | "fulfillment" | "support" | "marketing" | "critical";
 
 /**
- * KPI category accents — icon tint only (Polaris: no left-border accents on
- * metric cards). Maps to theme chart tokens so every theme family stays coherent.
+ * KPI category accents — drive ticket border/watermark via --stat-accent.
+ * Maps to theme chart tokens so every theme family stays coherent.
  */
-const ACCENT: Record<AccentKey, { chip: string; spark: string }> = {
+const ACCENT: Record<AccentKey, { chip: string; spark: string; mark: string }> = {
   sales: {
     chip: "kpi-icon-sales",
     spark: "hsl(var(--chart-1))",
+    mark: "Sales",
   },
   fulfillment: {
     chip: "kpi-icon-fulfillment",
     spark: "hsl(var(--chart-3))",
+    mark: "Ops",
   },
   support: {
     chip: "kpi-icon-support",
     spark: "hsl(var(--chart-2))",
+    mark: "Inbox",
   },
   marketing: {
     chip: "kpi-icon-marketing",
     spark: "hsl(var(--chart-4))",
+    mark: "Ads",
   },
   critical: {
     chip: "kpi-icon-critical",
     spark: "hsl(var(--chart-5))",
+    mark: "Risk",
   },
 };
 
@@ -698,10 +703,18 @@ interface Kpi {
   scope?: string;
 }
 
-/** A single KPI card: cartoon icon tile, large value, optional trend + sparkline. */
+/** Compact watermark word from a KPI label (e.g. "Revenue (delivered)" → "REVENUE"). */
+function kpiWatermark(label: string): string {
+  const base = label.split("(")[0]?.trim() ?? label;
+  const word = base.split(/\s+/)[0] ?? label;
+  return word.replace(/[^a-zA-Z0-9%]/g, "").slice(0, 10).toUpperCase() || "KPI";
+}
+
+/** A single KPI ticket: framed border, category mark, watermark, optional sparkline. */
 function KpiCard({ kpi }: { kpi: Kpi }) {
   const accent = ACCENT[kpi.accent];
   const hasSpark = (kpi.spark?.length ?? 0) > 1;
+  const watermark = kpiWatermark(kpi.label);
   const sparkTone =
     kpi.accent === "sales"
       ? "sales"
@@ -715,39 +728,52 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
   return (
     <Link
       href={kpi.href}
-      className="block h-full rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      className="block h-full rounded-[0.85rem] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       aria-label={`${kpi.label}: ${kpi.value}${kpi.trend ? `, ${kpi.trend.up ? "up" : "down"} ${Math.abs(kpi.trend.deltaPct).toFixed(0)} percent vs previous period` : ""}`}
       data-dashboard-kpi
       data-kpi-label={kpi.label}
       data-kpi-value={kpi.value}
     >
-      <Card className="stat-card h-full">
-        <CardHeader className="space-y-3 p-4 pb-2">
+      <Card className="stat-card h-full" data-accent={kpi.accent}>
+        <span className="stat-card-watermark" aria-hidden="true">
+          {watermark}
+        </span>
+        <CardHeader className="stat-card-body space-y-3 p-4 pb-3 pt-5">
           <div className="flex items-start justify-between gap-2">
-            <CardDescription className="text-xs font-medium uppercase tracking-wide">
-              {kpi.label}
-            </CardDescription>
-            <span className={cn("kpi-icon-tile flex h-7 w-7 shrink-0 items-center justify-center", accent.chip)}>
+            <div className="min-w-0 space-y-1.5">
+              <span className="stat-card-mark">{accent.mark}</span>
+              <CardDescription className="stat-card-label text-xs uppercase tracking-wide">
+                {kpi.label}
+              </CardDescription>
+            </div>
+            <span
+              className={cn(
+                "kpi-icon-tile flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
+                accent.chip,
+              )}
+            >
               <CartoonIcon name={kpi.icon} size={18} />
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <CardTitle className="text-2xl font-semibold tracking-tight text-foreground">
+            <CardTitle className="stat-card-value text-2xl font-semibold tracking-tight text-foreground">
               {kpi.value}
             </CardTitle>
             {kpi.trend ? <TrendPill trend={kpi.trend} /> : null}
             {kpi.scope ? (
-              <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <span className="rounded-md border border-border/80 bg-muted/70 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                 {kpi.scope}
               </span>
             ) : null}
           </div>
         </CardHeader>
         {hasSpark ? (
-          <CardContent className="px-4 pb-3 pt-0">
+          <CardContent className="stat-card-body px-4 pb-5 pt-0">
             <KpiSparkline id={kpi.label} data={kpi.spark!} tone={sparkTone} />
           </CardContent>
-        ) : null}
+        ) : (
+          <div className="h-3" aria-hidden="true" />
+        )}
       </Card>
     </Link>
   );
