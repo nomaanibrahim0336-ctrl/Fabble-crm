@@ -35,7 +35,7 @@ import {
 } from "./dashboard-data";
 import { DashboardInsightsStrip } from "./dashboard-insights";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
-import { dashboardTileGridClass } from "./dashboard-tile-grid";
+import { dashboardTileGridClass, DASHBOARD_TILE_CARD_CLASS } from "./dashboard-tile-grid";
 import {
   CustomizablePerformanceGrid,
   type PerformanceCardEntry,
@@ -736,7 +736,7 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
       data-kpi-label={kpi.label}
       data-kpi-value={kpi.value}
     >
-      <Card className="stat-card h-full" data-accent={kpi.accent}>
+      <Card className={cn("stat-card", DASHBOARD_TILE_CARD_CLASS)} data-accent={kpi.accent}>
         <span className="stat-card-watermark" aria-hidden="true">
           {watermark}
         </span>
@@ -770,11 +770,11 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
           </div>
         </CardHeader>
         {hasSpark ? (
-          <CardContent className="stat-card-body px-4 pb-5 pt-0">
+          <CardContent className="stat-card-body mt-auto px-4 pb-5 pt-0">
             <KpiSparkline id={kpi.label} data={kpi.spark!} tone={sparkTone} />
           </CardContent>
         ) : (
-          <div className="h-3" aria-hidden="true" />
+          <div className="mt-auto min-h-[3.25rem] shrink-0" aria-hidden="true" />
         )}
       </Card>
     </Link>
@@ -898,7 +898,7 @@ function ActionListCard({
   return (
     <Card
       className={cn(
-        "queue-card overflow-hidden",
+        "queue-card dashboard-tile-card overflow-hidden",
         !isEmpty && urgency === "critical" && "queue-card-critical",
         !isEmpty && urgency === "warning" && "queue-card-warning",
       )}
@@ -931,7 +931,7 @@ function ActionListCard({
       </CardHeader>
       <CardContent className="p-0">
         {isEmpty ? (
-          <div className="flex min-h-[120px] flex-col items-center justify-center gap-2 py-6 text-center">
+          <div className="flex min-h-[10rem] flex-col items-center justify-center gap-2 py-6 text-center">
             <CartoonIcon name="check" size={20} />
             <p className="text-sm text-muted-foreground">{emptyLabel}</p>
           </div>

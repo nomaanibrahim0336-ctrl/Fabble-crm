@@ -689,6 +689,10 @@ a:hover .action-caret {
   border-left: 3px solid hsl(var(--chart-4));
 }
 
+.dashboard-tile-card {
+  min-height: 17.5rem;
+}
+
 .insights-strip {
   border: 1px solid hsl(var(--border));
   border-radius: var(--radius);

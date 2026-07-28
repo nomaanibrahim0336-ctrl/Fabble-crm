@@ -19,6 +19,7 @@ import {
 import { chartTooltipStyle, useChartPalette } from "@/lib/use-chart-palette";
 
 import type { DashboardGranularity } from "./dashboard-range";
+import { DASHBOARD_COMPACT_CHART_HEIGHT } from "./dashboard-tile-grid";
 
 /** Renders a bucket key ("2026-06-19" / "2026-06" / "2026") as a readable label. */
 function formatBucketLabel(value: string, granularity: DashboardGranularity): string {
@@ -97,7 +98,7 @@ function TrendAreaChart({
   compact?: boolean;
 }) {
   const palette = useChartPalette();
-  const chartHeight = height ?? (compact ? 112 : 240);
+  const chartHeight = height ?? (compact ? DASHBOARD_COMPACT_CHART_HEIGHT : 240);
   if (data.length === 0) {
     return <EmptyChart label={emptyLabel} height={chartHeight} />;
   }
@@ -203,7 +204,7 @@ export function RevenueChart({
       yTickFormatter={(value) => (value >= 1000 ? `${Math.round(value / 1000)}k` : `${value}`)}
       previousDataKey="previousRevenue"
       compact={compact}
-      height={compact ? 112 : 320}
+      height={compact ? DASHBOARD_COMPACT_CHART_HEIGHT : 320}
     />
   );
 }
@@ -211,7 +212,7 @@ export function RevenueChart({
 /** Order status distribution — vertical bars by status. */
 export function StatusFunnelChart({ data, compact = false }: { data: FunnelPoint[]; compact?: boolean }) {
   const palette = useChartPalette();
-  const chartHeight = compact ? 120 : 280;
+  const chartHeight = compact ? DASHBOARD_COMPACT_CHART_HEIGHT + 8 : 280;
   if (data.every((d) => d.count === 0)) {
     return <EmptyChart label="No orders in this range." height={chartHeight} />;
   }
@@ -244,7 +245,7 @@ export function StatusFunnelChart({ data, compact = false }: { data: FunnelPoint
 /** Ad spend vs delivered revenue, dual axis (spec 6.1 Row 2). */
 export function SpendRevenueChart({ data, compact = false }: { data: SpendRevenuePoint[]; compact?: boolean }) {
   const palette = useChartPalette();
-  const chartHeight = compact ? 112 : 320;
+  const chartHeight = compact ? DASHBOARD_COMPACT_CHART_HEIGHT : 320;
   if (data.every((d) => d.spend === 0 && d.revenue === 0)) {
     return <EmptyChart label="No ad spend or revenue data for this range." height={chartHeight} />;
   }
@@ -312,7 +313,7 @@ export function SpendRevenueChart({ data, compact = false }: { data: SpendRevenu
 /** Inbound/outbound support volume for Inbox analytics. */
 export function MessageVolumeChart({ data, compact = false }: { data: MessageVolumePoint[]; compact?: boolean }) {
   const palette = useChartPalette();
-  const chartHeight = compact ? 112 : 240;
+  const chartHeight = compact ? DASHBOARD_COMPACT_CHART_HEIGHT : 240;
   if (data.every((point) => point.inbound === 0 && point.outbound === 0)) {
     return <EmptyChart label="No customer messages in this range." height={chartHeight} />;
   }
@@ -417,7 +418,7 @@ export function KpiSparkline({
   const points = data.map((value, index) => ({ index, value }));
   const gradientId = `spark-${id.replace(/[^a-zA-Z0-9]/g, "")}`;
   return (
-    <ResponsiveContainer width="100%" height={36}>
+    <ResponsiveContainer width="100%" height={52}>
       <AreaChart data={points} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">

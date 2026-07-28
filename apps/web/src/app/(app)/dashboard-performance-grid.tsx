@@ -7,7 +7,7 @@ import { CartoonIcon, type CartoonIconName } from "@/components/ui/cartoon-icon"
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-import { dashboardTileGridClass } from "./dashboard-tile-grid";
+import { DASHBOARD_TILE_CARD_CLASS, dashboardTileGridClass } from "./dashboard-tile-grid";
 
 const HIDDEN_STORAGE_KEY = "fabble.dashboard.hiddenPerformance";
 const ORDER_STORAGE_KEY = "fabble.dashboard.performanceOrder";
@@ -87,7 +87,7 @@ function moveItem<T extends { id: string }>(items: T[], fromId: string, toId: st
 
 function PerformanceChartShell({ card }: { card: PerformanceCardEntry }) {
   return (
-    <Card className="stat-card h-full" data-accent={card.accent}>
+    <Card className={cn("stat-card", DASHBOARD_TILE_CARD_CLASS)} data-accent={card.accent}>
       <span className="stat-card-watermark" aria-hidden="true">
         {card.watermark}
       </span>
@@ -95,10 +95,10 @@ function PerformanceChartShell({ card }: { card: PerformanceCardEntry }) {
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
             <span className="stat-card-mark">{card.mark}</span>
-            <CardDescription className="stat-card-label line-clamp-2 text-[11px] normal-case tracking-normal">
+            <CardDescription className="stat-card-label line-clamp-2 text-sm font-semibold normal-case tracking-normal text-foreground">
               {card.label}
             </CardDescription>
-            <p className="line-clamp-2 text-[10px] leading-snug text-muted-foreground">{card.description}</p>
+            <p className="line-clamp-2 text-xs leading-snug text-muted-foreground">{card.description}</p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
             {card.badge ? card.badge : null}
@@ -108,8 +108,10 @@ function PerformanceChartShell({ card }: { card: PerformanceCardEntry }) {
           </div>
         </div>
       </CardHeader>
-      <CardContent className="stat-card-body px-3 pb-4 pt-0">
-        <div className="performance-chart-well rounded-md border border-border/60 bg-muted/10 p-1">{card.node}</div>
+      <CardContent className="stat-card-body flex flex-1 flex-col px-4 pb-4 pt-0">
+        <div className="performance-chart-well flex min-h-[10rem] flex-1 flex-col justify-center rounded-md border border-border/60 bg-muted/10 p-2">
+          {card.node}
+        </div>
       </CardContent>
     </Card>
   );
