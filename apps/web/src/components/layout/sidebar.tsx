@@ -126,8 +126,8 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "app-sidebar relative flex shrink-0 flex-col border-r bg-card text-foreground transition-[width] duration-200 ease-in-out",
-        desktopUnderTopBar ? "h-full min-h-0" : "h-screen",
+        "app-sidebar relative flex shrink-0 flex-col overflow-hidden border-r bg-card text-foreground transition-[width] duration-200 ease-in-out",
+        desktopUnderTopBar ? "h-full min-h-0 self-stretch" : "h-full max-h-full",
         collapsed ? "w-[68px]" : "w-[252px]",
         className,
       )}
