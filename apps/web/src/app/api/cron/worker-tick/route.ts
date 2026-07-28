@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
  * overdue schedules and any queued jobs drain, then idle-shutdown scales
  * back to 0.
  *
+ * Vercel Hobby allows at most one cron per day (`apps/web/vercel.json`: `0 6 * * *` UTC).
  * Secure with `CRON_SECRET` (Vercel Cron sends `Authorization: Bearer …`).
  */
 export async function GET(request: Request) {

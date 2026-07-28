@@ -148,7 +148,7 @@ export function RedisSaverToggle({
         </div>
         <p className="text-xs text-muted-foreground">
           {enabled
-            ? "Worker wakes on new jobs (and every ~15 min for schedules), then sleeps — saves Upstash commands."
+            ? "Worker wakes on new jobs (and once daily for schedules on Hobby), then sleeps — saves Upstash commands."
             : "Automatic wake is off. Turn on to process webhooks/jobs without Sync Now, while sleeping when idle."}
         </p>
         {feedback ? (
