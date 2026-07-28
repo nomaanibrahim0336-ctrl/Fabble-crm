@@ -784,6 +784,33 @@ a:hover .action-caret {
   min-height: 17.5rem;
 }
 
+.dashboard-kpi-tile {
+  min-height: 8.25rem;
+  max-height: 10.5rem;
+  aspect-ratio: auto;
+}
+
+.dashboard-kpi-tile.stat-card::after {
+  display: none;
+}
+
+.dashboard-kpi-tile .stat-card-watermark {
+  font-size: clamp(1.35rem, 2.2vw, 2rem);
+  bottom: 0.35rem;
+  opacity: 0.85;
+}
+
+@media (min-width: 1280px) {
+  .dashboard-kpi-tile {
+    max-height: 11rem;
+  }
+}
+
+.dashboard-featured-tile .dashboard-kpi-tile {
+  min-height: 9.5rem;
+  max-height: 12rem;
+}
+
 /* Top featured pair: wider horizontal tiles, centered mid-stage. */
 .dashboard-featured-stage {
   position: relative;

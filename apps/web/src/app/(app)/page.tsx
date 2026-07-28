@@ -37,7 +37,7 @@ import {
 } from "./dashboard-data";
 import { DashboardInsightsStrip } from "./dashboard-insights";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
-import { DASHBOARD_TILE_CARD_CLASS } from "./dashboard-tile-grid";
+import { DASHBOARD_KPI_TILE_CARD_CLASS, DASHBOARD_TILE_CARD_CLASS } from "./dashboard-tile-grid";
 import { DashboardTopFeaturedRow } from "./dashboard-top-featured-row";
 import {
   CustomizablePerformanceGrid,
@@ -760,29 +760,29 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
       data-kpi-label={kpi.label}
       data-kpi-value={kpi.value}
     >
-      <Card className={cn("stat-card", DASHBOARD_TILE_CARD_CLASS)} data-accent={kpi.accent}>
+      <Card className={cn("stat-card", DASHBOARD_KPI_TILE_CARD_CLASS)} data-accent={kpi.accent}>
         <span className="stat-card-watermark" aria-hidden="true">
           {watermark}
         </span>
-        <CardHeader className="stat-card-body space-y-3 p-4 pb-3 pt-5">
+        <CardHeader className="stat-card-body space-y-2 p-3 pb-1 pt-4 sm:p-4 sm:pb-2 sm:pt-4">
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 space-y-1.5">
+            <div className="min-w-0 flex-1 space-y-1">
               <span className="stat-card-mark">{accent.mark}</span>
-              <CardDescription className="stat-card-label text-xs uppercase tracking-wide">
+              <CardDescription className="stat-card-label text-[11px] uppercase tracking-wide sm:text-xs">
                 {kpi.label}
               </CardDescription>
             </div>
             <span
               className={cn(
-                "kpi-icon-tile flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
+                "kpi-icon-tile flex h-7 w-7 shrink-0 items-center justify-center rounded-md sm:h-8 sm:w-8",
                 accent.chip,
               )}
             >
-              <CartoonIcon name={kpi.icon} size={18} />
+              <CartoonIcon name={kpi.icon} size={16} />
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <CardTitle className="stat-card-value text-2xl font-semibold tracking-tight text-foreground">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <CardTitle className="stat-card-value text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
               {kpi.value}
             </CardTitle>
             {kpi.trend ? <TrendPill trend={kpi.trend} /> : null}
@@ -794,12 +794,10 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
           </div>
         </CardHeader>
         {hasSpark ? (
-          <CardContent className="stat-card-body mt-auto px-4 pb-5 pt-0">
-            <KpiSparkline id={kpi.label} data={kpi.spark!} tone={sparkTone} />
+          <CardContent className="stat-card-body mt-auto px-3 pb-3 pt-0 sm:px-4 sm:pb-4">
+            <KpiSparkline id={kpi.label} data={kpi.spark!} tone={sparkTone} compact />
           </CardContent>
-        ) : (
-          <div className="mt-auto min-h-[3.25rem] shrink-0" aria-hidden="true" />
-        )}
+        ) : null}
       </Card>
     </Link>
   );

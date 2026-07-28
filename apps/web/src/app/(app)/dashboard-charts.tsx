@@ -440,10 +440,12 @@ export function KpiSparkline({
   id,
   data,
   tone = "sales",
+  compact = false,
 }: {
   id: string;
   data: number[];
   tone?: "sales" | "fulfillment" | "support" | "marketing" | "critical";
+  compact?: boolean;
 }) {
   const palette = useChartPalette();
   const stroke =
@@ -459,8 +461,9 @@ export function KpiSparkline({
   if (data.length < 2) return null;
   const points = data.map((value, index) => ({ index, value }));
   const gradientId = `spark-${id.replace(/[^a-zA-Z0-9]/g, "")}`;
+  const chartHeight = compact ? 36 : 52;
   return (
-    <ResponsiveContainer width="100%" height={52}>
+    <ResponsiveContainer width="100%" height={chartHeight}>
       <AreaChart data={points} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
