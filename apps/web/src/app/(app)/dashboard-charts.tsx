@@ -19,7 +19,13 @@ import {
 import { chartTooltipStyle, useChartPalette } from "@/lib/use-chart-palette";
 
 import type { DashboardGranularity } from "./dashboard-range";
-import { DASHBOARD_COMPACT_CHART_HEIGHT } from "./dashboard-tile-grid";
+import { DASHBOARD_COMPACT_CHART_HEIGHT, DASHBOARD_HERO_CHART_HEIGHT } from "./dashboard-tile-grid";
+
+function performanceChartHeight(compact?: boolean, hero?: boolean, fallback = 240): number {
+  if (hero) return DASHBOARD_HERO_CHART_HEIGHT;
+  if (compact) return DASHBOARD_COMPACT_CHART_HEIGHT;
+  return fallback;
+}
 
 /** Renders a bucket key ("2026-06-19" / "2026-06" / "2026") as a readable label. */
 function formatBucketLabel(value: string, granularity: DashboardGranularity): string {
@@ -84,6 +90,7 @@ function TrendAreaChart({
   previousDataKey,
   height = 240,
   compact = false,
+  hero = false,
 }: {
   data: DailySeriesPoint[];
   dataKey: "orders" | "revenue";
@@ -96,9 +103,10 @@ function TrendAreaChart({
   previousDataKey: "previousOrders" | "previousRevenue";
   height?: number;
   compact?: boolean;
+  hero?: boolean;
 }) {
   const palette = useChartPalette();
-  const chartHeight = height ?? (compact ? DASHBOARD_COMPACT_CHART_HEIGHT : 240);
+  const chartHeight = height ?? performanceChartHeight(compact, hero, 240);
   if (data.length === 0) {
     return <EmptyChart label={emptyLabel} height={chartHeight} />;
   }
@@ -161,10 +169,12 @@ export function OrdersChart({
   data,
   granularity,
   compact = false,
+  hero = false,
 }: {
   data: DailySeriesPoint[];
   granularity: DashboardGranularity;
   compact?: boolean;
+  hero?: boolean;
 }) {
   const palette = useChartPalette();
   return (
@@ -177,6 +187,7 @@ export function OrdersChart({
       granularity={granularity}
       previousDataKey="previousOrders"
       compact={compact}
+      hero={hero}
     />
   );
 }
@@ -186,10 +197,12 @@ export function RevenueChart({
   data,
   granularity,
   compact = false,
+  hero = false,
 }: {
   data: DailySeriesPoint[];
   granularity: DashboardGranularity;
   compact?: boolean;
+  hero?: boolean;
 }) {
   const palette = useChartPalette();
   return (
@@ -204,19 +217,32 @@ export function RevenueChart({
       yTickFormatter={(value) => (value >= 1000 ? `${Math.round(value / 1000)}k` : `${value}`)}
       previousDataKey="previousRevenue"
       compact={compact}
-      height={compact ? DASHBOARD_COMPACT_CHART_HEIGHT : 320}
+      hero={hero}
+      height={performanceChartHeight(compact, hero, 320)}
     />
   );
 }
 
 /** Order status distribution — vertical bars by status. */
-export function StatusFunnelChart({ data, compact = false }: { data: FunnelPoint[]; compact?: boolean }) {
+export function StatusFunnelChart({
+  data,
+  compact = false,
+  hero = false,
+}: {
+  data: FunnelPoint[];
+  compact?: boolean;
+  hero?: boolean;
+}) {
   const palette = useChartPalette();
-  const chartHeight = compact ? DASHBOARD_COMPACT_CHART_HEIGHT + 8 : 280;
+  const chartHeight = hero ? DASHBOARD_HERO_CHART_HEIGHT + 16 : compact ? DASHBOARD_COMPACT_CHART_HEIGHT + 8 : 280;
   if (data.every((d) => d.count === 0)) {
     return <EmptyChart label="No orders in this range." height={chartHeight} />;
   }
-  const axisProps = { tick: { fontSize: compact ? 10 : 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
+  const axisProps = {
+    tick: { fontSize: hero ? 11 : compact ? 10 : 11, fill: palette.axis },
+    stroke: palette.axis,
+    tickLine: false as const,
+  };
   return (
     <ResponsiveContainer width="100%" height={chartHeight}>
       <ComposedChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: compact ? 4 : 8 }}>
@@ -225,9 +251,9 @@ export function StatusFunnelChart({ data, compact = false }: { data: FunnelPoint
           type="category"
           dataKey="label"
           interval={0}
-          angle={compact ? -32 : -28}
+          angle={hero ? -24 : compact ? -32 : -28}
           textAnchor="end"
-          height={compact ? 44 : 64}
+          height={hero ? 56 : compact ? 44 : 64}
           {...axisProps}
         />
         <YAxis type="number" allowDecimals={false} width={36} {...axisProps} />
@@ -243,9 +269,17 @@ export function StatusFunnelChart({ data, compact = false }: { data: FunnelPoint
 }
 
 /** Ad spend vs delivered revenue, dual axis (spec 6.1 Row 2). */
-export function SpendRevenueChart({ data, compact = false }: { data: SpendRevenuePoint[]; compact?: boolean }) {
+export function SpendRevenueChart({
+  data,
+  compact = false,
+  hero = false,
+}: {
+  data: SpendRevenuePoint[];
+  compact?: boolean;
+  hero?: boolean;
+}) {
   const palette = useChartPalette();
-  const chartHeight = compact ? DASHBOARD_COMPACT_CHART_HEIGHT : 320;
+  const chartHeight = performanceChartHeight(compact, hero, 320);
   if (data.every((d) => d.spend === 0 && d.revenue === 0)) {
     return <EmptyChart label="No ad spend or revenue data for this range." height={chartHeight} />;
   }
@@ -281,7 +315,7 @@ export function SpendRevenueChart({ data, compact = false }: { data: SpendRevenu
           labelFormatter={(label: string) => formatBucketLabel(label, "day")}
           formatter={(value: number) => `Rs ${value.toLocaleString("en-PK")}`}
         />
-        {!compact ? (
+        {!compact && !hero ? (
           <Legend iconType="circle" iconSize={8} wrapperStyle={{ color: palette.axis }} />
         ) : null}
         <Bar
@@ -311,9 +345,17 @@ export function SpendRevenueChart({ data, compact = false }: { data: SpendRevenu
 }
 
 /** Inbound/outbound support volume for Inbox analytics. */
-export function MessageVolumeChart({ data, compact = false }: { data: MessageVolumePoint[]; compact?: boolean }) {
+export function MessageVolumeChart({
+  data,
+  compact = false,
+  hero = false,
+}: {
+  data: MessageVolumePoint[];
+  compact?: boolean;
+  hero?: boolean;
+}) {
   const palette = useChartPalette();
-  const chartHeight = compact ? DASHBOARD_COMPACT_CHART_HEIGHT : 240;
+  const chartHeight = performanceChartHeight(compact, hero, 240);
   if (data.every((point) => point.inbound === 0 && point.outbound === 0)) {
     return <EmptyChart label="No customer messages in this range." height={chartHeight} />;
   }
@@ -342,7 +384,7 @@ export function MessageVolumeChart({ data, compact = false }: { data: MessageVol
           cursor={{ stroke: palette.cursor, strokeDasharray: "3 3" }}
           labelFormatter={(label: string) => formatBucketLabel(label, "day")}
         />
-        {!compact ? (
+        {!compact && !hero ? (
           <Legend iconType="circle" iconSize={8} wrapperStyle={{ color: palette.axis }} />
         ) : null}
         <Area

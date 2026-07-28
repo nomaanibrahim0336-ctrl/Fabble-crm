@@ -411,6 +411,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
         </Badge>
       ),
       node: <RevenueChart data={deliveredRevenueSeries} granularity={granularity} compact />,
+      spotlightNode: <RevenueChart data={deliveredRevenueSeries} granularity={granularity} hero />,
     },
     {
       id: "order-velocity",
@@ -422,6 +423,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       watermark: "PACE",
       span: "normal",
       node: <OrdersChart data={dailySeries} granularity={granularity} compact />,
+      spotlightNode: <OrdersChart data={dailySeries} granularity={granularity} hero />,
     },
     {
       id: "marketing-efficiency",
@@ -433,6 +435,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       watermark: "ROAS",
       span: "normal",
       node: <SpendRevenueChart data={spendRevenue} compact />,
+      spotlightNode: <SpendRevenueChart data={spendRevenue} hero />,
     },
     {
       id: "conversation-pulse",
@@ -444,6 +447,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       watermark: "CHAT",
       span: "normal",
       node: <MessageVolumeChart data={messageVolume} compact />,
+      spotlightNode: <MessageVolumeChart data={messageVolume} hero />,
     },
     {
       id: "status-distribution",
@@ -455,6 +459,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       watermark: "MIX",
       span: "normal",
       node: <StatusFunnelChart data={funnel} compact />,
+      spotlightNode: <StatusFunnelChart data={funnel} hero />,
     },
   ];
 

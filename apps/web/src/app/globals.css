@@ -670,6 +670,42 @@ a:hover .action-caret {
     transparent 55%
   );
 }
+
+.performance-spotlight {
+  min-height: auto;
+  border-width: 1px;
+  box-shadow: 0 2px 8px hsl(var(--foreground) / 0.06);
+}
+.performance-spotlight::after {
+  display: none;
+}
+.performance-spotlight-watermark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 0;
+  max-width: 90%;
+  overflow: hidden;
+  transform: translate(-50%, -38%) rotate(-4deg);
+  font-size: clamp(3rem, 12vw, 5.5rem);
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 0.85;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: hsl(var(--foreground) / 0.035);
+  pointer-events: none;
+  user-select: none;
+}
+.performance-spotlight-well {
+  min-height: 14rem;
+  background-image: linear-gradient(
+    180deg,
+    hsl(var(--stat-accent) / 0.08) 0%,
+    transparent 48%
+  );
+}
+
 .queue-card {
   border: 1px solid hsl(var(--border));
   background-color: hsl(var(--card));
