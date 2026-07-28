@@ -531,6 +531,8 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
         </div>
       </div>
 
+      {showWorkerBanner ? <DashboardWorkerBanner /> : null}
+
       <CustomizableKpiGrid cards={kpiCards} />
 
       <section className="dash-item space-y-3">
@@ -636,8 +638,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
           </Card>
         </div>
       </section>
-
-      {showWorkerBanner ? <DashboardWorkerBanner /> : null}
     </div>
   );
 }

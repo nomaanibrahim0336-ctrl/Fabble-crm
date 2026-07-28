@@ -11,6 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+import { RedisSaverToggle } from "@/components/redis-saver-control";
 import {
   parseWorkerApiJson,
   WORKER_MODE_LABELS,
@@ -21,9 +22,9 @@ import {
 const MODE_LABELS = WORKER_MODE_LABELS;
 
 const MODE_DESCRIPTIONS: Record<WorkerMode, string> = {
-  auto: "Wakes on new jobs (and every ~15 min for schedules), processes the queue, then sleeps. Recommended for Upstash free tier — nearly zero Redis burn when idle.",
-  manual: "Wakes only when you click Sync Now. After work finishes it sleeps again (~2 min idle). Ultra-low Redis use; jobs wait until you sync.",
-  off: "Never wakes. Jobs stay queued in Redis until you switch to Auto or Manual + Sync Now.",
+  auto: "Same as Redis Saver On — wakes on jobs / cron, sleeps when idle.",
+  manual: "Same as Redis Saver Off — Sync Now only.",
+  off: "Never wakes. Jobs stay queued until you change mode.",
 };
 
 function WorkerStatusBadge({ state }: { state: WorkerState }) {
@@ -132,10 +133,15 @@ export function WorkerControlCard() {
       <CardHeader>
         <CardTitle className="text-lg">Worker Control</CardTitle>
         <CardDescription>
-          Tap a mode to save it and start or stop the ECS worker on AWS automatically.
+          Turn Redis Saver on or off anytime. Advanced mode cards below match the same setting.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Redis Saver</p>
+          <RedisSaverToggle />
+        </div>
+
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm font-medium text-muted-foreground">Status:</span>
           {state ? <WorkerStatusBadge state={state} /> : <Badge variant="secondary">Loading…</Badge>}
@@ -147,7 +153,7 @@ export function WorkerControlCard() {
         </div>
 
         <div className="space-y-3">
-          <p className="text-sm font-medium">Mode</p>
+          <p className="text-sm font-medium">Advanced mode</p>
           <div className="grid gap-2 sm:grid-cols-3">
             {(["auto", "manual", "off"] as WorkerMode[]).map((m) => {
               const active = state?.mode === m;
@@ -166,7 +172,7 @@ export function WorkerControlCard() {
                   ].join(" ")}
                 >
                   <p className="font-medium">{MODE_LABELS[m]}</p>
-                  <p className="mt-1 text-xs text-muted-foreground leading-snug">{MODE_DESCRIPTIONS[m]}</p>
+                  <p className="mt-1 text-xs leading-snug text-muted-foreground">{MODE_DESCRIPTIONS[m]}</p>
                 </button>
               );
             })}
@@ -187,9 +193,7 @@ export function WorkerControlCard() {
         {feedback && (
           <p
             className={
-              feedback.tone === "ok"
-                ? "text-sm text-green-700"
-                : "text-sm text-destructive"
+              feedback.tone === "ok" ? "text-sm text-green-700" : "text-sm text-destructive"
             }
           >
             {feedback.text}
