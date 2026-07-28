@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createLogger, QUEUE_NAMES, WEBHOOK_INGEST_JOB_OPTIONS, webhookIngestJobName, type WebhookIngestJob } from "@fabble/shared";
+import { createLogger, QUEUE_NAMES, webhookIngestJobName, type WebhookIngestJob } from "@fabble/shared";
 
 import { getConnectedPostExCredentials, verifyPostExWebhookSecret } from "@fabble/couriers";
-import { getWebhookIngestQueue } from "@/lib/queue";
+import { enqueueWebhookIngestJob } from "@/lib/queue";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -162,10 +162,7 @@ export async function POST(request: Request) {
 
 async function enqueue(webhookEventId: string): Promise<void> {
   const job: WebhookIngestJob = { webhookEventId, provider: PROVIDER, topic: TOPIC };
-  await getWebhookIngestQueue().add(webhookIngestJobName(PROVIDER, TOPIC), job, {
-    ...WEBHOOK_INGEST_JOB_OPTIONS,
-    jobId: webhookEventId,
-  });
+  await enqueueWebhookIngestJob(webhookIngestJobName(PROVIDER, TOPIC), job);
 }
 
 function parseJson(raw: string): unknown | null {

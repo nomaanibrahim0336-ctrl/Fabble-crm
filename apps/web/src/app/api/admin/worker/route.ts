@@ -125,9 +125,11 @@ export async function POST(request: Request) {
   // Apply scaling side-effect on ECS immediately when mode changes from the dashboard.
   try {
     if (mode === "auto") {
+      // Start once to drain any backlog / register schedulers; idle-shutdown
+      // scales back to 0. Further work wakes via enqueue + cron tick.
       await setWorkerDesiredCount(1);
     } else {
-      // manual + off: stop the service until Sync Now (manual) or Auto is selected.
+      // manual + off: stop until Sync Now (manual) or Auto is selected.
       await setWorkerDesiredCount(0);
     }
   } catch (err) {

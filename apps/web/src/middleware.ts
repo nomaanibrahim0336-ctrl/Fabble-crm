@@ -10,14 +10,15 @@ import { NextResponse, type NextRequest } from "next/server";
  * - Authenticated users visiting /login or /signup are sent to /.
  *
  * Public paths: /login, /signup, the signature-verified webhook
- * receivers (/api/webhooks/*, /api/inbound/*), and the health/readiness
+ * receivers (/api/webhooks/*, /api/inbound/*), the Vercel cron wake tick
+ * (/api/cron/*, secured by CRON_SECRET), and the health/readiness
  * probes (/api/health, /api/ready) a load balancer/orchestrator hits with
  * no session.
  */
 
 const AUTH_PAGES = ["/login", "/signup"];
 const PUBLIC_PAGES = ["/privacy", "/api/health", "/api/ready"];
-const PUBLIC_API_PREFIXES = ["/api/webhooks/", "/api/inbound/"];
+const PUBLIC_API_PREFIXES = ["/api/webhooks/", "/api/inbound/", "/api/cron/"];
 
 function isPublicPath(pathname: string): boolean {
   return (

@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createLogger, QUEUE_NAMES, WEBHOOK_INGEST_JOB_OPTIONS, webhookIngestJobName, type WebhookIngestJob } from "@fabble/shared";
+import { createLogger, QUEUE_NAMES, webhookIngestJobName, type WebhookIngestJob } from "@fabble/shared";
 
 import { getConnectedLeopardsCredentials, verifyLeopardsPushSecret } from "@fabble/couriers";
-import { getWebhookIngestQueue } from "@/lib/queue";
+import { enqueueWebhookIngestJob } from "@/lib/queue";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -171,10 +171,7 @@ export async function POST(request: Request) {
 /** Adds the ingest job; jobId = webhook_events.id makes the add idempotent. */
 async function enqueue(webhookEventId: string): Promise<void> {
   const job: WebhookIngestJob = { webhookEventId, provider: PROVIDER, topic: TOPIC };
-  await getWebhookIngestQueue().add(webhookIngestJobName(PROVIDER, TOPIC), job, {
-    ...WEBHOOK_INGEST_JOB_OPTIONS,
-    jobId: webhookEventId,
-  });
+  await enqueueWebhookIngestJob(webhookIngestJobName(PROVIDER, TOPIC), job);
 }
 
 /** Parses the body as JSON, returning null when it is not a JSON value. */

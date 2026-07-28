@@ -21,9 +21,9 @@ import {
 const MODE_LABELS = WORKER_MODE_LABELS;
 
 const MODE_DESCRIPTIONS: Record<WorkerMode, string> = {
-  auto: "Keeps the worker running 24/7. Prefer Manual on Upstash free tier — idle BullMQ polling burns Redis commands fast.",
-  manual: "Stops the worker until Sync Now. After work finishes it stops again (~2 min idle). Best for Upstash free quota.",
-  off: "Stops the ECS worker. Jobs stay queued in Redis until you choose Auto or Sync Now.",
+  auto: "Wakes on new jobs (and every ~15 min for schedules), processes the queue, then sleeps. Recommended for Upstash free tier — nearly zero Redis burn when idle.",
+  manual: "Wakes only when you click Sync Now. After work finishes it sleeps again (~2 min idle). Ultra-low Redis use; jobs wait until you sync.",
+  off: "Never wakes. Jobs stay queued in Redis until you switch to Auto or Manual + Sync Now.",
 };
 
 function WorkerStatusBadge({ state }: { state: WorkerState }) {

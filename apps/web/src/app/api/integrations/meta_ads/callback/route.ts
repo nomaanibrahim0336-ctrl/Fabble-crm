@@ -8,7 +8,6 @@ import {
   getEncryptionKeyFromEnv,
   MetaAdsClient,
   syncJobName,
-  SYNC_JOB_OPTIONS,
   type SyncJob,
 } from "@fabble/shared";
 
@@ -24,7 +23,7 @@ import {
   verifyStateCookie,
   type MetaEnv,
 } from "@/lib/meta/oauth";
-import { getSyncJobsQueue } from "@/lib/queue";
+import { enqueueSyncJob } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -205,11 +204,7 @@ export async function GET(request: NextRequest) {
   // hiccup must not break the connection itself; the nightly scan will retry.
   try {
     const job: SyncJob = { provider: "meta_ads", integrationId, mode: "insights-sync" };
-    await getSyncJobsQueue().add(
-      syncJobName("meta_ads", "insights-sync"),
-      job,
-      SYNC_JOB_OPTIONS,
-    );
+    await enqueueSyncJob(syncJobName("meta_ads", "insights-sync"), job);
   } catch (error) {
     log("error", "api.integrations.meta-callback", "failed to enqueue initial insights sync", { error: error instanceof Error ? error.message : String(error) });
   }

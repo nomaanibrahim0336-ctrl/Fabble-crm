@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { isProvider, syncJobName, SYNC_JOB_OPTIONS, type SyncJob } from "@fabble/shared";
+import { isProvider, syncJobName, type SyncJob } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { getConnectedLeopardsClient } from "@fabble/couriers";
 import { findIntegrationRow } from "@/lib/integrations";
-import { getSyncJobsQueue } from "@/lib/queue";
+import { enqueueSyncJob } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -97,7 +97,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
   try {
     const mode = SYNC_MODE_BY_PROVIDER[provider] ?? "backfill";
     const job: SyncJob = { provider, integrationId: row.id, mode };
-    await getSyncJobsQueue().add(syncJobName(provider, mode), job, SYNC_JOB_OPTIONS);
+    await enqueueSyncJob(syncJobName(provider, mode), job);
   } catch (queueError) {
     return apiError(
       500,

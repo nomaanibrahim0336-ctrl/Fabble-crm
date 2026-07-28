@@ -17,7 +17,11 @@ vi.mock("@fabble/couriers", () => ({
 }));
 
 const queueAdd = vi.fn();
-vi.mock("@/lib/queue", () => ({ getWebhookIngestQueue: () => ({ add: (...a: unknown[]) => queueAdd(...a) }) }));
+vi.mock("@/lib/queue", () => ({
+  enqueueWebhookIngestJob: (...a: unknown[]) => queueAdd(...a),
+  getWebhookIngestQueue: () => ({ add: (...a: unknown[]) => queueAdd(...a) }),
+}));
+vi.mock("@/lib/worker-wake", () => ({ ensureWorkerAwake: vi.fn(async () => ({ woke: false, reason: "test" })) }));
 
 const { POST } = await import("./route");
 
@@ -115,9 +119,8 @@ describe("POST /api/webhooks/leopards", () => {
     expect(res.status).toBe(202);
     expect(await res.json()).toEqual([{ status: 1, errors: [] }]);
     expect(queueAdd).toHaveBeenCalledTimes(1);
-    const [, job, opts] = queueAdd.mock.calls[0]!;
+    const [, job] = queueAdd.mock.calls[0]!;
     expect(job).toEqual({ webhookEventId: "event-1", provider: "leopards", topic: "status_push" });
-    expect((opts as { jobId: string }).jobId).toBe("event-1");
   });
 
   it("re-enqueues on a duplicate delivery instead of double-processing", async () => {

@@ -1,9 +1,13 @@
 /**
- * Idle-shutdown for manual / sync-now runs.
+ * Idle-shutdown for Auto / Manual runs.
  *
- * Polls queue depth and the dashboard mode in Supabase. When mode is `auto`,
- * never shuts down. When mode is `manual` and queues stay empty for
- * `IDLE_THRESHOLD_MS`, scales ECS to 0 (if configured) and exits.
+ * Polls queue depth and the dashboard mode in Supabase.
+ *
+ * - `off`: shut down immediately (and scale ECS to 0).
+ * - `auto` / `manual`: when queues stay empty for `IDLE_THRESHOLD_MS`,
+ *   scale ECS to 0 and exit. Auto still processes jobs — the web app wakes
+ *   the worker on enqueue (and via the Vercel cron tick). Keeping Auto
+ *   always-on was what burned Upstash free-tier command quota in a day.
  *
  * Poll interval is deliberately coarse: each tick issues several Redis
  * `getJobCounts` calls, and on Upstash free tier those count against the
@@ -30,13 +34,6 @@ export function startIdleShutdown(
   const timer = setInterval(() => {
     void (async () => {
       const mode = await getMode();
-      if (mode === "auto") {
-        if (idleSince !== null) {
-          log("info", "worker.idle-shutdown", "mode is auto — idle timer cleared");
-          idleSince = null;
-        }
-        return;
-      }
       if (mode === "off") {
         clearInterval(timer);
         log("info", "worker.idle-shutdown", "mode is off — shutting down");
@@ -46,6 +43,8 @@ export function startIdleShutdown(
         return;
       }
 
+      // auto + manual both sleep when idle (Upstash thrift). Web wake / Sync Now /
+      // cron bring the service back when work appears.
       await checkAndMaybeShutdown(
         queues,
         () => {
@@ -53,10 +52,11 @@ export function startIdleShutdown(
             idleSince = Date.now();
             log("info", "worker.idle-shutdown", "queues empty — idle timer started", {
               thresholdMs: IDLE_THRESHOLD_MS,
+              mode,
             });
           } else if (Date.now() - idleSince >= IDLE_THRESHOLD_MS) {
             clearInterval(timer);
-            log("info", "worker.idle-shutdown", "idle threshold reached — shutting down");
+            log("info", "worker.idle-shutdown", "idle threshold reached — shutting down", { mode });
             void (async () => {
               await scaleEcsWorkerToZero();
               await onShutdown();

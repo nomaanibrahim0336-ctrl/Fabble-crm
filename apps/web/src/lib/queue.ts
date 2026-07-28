@@ -1,9 +1,13 @@
 /**
  * BullMQ job producer for the web app (spec 3 / 10).
  *
- * The web app (Vercel) and the worker (Railway) are separate services that
+ * The web app (Vercel) and the worker (ECS) are separate services that
  * share one Redis (REDIS_URL). The web app only ever PRODUCES jobs — it adds
  * them to a queue and the worker consumes them. No `Worker` is created here.
+ *
+ * After each enqueue in Auto mode we ask ECS to wake the worker (scale 0→1).
+ * That is how free-tier Upstash stays usable for a month: Redis is idle when
+ * the worker is scaled to zero; jobs still process without clicking Sync Now.
  *
  * Serverless note: module scope survives across invocations of a warm
  * lambda, so the Queue + its ioredis connection are cached on `globalThis`
@@ -20,10 +24,14 @@ import {
   buildRedisConnectionOptions,
   log,
   QUEUE_NAMES,
+  SYNC_JOB_OPTIONS,
+  WEBHOOK_INGEST_JOB_OPTIONS,
   type AutomationTriggerJob,
   type SyncJob,
   type WebhookIngestJob,
 } from "@fabble/shared";
+
+import { ensureWorkerAwake } from "@/lib/worker-wake";
 
 interface QueueGlobal {
   __fabbleQueueConnection?: IORedis;
@@ -58,6 +66,10 @@ function getConnection(): IORedis {
   return globalRef.__fabbleQueueConnection;
 }
 
+function wakeAfterEnqueue(reason: string): void {
+  void ensureWorkerAwake({ reason }).catch(() => undefined);
+}
+
 /** Lazily-created, invocation-spanning producer for `webhook-ingest`. */
 export function getWebhookIngestQueue(): Queue<WebhookIngestJob> {
   if (!globalRef.__fabbleWebhookIngestQueue) {
@@ -90,9 +102,31 @@ export function getAutomationsQueue(): Queue<AutomationTriggerJob> {
 }
 
 /**
+ * Enqueues a webhook-ingest job and wakes the worker in Auto mode.
+ * `jobId` defaults to `webhookEventId` for idempotent redelivery.
+ */
+export async function enqueueWebhookIngestJob(
+  name: string,
+  job: WebhookIngestJob,
+  jobId: string = job.webhookEventId,
+): Promise<void> {
+  await getWebhookIngestQueue().add(name, job, {
+    ...WEBHOOK_INGEST_JOB_OPTIONS,
+    jobId,
+  });
+  wakeAfterEnqueue("webhook-ingest");
+}
+
+/** Enqueues a sync-jobs payload and wakes the worker in Auto mode. */
+export async function enqueueSyncJob(name: string, job: SyncJob): Promise<void> {
+  await getSyncJobsQueue().add(name, job, SYNC_JOB_OPTIONS);
+  wakeAfterEnqueue("sync-jobs");
+}
+
+/**
  * Enqueues an automation trigger (spec 6.8). Failures are logged and
  * swallowed — a Redis hiccup must never fail the order/shipment write that
- * triggered it.
+ * triggered it. Wakes the worker in Auto mode on success.
  */
 export async function enqueueAutomationTrigger(job: AutomationTriggerJob): Promise<void> {
   try {
@@ -111,6 +145,7 @@ export async function enqueueAutomationTrigger(job: AutomationTriggerJob): Promi
       ? `${job.trigger}|resume|${job.ruleId}|${job.entityId}|${job.actionIndex ?? 0}`
       : `${job.trigger}|${job.entityId}`;
     await getAutomationsQueue().add(job.trigger, job, { ...AUTOMATION_JOB_OPTIONS, jobId });
+    wakeAfterEnqueue("automations");
   } catch (error) {
     log("error", "queue.automations", "failed to enqueue automation trigger", {
       trigger: job.trigger,

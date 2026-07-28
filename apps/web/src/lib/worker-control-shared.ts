@@ -11,8 +11,8 @@ export interface WorkerState {
 }
 
 export const WORKER_MODE_LABELS: Record<WorkerMode, string> = {
-  auto: "Auto (Always-on)",
-  manual: "Manual (On-demand)",
+  auto: "Auto (sleep when idle)",
+  manual: "Manual (Sync Now only)",
   off: "Off",
 };
 

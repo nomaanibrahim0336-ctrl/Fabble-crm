@@ -98,7 +98,7 @@ export function DashboardWorkerBanner() {
         </div>
         <p className="text-xs text-amber-900/90 dark:text-amber-200/90">
           {mode === "manual"
-            ? "Jobs run only after Sync Now. The worker stops again when the queue is idle (~2 min)."
+            ? "Jobs wait until Sync Now. The worker sleeps again when the queue is idle (~2 min)."
             : "Worker is off. Queued jobs wait in Redis until you sync or switch to Auto in System Health."}
         </p>
         {feedback ? <p className="text-xs font-medium text-amber-950 dark:text-amber-100">{feedback}</p> : null}

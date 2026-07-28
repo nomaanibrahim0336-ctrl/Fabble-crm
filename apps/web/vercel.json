@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/worker-tick",
+      "schedule": "*/15 * * * *"
+    }
+  ]
+}

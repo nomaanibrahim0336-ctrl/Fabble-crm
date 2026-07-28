@@ -3,12 +3,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   createLogger,
   QUEUE_NAMES,
-  WEBHOOK_INGEST_JOB_OPTIONS,
   webhookIngestJobName,
   type WebhookIngestJob,
 } from "@fabble/shared";
 
-import { getWebhookIngestQueue } from "@/lib/queue";
+import { enqueueWebhookIngestJob } from "@/lib/queue";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -184,10 +183,7 @@ export async function POST(request: NextRequest) {
 
 async function enqueue(webhookEventId: string, topic: string): Promise<void> {
   const job: WebhookIngestJob = { webhookEventId, provider: PROVIDER, topic };
-  await getWebhookIngestQueue().add(webhookIngestJobName(PROVIDER, topic), job, {
-    ...WEBHOOK_INGEST_JOB_OPTIONS,
-    jobId: webhookEventId,
-  });
+  await enqueueWebhookIngestJob(webhookIngestJobName(PROVIDER, topic), job);
 }
 
 /** `sha256=` + HMAC-SHA256(raw body, META_APP_SECRET), timing-safe compare. */

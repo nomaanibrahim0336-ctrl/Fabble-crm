@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { syncJobName, SYNC_JOB_OPTIONS, type SyncJob } from "@fabble/shared";
+import { syncJobName, type SyncJob } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { findIntegrationRow } from "@/lib/integrations";
-import { getSyncJobsQueue } from "@/lib/queue";
+import { enqueueSyncJob } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +26,7 @@ export async function POST() {
 
   try {
     const job: SyncJob = { provider: "meta_ads", integrationId: row.id, mode: "insights-sync" };
-    await getSyncJobsQueue().add(syncJobName("meta_ads", "insights-sync"), job, SYNC_JOB_OPTIONS);
+    await enqueueSyncJob(syncJobName("meta_ads", "insights-sync"), job);
   } catch (queueError) {
     return apiError(500, "QUEUE_ERROR", queueError instanceof Error ? queueError.message : "Failed to enqueue sync job.");
   }

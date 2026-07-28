@@ -5,7 +5,6 @@ import {
   encryptCredentials,
   getEncryptionKeyFromEnv,
   syncJobName,
-  SYNC_JOB_OPTIONS,
   type SyncJob,
 } from "@fabble/shared";
 
@@ -15,7 +14,7 @@ import {
   insertAuditLog,
   toByteaLiteral,
 } from "@/lib/integrations";
-import { getSyncJobsQueue } from "@/lib/queue";
+import { enqueueSyncJob } from "@/lib/queue";
 import { ShopifyAdminClient } from "@/lib/shopify/client";
 import {
   exchangeCodeForToken,
@@ -198,7 +197,7 @@ export async function GET(request: NextRequest) {
   // break the connection itself; the owner can retry via "Sync now".
   try {
     const job: SyncJob = { provider: "shopify", integrationId, mode: "backfill" };
-    await getSyncJobsQueue().add(syncJobName("shopify", "backfill"), job, SYNC_JOB_OPTIONS);
+    await enqueueSyncJob(syncJobName("shopify", "backfill"), job);
   } catch (error) {
     log("error", "api.integrations.shopify-callback", "failed to enqueue initial backfill", { shopDomain, error: (error instanceof Error ? error.message : String(error)) });
   }
