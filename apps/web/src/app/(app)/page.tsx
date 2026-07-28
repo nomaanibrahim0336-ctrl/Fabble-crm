@@ -88,15 +88,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     : "7d";
   const resolvedRange = resolveDateRange(range, searchParams.from, searchParams.to);
   const { fromISO, toISO, fromDate, toDate } = resolvedRange;
-  const monthRange = resolveDateRange("mtd");
-  const {
-    fromISO: monthFromISO,
-    toISO: monthToISO,
-    fromDate: monthFromDate,
-    toDate: monthToDate,
-    label: monthLabel,
-  } = monthRange;
-  const showMonthAnalysis = range !== "mtd";
   const requestedGranularity = searchParams.granularity as DashboardGranularity | undefined;
   const allowedGranularities: DashboardGranularity[] = ["hour", "day", "week", "month", "year"];
   const granularity: DashboardGranularity = resolveTrendGranularity(
@@ -150,9 +141,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     { data: prevOrders },
     { data: prevDeliveredShipments },
     { data: prevAdInsights },
-    { data: monthOrders },
-    { data: monthDeliveredShipments },
-    { data: monthAdInsights },
   ] = await Promise.all([
     getCurrentProfile(),
     supabase
@@ -226,23 +214,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       .eq("level", "campaign")
       .gte("date", prevFromDate)
       .lte("date", prevToDate),
-    supabase
-      .from("orders")
-      .select("id, status, total, created_at")
-      .gte("created_at", monthFromISO)
-      .lt("created_at", monthToISO),
-    supabase
-      .from("shipments")
-      .select("order_id, cod_amount, delivered_at, courier")
-      .eq("status", "delivered")
-      .gte("delivered_at", monthFromISO)
-      .lt("delivered_at", monthToISO),
-    supabase
-      .from("ad_insights_daily")
-      .select("date, spend")
-      .eq("level", "campaign")
-      .gte("date", monthFromDate)
-      .lte("date", monthToDate),
   ]);
 
   const orders = rangeOrders ?? [];
@@ -494,20 +465,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     },
   ];
 
-  const monthOrdersArr = monthOrders ?? [];
-  const monthRevenueDelivered = (monthDeliveredShipments ?? []).reduce((sum, s) => sum + (s.cod_amount ?? 0), 0);
-  const monthAdSpend = (monthAdInsights ?? []).reduce((sum, row) => sum + (row.spend ?? 0), 0);
-  const monthTrueRoas = monthAdSpend > 0 ? monthRevenueDelivered / monthAdSpend : null;
-  const monthDailySeries = buildDailySeries(monthOrdersArr, "day", monthRange);
-  const monthDeliveredRevenueSeries = buildDailySeries(
-    (monthDeliveredShipments ?? [])
-      .filter((shipment) => shipment.delivered_at)
-      .map((shipment) => ({ created_at: shipment.delivered_at!, total: shipment.cod_amount })),
-    "day",
-    monthRange,
-  );
-  const monthFunnel = buildFunnel(monthOrdersArr);
-
   const firstName = auth?.profile.full_name?.trim().split(/\s+/)[0] ?? "there";
   const showWorkerBanner = auth != null && can(auth.profile.role, "integrations.manage");
   const pktHour = (new Date().getUTCHours() + 5) % 24;
@@ -656,21 +613,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       <CustomizableKpiGrid cards={kpiCards} />
 
       <CustomizablePerformanceGrid cards={performanceCards} rangeHint={resolvedRange.label} />
-
-      {showMonthAnalysis ? (
-        <DashboardMonthAnalysis
-          label={monthLabel}
-          fromDate={monthFromDate}
-          toDate={monthToDate}
-          revenueDelivered={monthRevenueDelivered}
-          orderCount={monthOrdersArr.length}
-          adSpend={monthAdSpend}
-          trueRoas={monthTrueRoas}
-          dailySeries={monthDailySeries}
-          deliveredRevenueSeries={monthDeliveredRevenueSeries}
-          funnel={monthFunnel}
-        />
-      ) : null}
 
       <section className="dash-item space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">

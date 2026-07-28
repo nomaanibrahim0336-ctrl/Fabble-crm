@@ -25,7 +25,7 @@ const PRESETS: { value: DashboardRange; label: string; hint: string }[] = [
   { value: "7d", label: "7 days", hint: "7 daily points" },
   { value: "30d", label: "30 days", hint: "30 daily points" },
   { value: "90d", label: "90 days", hint: "90 daily points" },
-  { value: "mtd", label: "This month", hint: "Month to date · daily analysis" },
+  { value: "mtd", label: "This month", hint: "Month to date · same KPIs and charts" },
 ];
 
 const MORE_RANGES: { value: DashboardRange; label: string }[] = [
