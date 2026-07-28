@@ -92,17 +92,17 @@ export function TopBar({
 
   return (
     <>
-      <header className="top-bar relative z-40 flex h-14 shrink-0 items-center border-b bg-card/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-card/90 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2 lg:w-[252px]">
+      <header className="top-bar relative z-40 flex h-14 shrink-0 items-center border-b border-border bg-card px-3 sm:px-4">
+        <div className="flex min-w-0 max-lg:flex-1 items-center gap-2 lg:w-[252px] lg:shrink-0">
           <button
             type="button"
             onClick={onOpenNavigation}
             aria-label="Open navigation"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden"
           >
             <Menu className="h-5 w-5" />
           </button>
-          <Link href="/" className="flex min-w-0 items-center gap-2.5">
+          <Link href="/" className="flex min-w-0 shrink items-center gap-2.5">
             {logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={logoUrl} alt="" className="h-8 w-8 shrink-0 rounded-lg object-contain" />
@@ -116,13 +116,60 @@ export function TopBar({
               <span className="block truncate text-[10px] leading-4 text-muted-foreground">{pageName}</span>
             </span>
           </Link>
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+            <NavControls />
+            <ThemeToggle />
+            <div className="relative" ref={notificationsRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotificationsOpen((value) => !value);
+                  setProfileOpen(false);
+                }}
+                aria-label="Notifications"
+                aria-expanded={notificationsOpen}
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <Bell className="h-4 w-4" />
+                <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-primary ring-2 ring-card" />
+              </button>
+              {notificationsOpen ? (
+                <div className="absolute left-0 top-11 z-50 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border bg-popover shadow-xl sm:left-auto sm:right-0">
+                  <div className="flex items-center justify-between border-b px-4 py-3">
+                    <div>
+                      <p className="text-sm font-semibold">Notifications</p>
+                      <p className="text-xs text-muted-foreground">Workspace activity and alerts</p>
+                    </div>
+                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">Live</span>
+                  </div>
+                  <div className="p-2">
+                    <Link
+                      href="/"
+                      onClick={() => setNotificationsOpen(false)}
+                      className="flex gap-3 rounded-lg p-3 hover:bg-muted"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        <Sparkles className="h-4 w-4" />
+                      </span>
+                      <span>
+                        <span className="block text-sm font-medium">Command queue is ready</span>
+                        <span className="block text-xs leading-relaxed text-muted-foreground">
+                          Review live fulfilment, inbox and stock priorities from your dashboard.
+                        </span>
+                      </span>
+                    </Link>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
         </div>
 
         <div className="flex flex-1 justify-center px-2 sm:px-6">
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            className="group flex h-9 w-full max-w-xl items-center gap-2 rounded-lg border bg-background/80 px-3 text-left text-sm text-muted-foreground shadow-[0_1px_0_rgba(0,0,0,0.03)] transition-colors hover:border-primary/30 hover:bg-background"
+            className="group top-bar-search flex h-9 w-full max-w-xl items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 text-left text-sm text-muted-foreground shadow-none transition-colors hover:border-primary/30 hover:bg-muted/60"
           >
             <Search className="h-4 w-4 shrink-0 transition-colors group-hover:text-primary" />
             <span className="min-w-0 flex-1 truncate">Search or jump to…</span>
@@ -133,53 +180,6 @@ export function TopBar({
         </div>
 
         <div className="flex items-center justify-end gap-1 lg:w-[252px]">
-          <NavControls className="hidden md:flex" />
-          <ThemeToggle />
-
-          <div className="relative" ref={notificationsRef}>
-            <button
-              type="button"
-              onClick={() => {
-                setNotificationsOpen((value) => !value);
-                setProfileOpen(false);
-              }}
-              aria-label="Notifications"
-              aria-expanded={notificationsOpen}
-              className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <Bell className="h-4 w-4" />
-              <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-primary ring-2 ring-card" />
-            </button>
-            {notificationsOpen ? (
-              <div className="absolute right-0 top-11 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border bg-popover shadow-xl">
-                <div className="flex items-center justify-between border-b px-4 py-3">
-                  <div>
-                    <p className="text-sm font-semibold">Notifications</p>
-                    <p className="text-xs text-muted-foreground">Workspace activity and alerts</p>
-                  </div>
-                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">Live</span>
-                </div>
-                <div className="p-2">
-                  <Link
-                    href="/"
-                    onClick={() => setNotificationsOpen(false)}
-                    className="flex gap-3 rounded-lg p-3 hover:bg-muted"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                      <Sparkles className="h-4 w-4" />
-                    </span>
-                    <span>
-                      <span className="block text-sm font-medium">Command queue is ready</span>
-                      <span className="block text-xs leading-relaxed text-muted-foreground">
-                        Review live fulfilment, inbox and stock priorities from your dashboard.
-                      </span>
-                    </span>
-                  </Link>
-                </div>
-              </div>
-            ) : null}
-          </div>
-
           <div className="relative" ref={profileRef}>
             <button
               type="button"

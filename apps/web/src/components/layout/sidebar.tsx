@@ -127,7 +127,7 @@ export function Sidebar({
     <aside
       data-collapsed={collapsed ? "true" : "false"}
       className={cn(
-        "app-sidebar relative flex shrink-0 flex-col overflow-hidden border-r bg-card text-foreground transition-[width] duration-200 ease-in-out",
+        "app-sidebar relative flex shrink-0 flex-col overflow-hidden border-r border-border bg-card text-foreground transition-[width] duration-200 ease-in-out",
         desktopUnderTopBar ? "h-full min-h-0 self-stretch" : "h-full max-h-full",
         collapsed ? "w-[60px]" : "w-[252px]",
         className,
@@ -153,10 +153,10 @@ export function Sidebar({
         {NAV_SECTIONS.map((section, sectionIndex) => (
           <div
             key={section.label}
-            className={cn(sectionIndex > 0 && "mt-4 border-t border-white/15 pt-3")}
+            className={cn(sectionIndex > 0 && "mt-4 border-t border-border pt-3")}
           >
             {!collapsed ? (
-              <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">
+              <p className="sidebar-section-label mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                 {section.label}
               </p>
             ) : null}
@@ -175,7 +175,7 @@ export function Sidebar({
                       className={cn(
                         "nav-link group flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium",
                         collapsed && "justify-center px-0",
-                        isActive ? "nav-link-active" : "text-white/75",
+                        isActive ? "nav-link-active" : "text-muted-foreground",
                       )}
                     >
                       <span className="sidebar-nav-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
@@ -194,7 +194,7 @@ export function Sidebar({
         ))}
       </nav>
 
-      <div className={cn("relative z-[1] space-y-2 border-t border-white/15 p-3", collapsed && "px-2")}>
+      <div className={cn("relative z-[1] space-y-2 border-t border-border p-3", collapsed && "px-2")}>
         {(!SETTINGS_ITEM.capability || can(role, SETTINGS_ITEM.capability)) ? (
           <Link
             href={SETTINGS_ITEM.href}
@@ -203,7 +203,7 @@ export function Sidebar({
             className={cn(
               "nav-link flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium",
               collapsed && "justify-center px-0",
-              pathname.startsWith(SETTINGS_ITEM.href) ? "nav-link-active" : "text-white/75",
+              pathname.startsWith(SETTINGS_ITEM.href) ? "nav-link-active" : "text-muted-foreground",
             )}
           >
             <span className="sidebar-nav-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
@@ -213,13 +213,13 @@ export function Sidebar({
           </Link>
         ) : null}
         {!collapsed ? (
-          <div className="sidebar-account flex items-center gap-2.5 rounded-xl border border-white/15 px-2.5 py-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/25 text-[11px] font-bold text-white ring-1 ring-white/20">
+          <div className="sidebar-account flex items-center gap-2.5 rounded-xl border border-border bg-muted/30 px-2.5 py-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-[11px] font-bold text-foreground ring-1 ring-border">
               {userName.charAt(0).toUpperCase()}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-medium text-white" title={userName}>{userName}</p>
-              <p className="text-[10px] capitalize text-white/55">{role}</p>
+              <p className="truncate text-xs font-medium text-foreground" title={userName}>{userName}</p>
+              <p className="text-[10px] capitalize text-muted-foreground">{role}</p>
             </div>
           </div>
         ) : null}
@@ -227,7 +227,7 @@ export function Sidebar({
           variant="ghost"
           size="sm"
           className={cn(
-            "h-9 w-full gap-2 rounded-lg border border-white/15 text-white/75 hover:bg-white/10 hover:text-white",
+            "h-9 w-full gap-2 rounded-lg border border-border text-muted-foreground hover:bg-muted hover:text-foreground",
             collapsed ? "justify-center px-0" : "justify-start",
           )}
           onClick={handleLogout}
@@ -244,9 +244,9 @@ export function Sidebar({
           onClick={toggleCollapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="sidebar-collapse-toggle absolute -right-3.5 top-4 z-10 flex h-7 w-7 items-center justify-center rounded-full border text-white shadow-lg transition-all hover:scale-105"
+          className="sidebar-collapse-toggle absolute -right-4 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border-2 text-white shadow-lg transition-all hover:scale-105 active:scale-100"
         >
-          {collapsed ? <CaretRightIcon size={14} weight="bold" /> : <CaretLeftIcon size={14} weight="bold" />}
+          {collapsed ? <CaretRightIcon size={16} weight="bold" /> : <CaretLeftIcon size={16} weight="bold" />}
         </button>
       ) : null}
     </aside>
