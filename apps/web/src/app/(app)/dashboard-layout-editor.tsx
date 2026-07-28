@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import GridLayout from "react-grid-layout/legacy";
-import { Check, GripVertical, Maximize2, RotateCcw, SlidersHorizontal, Star } from "lucide-react";
+import { Check, GripVertical, RotateCcw, SlidersHorizontal, Star } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -15,6 +15,7 @@ import {
 import {
   GRID_COLS,
   GRID_LAYOUT_STORAGE_KEY,
+  buildDefaultGridLayout,
   mergeGridLayout,
   readGridLayout,
   WIDGET_SPOTLIGHT,
@@ -87,7 +88,7 @@ function DashboardGridItem({ label, children }: { label?: string; children: Reac
           type="button"
           className="dashboard-drag-handle inline-flex h-7 w-7 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
           aria-label={label ? `Drag ${label}` : "Drag to reposition"}
-          title="Drag to move · corner handles to resize"
+          title="Drag to reposition"
         >
           <GripVertical className="h-4 w-4" />
         </button>
@@ -98,7 +99,6 @@ function DashboardGridItem({ label, children }: { label?: string; children: Reac
         ) : (
           <span className="flex-1" />
         )}
-        <Maximize2 className="mr-1 h-3 w-3 shrink-0 text-muted-foreground/50" aria-hidden />
       </div>
       <div className="min-h-0 flex-1 overflow-auto">{children}</div>
     </div>
@@ -202,10 +202,20 @@ export function DashboardLayoutEditor({
     setLayout(mergeGridLayout(saved, widgetIds, topRowKpiWidgetId));
   }, [mounted, widgetIds.join("|"), topRowKpiWidgetId]);
 
-  const onLayoutChange = useCallback((next: DashboardGridLayoutItem[]) => {
-    setLayout(next);
-    writeGridLayout(next);
-  }, []);
+  const onLayoutChange = useCallback(
+    (next: DashboardGridLayoutItem[]) => {
+      const defaults = buildDefaultGridLayout(widgetIds, topRowKpiWidgetId);
+      const defaultById = new Map(defaults.map((item) => [item.i, item]));
+      const normalized = next.map((item) => {
+        const base = defaultById.get(item.i);
+        if (!base) return item;
+        return { ...base, x: item.x, y: item.y, i: item.i };
+      });
+      setLayout(normalized);
+      writeGridLayout(normalized);
+    },
+    [widgetIds, topRowKpiWidgetId],
+  );
 
   function toggleKpi(id: string) {
     setHiddenKpi((prev) => {
@@ -263,8 +273,8 @@ export function DashboardLayoutEditor({
         <div>
           <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Dashboard canvas</h2>
           <p className="text-[11px] text-muted-foreground">
-            Spotlight + one hero metric on the top row · drag grip to move · stretch edges ·{" "}
-            {rangeHint.toLowerCase()} · saved on this device
+            Spotlight + hero metric on the top row · drag the grip to move · {rangeHint.toLowerCase()} · saved on
+            this device
           </p>
         </div>
         <div className="relative" ref={menuRef}>
@@ -391,7 +401,7 @@ export function DashboardLayoutEditor({
             containerPadding={[0, 0] as const}
             onLayoutChange={(next) => onLayoutChange([...next])}
             draggableHandle=".dashboard-drag-handle"
-            resizeHandles={["se", "sw", "ne", "nw", "e", "w", "s", "n"]}
+            isResizable={false}
             compactType={null}
             preventCollision={false}
           >
