@@ -58,7 +58,7 @@ const THEME_OPTIONS: {
   {
     value: "obsidian-dark",
     label: "Obsidian",
-    description: "Ultra-dark — pitch-black nav (inverts white on hover), absolute-black cards, ambient glow.",
+    description: "Ultra-dark — per-control white hover, hover-only glow, 60px icon rail, mint/coral charts.",
     swatch: "linear-gradient(180deg, #000000 0% 34%, #121212 34% 100%)",
   },
 ];

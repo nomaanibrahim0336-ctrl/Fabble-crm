@@ -405,7 +405,7 @@
     --muted-foreground: 0 0% 52%; /* soft grey secondary */
     --accent: 0 0% 8%;
     --accent-foreground: 0 0% 100%;
-    --destructive: 0 72% 55%;
+    --destructive: 8 62% 58%; /* coral, not pure red */
     --destructive-foreground: 0 0% 100%;
     --border: 0 0% 28%; /* major section dividers — light grey */
     --border-subtle: 0 0% 4%; /* inner grid / minor separation — near black */
@@ -419,10 +419,10 @@
     --accent-glow: 250 42% 28%;
 
     --chart-1: 0 0% 96%;
-    --chart-2: 0 0% 78%;
-    --chart-3: 0 0% 58%;
-    --chart-4: 0 0% 42%;
-    --chart-5: 0 72% 58%;
+    --chart-2: 152 42% 58%; /* mint green — readable on black */
+    --chart-3: 0 0% 62%;
+    --chart-4: 28 70% 58%; /* warm amber */
+    --chart-5: 8 62% 60%; /* coral red — avoid pure primary red */
     --chart-grid: 0 0% 4%;
     --chart-axis: 0 0% 62%;
     --chart-cursor: 0 0% 62%;
@@ -434,9 +434,9 @@
     --chart-funnel-confirming: 0 0% 52%;
     --chart-funnel-confirmed: 0 0% 78%;
     --chart-funnel-packed: 0 0% 88%;
-    --chart-funnel-booked: 0 0% 66%;
-    --chart-funnel-transit: 0 0% 48%;
-    --chart-funnel-delivered: 0 0% 96%;
+    --chart-funnel-booked: 28 70% 58%;
+    --chart-funnel-transit: 28 55% 50%;
+    --chart-funnel-delivered: 152 42% 58%; /* mint */
   }
 }
 
@@ -965,8 +965,11 @@ a:hover .action-caret {
 }
 
 /* =============================================================================
- * Obsidian theme — pitch-black chrome, invert top-bar hover, ambient dark glow,
- * heavily muted sidebar that brightens to white on hover, absolute-black cards.
+ * Obsidian theme refinements:
+ * - Top bar stays pitch-black; only individual controls invert on hover (0.25s)
+ * - Ambient dark glow only on hover/focus (15–20px, ~12% opacity)
+ * - Sidebar: muted idle → white hover; collapsed icon strip (~60px)
+ * - Heavier type + coral/mint chart accents for readability on black
  * ========================================================================== */
 .dark[data-theme-variant="obsidian"] .top-bar {
   background-color: hsl(var(--nav-chrome)) !important;
@@ -974,44 +977,45 @@ a:hover .action-caret {
   border-bottom: 1px solid hsl(var(--border));
   box-shadow: none;
   color: hsl(0 0% 100%);
+}
+.dark[data-theme-variant="obsidian"] .top-bar a,
+.dark[data-theme-variant="obsidian"] .top-bar button {
   transition:
-    background-color 0.35s ease,
-    border-color 0.35s ease,
-    color 0.35s ease;
+    background-color 0.25s ease-in-out,
+    color 0.25s ease-in-out,
+    border-color 0.25s ease-in-out;
 }
-.dark[data-theme-variant="obsidian"] .top-bar:hover {
+.dark[data-theme-variant="obsidian"] .top-bar a:hover,
+.dark[data-theme-variant="obsidian"] .top-bar button:hover {
   background-color: #ffffff !important;
-  border-bottom-color: hsl(0 0% 12%);
-  color: #000000;
+  color: #000000 !important;
+  border-color: hsl(0 0% 82%) !important;
 }
-.dark[data-theme-variant="obsidian"] .top-bar:hover,
-.dark[data-theme-variant="obsidian"] .top-bar:hover .text-foreground,
-.dark[data-theme-variant="obsidian"] .top-bar:hover .text-muted-foreground,
-.dark[data-theme-variant="obsidian"] .top-bar:hover a,
-.dark[data-theme-variant="obsidian"] .top-bar:hover button,
-.dark[data-theme-variant="obsidian"] .top-bar:hover span,
-.dark[data-theme-variant="obsidian"] .top-bar:hover svg {
+.dark[data-theme-variant="obsidian"] .top-bar a:hover .text-foreground,
+.dark[data-theme-variant="obsidian"] .top-bar a:hover .text-muted-foreground,
+.dark[data-theme-variant="obsidian"] .top-bar a:hover span,
+.dark[data-theme-variant="obsidian"] .top-bar a:hover svg,
+.dark[data-theme-variant="obsidian"] .top-bar button:hover .text-foreground,
+.dark[data-theme-variant="obsidian"] .top-bar button:hover .text-muted-foreground,
+.dark[data-theme-variant="obsidian"] .top-bar button:hover span,
+.dark[data-theme-variant="obsidian"] .top-bar button:hover svg,
+.dark[data-theme-variant="obsidian"] .top-bar button:hover kbd {
   color: #000000 !important;
 }
-.dark[data-theme-variant="obsidian"] .top-bar:hover .border,
-.dark[data-theme-variant="obsidian"] .top-bar:hover [class*="border"] {
-  border-color: hsl(0 0% 18%) !important;
+.dark[data-theme-variant="obsidian"] .top-bar button:hover kbd {
+  background-color: hsl(0 0% 90%) !important;
+  border-color: hsl(0 0% 70%) !important;
 }
-.dark[data-theme-variant="obsidian"] .top-bar:hover [class*="bg-background"],
-.dark[data-theme-variant="obsidian"] .top-bar:hover [class*="bg-muted"],
-.dark[data-theme-variant="obsidian"] .top-bar:hover [class*="bg-card"],
-.dark[data-theme-variant="obsidian"] .top-bar:hover button:hover {
-  background-color: hsl(0 0% 92%) !important;
-}
-.dark[data-theme-variant="obsidian"] .top-bar:hover .bg-primary,
-.dark[data-theme-variant="obsidian"] .top-bar:hover [class*="bg-primary"] {
+.dark[data-theme-variant="obsidian"] .top-bar a:hover .bg-primary,
+.dark[data-theme-variant="obsidian"] .top-bar a:hover [class*="bg-primary"] {
   background-color: #000000 !important;
   color: #ffffff !important;
 }
-.dark[data-theme-variant="obsidian"] .top-bar:hover kbd {
-  background-color: hsl(0 0% 90%) !important;
-  color: #000000 !important;
-  border-color: hsl(0 0% 70%) !important;
+/* Keep open menus/popovers dark — do not invert panels with the control. */
+.dark[data-theme-variant="obsidian"] .top-bar .bg-popover,
+.dark[data-theme-variant="obsidian"] .top-bar [class*="bg-popover"] {
+  background-color: hsl(0 0% 2%) !important;
+  color: #ffffff !important;
 }
 
 .dark[data-theme-variant="obsidian"] .app-sidebar {
@@ -1027,17 +1031,18 @@ a:hover .action-caret {
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link {
   border: 1px solid transparent;
   color: hsl(0 0% 36%);
+  font-weight: 500;
   transition:
-    color 0.2s ease,
-    background-color 0.2s ease,
-    border-color 0.2s ease;
+    color 0.25s ease-in-out,
+    background-color 0.25s ease-in-out,
+    border-color 0.25s ease-in-out;
 }
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link .sidebar-nav-icon,
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link .sidebar-nav-glyph {
   color: hsl(0 0% 34%);
   border-color: hsl(0 0% 100% / 0.06);
   background: transparent;
-  transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+  transition: color 0.25s ease-in-out, border-color 0.25s ease-in-out;
 }
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link:hover {
   background: hsl(0 0% 100% / 0.05);
@@ -1065,6 +1070,15 @@ a:hover .action-caret {
   border-color: hsl(0 0% 100% / 0.4);
   color: #ffffff !important;
 }
+/* Collapsed icon strip: high-contrast white glyphs + tooltips via title=. */
+.dark[data-theme-variant="obsidian"] .app-sidebar[data-collapsed="true"] .nav-link .sidebar-nav-icon,
+.dark[data-theme-variant="obsidian"] .app-sidebar[data-collapsed="true"] .nav-link .sidebar-nav-glyph {
+  color: #ffffff !important;
+  border-color: hsl(0 0% 100% / 0.18);
+}
+.dark[data-theme-variant="obsidian"] .app-sidebar[data-collapsed="true"] .nav-link:not(.nav-link-active) {
+  color: #ffffff;
+}
 .dark[data-theme-variant="obsidian"] .app-sidebar p.text-white\/55,
 .dark[data-theme-variant="obsidian"] .app-sidebar .text-white\/55 {
   color: hsl(0 0% 32%) !important;
@@ -1076,10 +1090,11 @@ a:hover .action-caret {
 .dark[data-theme-variant="obsidian"] .sidebar-collapse-toggle {
   background: hsl(0 0% 8%);
   border: 1px solid hsl(var(--border));
-  box-shadow: 0 0 16px -4px hsl(var(--obsidian-glow) / 0.55);
+  box-shadow: none;
   color: #ffffff;
 }
 
+/* Cards: no permanent glow — only hover / focus / active state. */
 .dark[data-theme-variant="obsidian"] .stat-card,
 .dark[data-theme-variant="obsidian"] .chart-card,
 .dark[data-theme-variant="obsidian"] .queue-card,
@@ -1087,10 +1102,10 @@ a:hover .action-caret {
 .dark[data-theme-variant="obsidian"] .rounded-lg.border.bg-card {
   background-color: #000000 !important;
   border-color: hsl(var(--border-subtle)) !important;
-  box-shadow:
-    0 0 0 1px hsl(0 0% 3%),
-    0 0 22px -8px hsl(var(--obsidian-glow) / 0.45),
-    0 0 40px -14px hsl(220 50% 6% / 0.7) !important;
+  box-shadow: none !important;
+  transition:
+    border-color 0.25s ease-in-out,
+    box-shadow 0.25s ease-in-out;
 }
 .dark[data-theme-variant="obsidian"] .stat-card:hover,
 .dark[data-theme-variant="obsidian"] .stat-card:focus-within,
@@ -1101,17 +1116,26 @@ a:hover .action-caret {
 .dark[data-theme-variant="obsidian"] .dashboard-featured-tile:hover .stat-card {
   border-color: hsl(var(--border)) !important;
   box-shadow:
-    0 0 0 1px hsl(0 0% 14%),
-    0 0 28px -4px hsl(var(--obsidian-glow) / 0.7),
-    0 0 52px -10px hsl(220 55% 8% / 0.85) !important;
+    0 0 18px hsl(var(--obsidian-glow) / 0.12),
+    0 0 0 1px hsl(0 0% 12%) !important;
 }
 .dark[data-theme-variant="obsidian"] .stat-card::after {
   border-top-color: hsl(var(--border-subtle));
+}
+.dark[data-theme-variant="obsidian"] main {
+  font-weight: 500;
+}
+.dark[data-theme-variant="obsidian"] .stat-card-label,
+.dark[data-theme-variant="obsidian"] .stat-card-mark,
+.dark[data-theme-variant="obsidian"] .chart-card p,
+.dark[data-theme-variant="obsidian"] .text-muted-foreground {
+  font-weight: 500;
 }
 .dark[data-theme-variant="obsidian"] .stat-card-value,
 .dark[data-theme-variant="obsidian"] .stat-card-body,
 .dark[data-theme-variant="obsidian"] .chart-card {
   color: #ffffff;
+  font-weight: 600;
 }
 .dark[data-theme-variant="obsidian"] .stat-card-watermark {
   color: hsl(0 0% 100% / 0.06);
@@ -1124,9 +1148,12 @@ a:hover .action-caret {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dark[data-theme-variant="obsidian"] .top-bar,
+  .dark[data-theme-variant="obsidian"] .top-bar a,
+  .dark[data-theme-variant="obsidian"] .top-bar button,
   .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link,
-  .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link .sidebar-nav-icon {
+  .dark[data-theme-variant="obsidian"] .stat-card,
+  .dark[data-theme-variant="obsidian"] .chart-card,
+  .dark[data-theme-variant="obsidian"] .queue-card {
     transition: none !important;
   }
 }
