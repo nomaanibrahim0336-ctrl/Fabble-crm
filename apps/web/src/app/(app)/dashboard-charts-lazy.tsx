@@ -21,7 +21,7 @@ export const RevenueChart = dynamic(() => import("./dashboard-charts").then((m) 
 
 export const StatusFunnelChart = dynamic(() => import("./dashboard-charts").then((m) => m.StatusFunnelChart), {
   ssr: false,
-  loading: chartLoading(200),
+  loading: chartLoading(280),
 });
 
 export const SpendRevenueChart = dynamic(() => import("./dashboard-charts").then((m) => m.SpendRevenueChart), {

@@ -188,7 +188,7 @@ export function RevenueChart({ data, granularity }: { data: DailySeriesPoint[]; 
   );
 }
 
-/** Order status funnel new → confirmed → booked → delivered (spec 6.1 Row 2). */
+/** Order status distribution — vertical bars by status. */
 export function StatusFunnelChart({ data }: { data: FunnelPoint[] }) {
   const palette = useChartPalette();
   if (data.every((d) => d.count === 0)) {
@@ -196,13 +196,21 @@ export function StatusFunnelChart({ data }: { data: FunnelPoint[] }) {
   }
   const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
   return (
-    <ResponsiveContainer width="100%" height={200}>
-      <ComposedChart data={data} layout="vertical" margin={{ left: 16 }}>
-        <CartesianGrid horizontal={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
-        <XAxis type="number" allowDecimals={false} {...axisProps} />
-        <YAxis type="category" dataKey="label" width={110} {...axisProps} />
+    <ResponsiveContainer width="100%" height={280}>
+      <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
+        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
+        <XAxis
+          type="category"
+          dataKey="label"
+          interval={0}
+          angle={-28}
+          textAnchor="end"
+          height={64}
+          {...axisProps}
+        />
+        <YAxis type="number" allowDecimals={false} width={36} {...axisProps} />
         <Tooltip contentStyle={chartTooltipStyle(palette)} cursor={{ fill: palette.grid, opacity: 0.18 }} />
-        <Bar dataKey="count" name="Orders" radius={[0, 4, 4, 0]} isAnimationActive={false}>
+        <Bar dataKey="count" name="Orders" radius={[4, 4, 0, 0]} isAnimationActive={false}>
           {data.map((entry) => (
             <Cell key={entry.status} fill={palette.funnel[entry.status] ?? palette.series3} />
           ))}
