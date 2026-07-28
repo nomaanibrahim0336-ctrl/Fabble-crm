@@ -91,6 +91,13 @@ interface SidebarProps {
 
 const SIDEBAR_COLLAPSED_KEY = "fabble_sidebar_collapsed";
 
+function sidebarDisplayName(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.includes("@")) return trimmed;
+  const local = trimmed.split("@")[0]?.replace(/\./g, " ").trim();
+  return local ? local : trimmed;
+}
+
 export function Sidebar({
   userName,
   role,
@@ -156,11 +163,11 @@ export function Sidebar({
             className={cn(sectionIndex > 0 && "mt-4 border-t border-border pt-3")}
           >
             {!collapsed ? (
-              <p className="sidebar-section-label mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              <p className="sidebar-section-label mb-2 px-3 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
                 {section.label}
               </p>
             ) : null}
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               {section.items
                 .filter(({ capability }) => !capability || can(role, capability))
                 .map(({ href, label, icon: Icon }) => {
@@ -173,9 +180,11 @@ export function Sidebar({
                       title={collapsed ? label : undefined}
                       aria-label={collapsed ? label : undefined}
                       className={cn(
-                        "nav-link group flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium",
+                        "nav-link group flex h-10 items-center gap-2.5 rounded-[0.75rem] px-2.5 text-sm",
                         collapsed && "justify-center px-0",
-                        isActive ? "nav-link-active" : "text-muted-foreground",
+                        isActive
+                          ? "nav-link-active text-foreground font-semibold"
+                          : "font-medium text-muted-foreground",
                       )}
                     >
                       <span className="sidebar-nav-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
@@ -201,9 +210,11 @@ export function Sidebar({
             onClick={onNavigate}
             title={collapsed ? SETTINGS_ITEM.label : undefined}
             className={cn(
-              "nav-link flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium",
+              "nav-link flex h-10 items-center gap-2.5 rounded-[0.75rem] px-2.5 text-sm",
               collapsed && "justify-center px-0",
-              pathname.startsWith(SETTINGS_ITEM.href) ? "nav-link-active" : "text-muted-foreground",
+              pathname.startsWith(SETTINGS_ITEM.href)
+                ? "nav-link-active text-foreground font-semibold"
+                : "font-medium text-muted-foreground",
             )}
           >
             <span className="sidebar-nav-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
@@ -213,12 +224,14 @@ export function Sidebar({
           </Link>
         ) : null}
         {!collapsed ? (
-          <div className="sidebar-account flex items-center gap-2.5 rounded-xl border border-border bg-muted/30 px-2.5 py-2.5">
+          <div className="sidebar-account flex items-center gap-2.5 rounded-[0.75rem] border border-border bg-muted/30 px-2.5 py-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-[11px] font-bold text-foreground ring-1 ring-border">
-              {userName.charAt(0).toUpperCase()}
+              {sidebarDisplayName(userName).charAt(0).toUpperCase()}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-medium text-foreground" title={userName}>{userName}</p>
+              <p className="truncate text-xs font-semibold text-foreground" title={userName}>
+                {sidebarDisplayName(userName)}
+              </p>
               <p className="text-[10px] capitalize text-muted-foreground">{role}</p>
             </div>
           </div>
@@ -227,7 +240,7 @@ export function Sidebar({
           variant="ghost"
           size="sm"
           className={cn(
-            "h-9 w-full gap-2 rounded-lg border border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+            "sidebar-logout-btn h-9 w-full gap-2 rounded-[0.75rem] border border-border text-muted-foreground hover:bg-muted hover:text-foreground",
             collapsed ? "justify-center px-0" : "justify-start",
           )}
           onClick={handleLogout}

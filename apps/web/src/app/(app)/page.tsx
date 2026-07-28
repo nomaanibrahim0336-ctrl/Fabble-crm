@@ -760,7 +760,14 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
       data-kpi-label={kpi.label}
       data-kpi-value={kpi.value}
     >
-      <Card className={cn("stat-card", DASHBOARD_KPI_TILE_CARD_CLASS)} data-accent={kpi.accent}>
+      <Card
+        className={cn(
+          "stat-card",
+          DASHBOARD_KPI_TILE_CARD_CLASS,
+          !hasSpark && "dashboard-kpi-tile--compact",
+        )}
+        data-accent={kpi.accent}
+      >
         <span className="stat-card-watermark" aria-hidden="true">
           {watermark}
         </span>

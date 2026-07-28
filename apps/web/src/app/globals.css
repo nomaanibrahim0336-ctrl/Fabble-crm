@@ -795,9 +795,17 @@ a:hover .action-caret {
 }
 
 .dashboard-kpi-tile .stat-card-watermark {
-  font-size: clamp(1.35rem, 2.2vw, 2rem);
-  bottom: 0.35rem;
-  opacity: 0.85;
+  font-size: clamp(1.15rem, 1.9vw, 1.65rem);
+  right: 0.35rem;
+  bottom: 0.45rem;
+  max-width: 62%;
+  line-height: 0.9;
+  opacity: 1;
+}
+
+.dashboard-kpi-tile.dashboard-kpi-tile--compact {
+  min-height: 6.75rem;
+  max-height: 8.5rem;
 }
 
 @media (min-width: 1280px) {
@@ -904,11 +912,26 @@ a:hover .action-caret {
 }
 
 .dark[data-theme-variant="obsidian"] .app-sidebar {
+  --background: 0 0% 0%;
+  --foreground: 0 0% 100%;
+  --card: 0 0% 0%;
+  --card-foreground: 0 0% 100%;
+  --muted: 0 0% 5%;
   --muted-foreground: 0 0% 52%;
+  --secondary: 0 0% 5%;
+  --border: 0 0% 28%;
+  --border-subtle: 0 0% 4%;
+  --accent: 0 0% 8%;
   position: relative;
   isolation: isolate;
-  background-image: none;
+  background-color: #000000 !important;
+  background-image: none !important;
+  box-shadow: none !important;
   border-right: 1px solid hsl(var(--border-subtle)) !important;
+}
+
+.dark[data-theme-variant="obsidian"] .app-sidebar > .border-t {
+  border-color: hsl(var(--border-subtle)) !important;
 }
 
 .dark[data-theme-variant="obsidian"] .top-bar-search {
@@ -923,9 +946,21 @@ a:hover .action-caret {
 }
 
 .dark[data-theme-variant="obsidian"] .sidebar-section-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
   color: hsl(var(--muted-foreground));
   font-weight: 600;
   letter-spacing: 0.08em;
+}
+
+.dark[data-theme-variant="obsidian"] .sidebar-section-label::before {
+  content: "";
+  width: 0.35rem;
+  height: 0.35rem;
+  flex-shrink: 0;
+  border-radius: 1px;
+  background: hsl(var(--chart-1));
 }
 
 /* Polished loading treatment: shimmer without the distracting pulse. */
@@ -977,15 +1012,10 @@ a:hover .action-caret {
   --ring: 0 0% 100%;
 
   isolation: isolate;
-  background-color: hsl(240 5% 6%);
-  background-image:
-    radial-gradient(
-      ellipse 70% 28% at 0% 0%,
-      hsl(var(--primary) / 0.07) 0%,
-      transparent 70%
-    );
-  border-right-color: hsl(0 0% 100% / 0.1);
-  box-shadow: inset -1px 0 0 hsl(0 0% 100% / 0.03);
+  background-color: hsl(var(--nav-chrome, var(--card)));
+  background-image: none;
+  border-right-color: hsl(var(--border));
+  box-shadow: none;
 }
 
 /* Sidebar nav: solid dark targets with visible icon-box borders. */
@@ -1112,10 +1142,20 @@ a:hover .action-caret {
   color: #ffffff !important;
 }
 
+.dark[data-theme-variant="obsidian"] .app-sidebar nav [class*="border-t"] {
+  border-color: hsl(var(--border-subtle)) !important;
+}
+
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link {
-  border: 1px solid transparent;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid hsl(var(--border-subtle)) !important;
+  border-radius: 0.75rem;
+  background-color: #000000 !important;
+  box-shadow: 0 1px 2px hsl(0 0% 100% / 0.06);
   color: hsl(var(--muted-foreground));
-  font-weight: 500;
+  font-weight: 600;
   transition:
     color 0.25s ease-in-out,
     background-color 0.25s ease-in-out,
@@ -1130,10 +1170,12 @@ a:hover .action-caret {
   transition: color 0.25s ease-in-out, border-color 0.25s ease-in-out, background-color 0.25s ease-in-out;
 }
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link:hover {
-  background: #000000;
-  border-color: hsl(var(--border));
+  background-color: #000000 !important;
+  border-color: hsl(var(--border)) !important;
   color: #ffffff !important;
-  box-shadow: 0 0 0 1px hsl(0 0% 12%);
+  box-shadow:
+    0 0 18px hsl(var(--obsidian-glow) / 0.12),
+    0 0 0 1px hsl(0 0% 12%) !important;
 }
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link:hover .sidebar-nav-icon,
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link:hover .sidebar-nav-glyph {
@@ -1141,12 +1183,27 @@ a:hover .action-caret {
   background: hsl(var(--secondary));
   color: #ffffff !important;
 }
+.dark[data-theme-variant="obsidian"] .app-sidebar .nav-link.nav-link-active::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: hsl(var(--chart-1));
+  z-index: 2;
+  pointer-events: none;
+}
 .dark[data-theme-variant="obsidian"] .nav-link-active,
 .dark[data-theme-variant="obsidian"] .nav-link-active:hover {
-  background: #000000 !important;
+  background-color: #000000 !important;
   color: #ffffff !important;
-  box-shadow: inset 0 2px 0 hsl(var(--chart-1));
+  box-shadow: 0 1px 2px hsl(0 0% 100% / 0.06) !important;
+  border-color: hsl(var(--border-subtle)) !important;
+}
+.dark[data-theme-variant="obsidian"] .nav-link-active:hover {
   border-color: hsl(var(--border)) !important;
+  box-shadow:
+    0 0 18px hsl(var(--obsidian-glow) / 0.12),
+    0 0 0 1px hsl(0 0% 12%) !important;
 }
 .dark[data-theme-variant="obsidian"] .nav-link-active .sidebar-nav-icon,
 .dark[data-theme-variant="obsidian"] .nav-link-active .sidebar-nav-glyph,
@@ -1166,8 +1223,32 @@ a:hover .action-caret {
   color: hsl(var(--muted-foreground));
 }
 .dark[data-theme-variant="obsidian"] .sidebar-account {
-  background: hsl(var(--muted));
-  border-color: hsl(var(--border-subtle)) !important;
+  background-color: #000000 !important;
+  border: 1px solid hsl(var(--border-subtle)) !important;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px hsl(0 0% 100% / 0.06);
+}
+
+.dark[data-theme-variant="obsidian"] .app-sidebar .sidebar-logout-btn {
+  background-color: #000000 !important;
+  border: 1px solid hsl(var(--border-subtle)) !important;
+  border-radius: 0.75rem;
+  color: hsl(var(--muted-foreground)) !important;
+  font-weight: 600;
+  box-shadow: 0 1px 2px hsl(0 0% 100% / 0.06);
+  transition:
+    color 0.25s ease-in-out,
+    background-color 0.25s ease-in-out,
+    border-color 0.25s ease-in-out,
+    box-shadow 0.25s ease-in-out;
+}
+.dark[data-theme-variant="obsidian"] .app-sidebar .sidebar-logout-btn:hover {
+  background-color: #000000 !important;
+  border-color: hsl(var(--border)) !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 0 18px hsl(var(--obsidian-glow) / 0.12),
+    0 0 0 1px hsl(0 0% 12%) !important;
 }
 .dark[data-theme-variant="obsidian"] .sidebar-collapse-toggle {
   background: hsl(0 0% 100%);
