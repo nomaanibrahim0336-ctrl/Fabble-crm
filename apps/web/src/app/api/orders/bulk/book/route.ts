@@ -111,14 +111,14 @@ export async function POST(request: Request) {
     claimedOrders.push(order);
   }
 
-  async function releaseClaim(order: ValidOrder): Promise<void> {
+  const releaseClaim = async (order: ValidOrder): Promise<void> => {
     await supabase.from("orders").update({ status: order.status }).eq("id", order.id).eq("status", "booked");
-  }
+  };
 
-  async function finalizeBooking(
+  const finalizeBooking = async (
     order: ValidOrder,
     booking: { cnNumber: string; labelUrl: string | null },
-  ): Promise<void> {
+  ): Promise<void> => {
     const { error: shipmentError } = await supabase.from("shipments").insert({
       order_id: order.id,
       courier,
@@ -179,10 +179,10 @@ export async function POST(request: Request) {
     await enqueueAutomationTrigger({ trigger: "shipment.booked", entityId: order.id });
 
     results.push({ order_id: order.id, ok: true, cn_number: booking.cnNumber });
-  }
+  };
 
   /** Records a failed courier booking to the audit trail (surfaced in System Health). */
-  async function logBookFailure(order: ValidOrder, error: string): Promise<void> {
+  const logBookFailure = async (order: ValidOrder, error: string): Promise<void> => {
     await insertAuditLog(supabase, {
       user_id: actorId,
       action: "courier.book_failed",
@@ -190,7 +190,7 @@ export async function POST(request: Request) {
       entity_id: order.id,
       after: { courier, order_number: order.order_number, error, source: "bulk" },
     });
-  }
+  };
 
   // Leopards supports booking many packets in a single API call
   // (`batchBookPacketsv2`), which is far cheaper than one request per order
