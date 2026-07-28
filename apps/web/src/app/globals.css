@@ -386,56 +386,57 @@
 
   /* Fifth theme family — "Obsidian": premium ultra-dark minimalist. Charcoal
    * workspace, pitch-black navigation chrome, pure white primary text, soft
-   * grey secondary. Structure comes from 1px lines (light grey for major
-   * boundaries, near-black for inner cells) — no drop shadows or gradients.
+   * grey secondary. Nested cards sit at absolute black for layered depth;
+   * structure uses thin lines plus a soft ambient dark glow on focus/hover.
    */
   .dark[data-theme-variant="obsidian"] {
-    --background: 0 0% 8%; /* near-black charcoal workspace */
+    --background: 0 0% 7%; /* near-black charcoal workspace */
     --foreground: 0 0% 100%; /* pure white */
-    --card: 0 0% 10%;
+    --card: 0 0% 0%; /* absolute black nested cards */
     --card-foreground: 0 0% 100%;
-    --card-sheen: 0 0% 10%;
-    --popover: 0 0% 10%;
+    --card-sheen: 0 0% 0%;
+    --popover: 0 0% 2%;
     --popover-foreground: 0 0% 100%;
     --primary: 0 0% 100%;
     --primary-foreground: 0 0% 0%;
-    --secondary: 0 0% 12%;
+    --secondary: 0 0% 5%;
     --secondary-foreground: 0 0% 100%;
-    --muted: 0 0% 12%;
-    --muted-foreground: 0 0% 58%; /* soft grey secondary */
-    --accent: 0 0% 14%;
+    --muted: 0 0% 5%;
+    --muted-foreground: 0 0% 52%; /* soft grey secondary */
+    --accent: 0 0% 8%;
     --accent-foreground: 0 0% 100%;
     --destructive: 0 72% 55%;
     --destructive-foreground: 0 0% 100%;
-    --border: 0 0% 26%; /* major section dividers — light grey */
-    --border-subtle: 0 0% 5%; /* inner grid / minor separation — near black */
-    --input: 0 0% 26%;
-    --ring: 0 0% 72%;
+    --border: 0 0% 28%; /* major section dividers — light grey */
+    --border-subtle: 0 0% 4%; /* inner grid / minor separation — near black */
+    --input: 0 0% 18%;
+    --ring: 0 0% 78%;
     --nav-chrome: 0 0% 0%; /* pitch black top bar + sidebar */
+    --obsidian-glow: 250 42% 16%; /* deep violet ambient glow */
 
     --accent-grad-start: 0 0% 100%;
     --accent-grad-end: 0 0% 100%;
-    --accent-glow: 0 0% 100%;
+    --accent-glow: 250 42% 28%;
 
-    --chart-1: 0 0% 92%;
-    --chart-2: 0 0% 72%;
-    --chart-3: 0 0% 52%;
-    --chart-4: 0 0% 38%;
-    --chart-5: 0 72% 55%;
-    --chart-grid: 0 0% 5%;
-    --chart-axis: 0 0% 58%;
-    --chart-cursor: 0 0% 58%;
-    --chart-previous: 0 0% 42%;
-    --chart-tooltip-bg: 0 0% 10%;
+    --chart-1: 0 0% 96%;
+    --chart-2: 0 0% 78%;
+    --chart-3: 0 0% 58%;
+    --chart-4: 0 0% 42%;
+    --chart-5: 0 72% 58%;
+    --chart-grid: 0 0% 4%;
+    --chart-axis: 0 0% 62%;
+    --chart-cursor: 0 0% 62%;
+    --chart-previous: 0 0% 38%;
+    --chart-tooltip-bg: 0 0% 0%;
     --chart-tooltip-fg: 0 0% 100%;
-    --chart-tooltip-border: 0 0% 26%;
+    --chart-tooltip-border: 0 0% 22%;
     --chart-funnel-new: 0 0% 42%;
     --chart-funnel-confirming: 0 0% 52%;
-    --chart-funnel-confirmed: 0 0% 72%;
-    --chart-funnel-packed: 0 0% 82%;
-    --chart-funnel-booked: 0 0% 62%;
+    --chart-funnel-confirmed: 0 0% 78%;
+    --chart-funnel-packed: 0 0% 88%;
+    --chart-funnel-booked: 0 0% 66%;
     --chart-funnel-transit: 0 0% 48%;
-    --chart-funnel-delivered: 0 0% 92%;
+    --chart-funnel-delivered: 0 0% 96%;
   }
 }
 
@@ -964,19 +965,59 @@ a:hover .action-caret {
 }
 
 /* =============================================================================
- * Obsidian theme — line-based chrome, no elevation shadows.
+ * Obsidian theme — pitch-black chrome, invert top-bar hover, ambient dark glow,
+ * heavily muted sidebar that brightens to white on hover, absolute-black cards.
  * ========================================================================== */
 .dark[data-theme-variant="obsidian"] .top-bar {
   background-color: hsl(var(--nav-chrome)) !important;
   backdrop-filter: none;
   border-bottom: 1px solid hsl(var(--border));
   box-shadow: none;
+  color: hsl(0 0% 100%);
+  transition:
+    background-color 0.35s ease,
+    border-color 0.35s ease,
+    color 0.35s ease;
+}
+.dark[data-theme-variant="obsidian"] .top-bar:hover {
+  background-color: #ffffff !important;
+  border-bottom-color: hsl(0 0% 12%);
+  color: #000000;
+}
+.dark[data-theme-variant="obsidian"] .top-bar:hover,
+.dark[data-theme-variant="obsidian"] .top-bar:hover .text-foreground,
+.dark[data-theme-variant="obsidian"] .top-bar:hover .text-muted-foreground,
+.dark[data-theme-variant="obsidian"] .top-bar:hover a,
+.dark[data-theme-variant="obsidian"] .top-bar:hover button,
+.dark[data-theme-variant="obsidian"] .top-bar:hover span,
+.dark[data-theme-variant="obsidian"] .top-bar:hover svg {
+  color: #000000 !important;
+}
+.dark[data-theme-variant="obsidian"] .top-bar:hover .border,
+.dark[data-theme-variant="obsidian"] .top-bar:hover [class*="border"] {
+  border-color: hsl(0 0% 18%) !important;
+}
+.dark[data-theme-variant="obsidian"] .top-bar:hover [class*="bg-background"],
+.dark[data-theme-variant="obsidian"] .top-bar:hover [class*="bg-muted"],
+.dark[data-theme-variant="obsidian"] .top-bar:hover [class*="bg-card"],
+.dark[data-theme-variant="obsidian"] .top-bar:hover button:hover {
+  background-color: hsl(0 0% 92%) !important;
+}
+.dark[data-theme-variant="obsidian"] .top-bar:hover .bg-primary,
+.dark[data-theme-variant="obsidian"] .top-bar:hover [class*="bg-primary"] {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+.dark[data-theme-variant="obsidian"] .top-bar:hover kbd {
+  background-color: hsl(0 0% 90%) !important;
+  color: #000000 !important;
+  border-color: hsl(0 0% 70%) !important;
 }
 
 .dark[data-theme-variant="obsidian"] .app-sidebar {
   --foreground: 0 0% 100%;
-  --muted-foreground: 0 0% 58%;
-  --border: 0 0% 26%;
+  --muted-foreground: 0 0% 38%;
+  --border: 0 0% 28%;
   background-color: hsl(var(--nav-chrome));
   background-image: none;
   border-right: 1px solid hsl(var(--border));
@@ -985,75 +1026,109 @@ a:hover .action-caret {
 
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link {
   border: 1px solid transparent;
+  color: hsl(0 0% 36%);
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+.dark[data-theme-variant="obsidian"] .app-sidebar .nav-link .sidebar-nav-icon,
+.dark[data-theme-variant="obsidian"] .app-sidebar .nav-link .sidebar-nav-glyph {
+  color: hsl(0 0% 34%);
+  border-color: hsl(0 0% 100% / 0.06);
+  background: transparent;
+  transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link:hover {
-  background: hsl(0 0% 100% / 0.04);
+  background: hsl(0 0% 100% / 0.05);
   border-color: hsl(var(--border));
-  color: hsl(0 0% 100%);
+  color: #ffffff !important;
 }
-.dark[data-theme-variant="obsidian"] .app-sidebar .nav-link:hover .sidebar-nav-icon {
-  border-color: hsl(var(--border));
+.dark[data-theme-variant="obsidian"] .app-sidebar .nav-link:hover .sidebar-nav-icon,
+.dark[data-theme-variant="obsidian"] .app-sidebar .nav-link:hover .sidebar-nav-glyph {
+  border-color: hsl(0 0% 100% / 0.35);
   background: transparent;
+  color: #ffffff !important;
 }
 .dark[data-theme-variant="obsidian"] .nav-link-active,
 .dark[data-theme-variant="obsidian"] .nav-link-active:hover {
-  background: hsl(0 0% 100% / 0.06);
-  color: hsl(0 0% 100%);
+  background: hsl(0 0% 100% / 0.08);
+  color: #ffffff !important;
   box-shadow: none;
   border-color: hsl(var(--border));
 }
 .dark[data-theme-variant="obsidian"] .nav-link-active .sidebar-nav-icon,
-.dark[data-theme-variant="obsidian"] .nav-link-active:hover .sidebar-nav-icon {
+.dark[data-theme-variant="obsidian"] .nav-link-active .sidebar-nav-glyph,
+.dark[data-theme-variant="obsidian"] .nav-link-active:hover .sidebar-nav-icon,
+.dark[data-theme-variant="obsidian"] .nav-link-active:hover .sidebar-nav-glyph {
   background: transparent;
-  border-color: hsl(var(--border));
-  color: hsl(0 0% 100%);
+  border-color: hsl(0 0% 100% / 0.4);
+  color: #ffffff !important;
+}
+.dark[data-theme-variant="obsidian"] .app-sidebar p.text-white\/55,
+.dark[data-theme-variant="obsidian"] .app-sidebar .text-white\/55 {
+  color: hsl(0 0% 32%) !important;
 }
 .dark[data-theme-variant="obsidian"] .sidebar-account {
   background: transparent;
   border-color: hsl(var(--border)) !important;
 }
 .dark[data-theme-variant="obsidian"] .sidebar-collapse-toggle {
-  background: hsl(0 0% 12%);
+  background: hsl(0 0% 8%);
   border: 1px solid hsl(var(--border));
-  box-shadow: none;
+  box-shadow: 0 0 16px -4px hsl(var(--obsidian-glow) / 0.55);
+  color: #ffffff;
 }
 
 .dark[data-theme-variant="obsidian"] .stat-card,
-.dark[data-theme-variant="obsidian"] .stat-card:hover,
 .dark[data-theme-variant="obsidian"] .chart-card,
-.dark[data-theme-variant="obsidian"] .chart-card:hover,
 .dark[data-theme-variant="obsidian"] .queue-card,
-.dark[data-theme-variant="obsidian"] .queue-card:hover,
-.dark[data-theme-variant="obsidian"] .hover-lift:hover {
-  box-shadow: none;
-}
-.dark[data-theme-variant="obsidian"] .stat-card,
-.dark[data-theme-variant="obsidian"] .chart-card,
-.dark[data-theme-variant="obsidian"] .queue-card {
-  border-color: hsl(var(--border-subtle));
+.dark[data-theme-variant="obsidian"] .insights-strip,
+.dark[data-theme-variant="obsidian"] .rounded-lg.border.bg-card {
+  background-color: #000000 !important;
+  border-color: hsl(var(--border-subtle)) !important;
+  box-shadow:
+    0 0 0 1px hsl(0 0% 3%),
+    0 0 22px -8px hsl(var(--obsidian-glow) / 0.45),
+    0 0 40px -14px hsl(220 50% 6% / 0.7) !important;
 }
 .dark[data-theme-variant="obsidian"] .stat-card:hover,
+.dark[data-theme-variant="obsidian"] .stat-card:focus-within,
 .dark[data-theme-variant="obsidian"] .chart-card:hover,
-.dark[data-theme-variant="obsidian"] .queue-card:hover {
-  border-color: hsl(var(--border));
+.dark[data-theme-variant="obsidian"] .chart-card:focus-within,
+.dark[data-theme-variant="obsidian"] .queue-card:hover,
+.dark[data-theme-variant="obsidian"] .queue-card:focus-within,
+.dark[data-theme-variant="obsidian"] .dashboard-featured-tile:hover .stat-card {
+  border-color: hsl(var(--border)) !important;
+  box-shadow:
+    0 0 0 1px hsl(0 0% 14%),
+    0 0 28px -4px hsl(var(--obsidian-glow) / 0.7),
+    0 0 52px -10px hsl(220 55% 8% / 0.85) !important;
 }
 .dark[data-theme-variant="obsidian"] .stat-card::after {
   border-top-color: hsl(var(--border-subtle));
 }
-.dark[data-theme-variant="obsidian"] .insights-strip {
-  background: hsl(var(--card));
-  border-color: hsl(var(--border-subtle));
+.dark[data-theme-variant="obsidian"] .stat-card-value,
+.dark[data-theme-variant="obsidian"] .stat-card-body,
+.dark[data-theme-variant="obsidian"] .chart-card {
+  color: #ffffff;
 }
-
-.dark[data-theme-variant="obsidian"] .rounded-lg.border.bg-card,
-.dark[data-theme-variant="obsidian"] [class*="shadow-"] {
-  box-shadow: none !important;
+.dark[data-theme-variant="obsidian"] .stat-card-watermark {
+  color: hsl(0 0% 100% / 0.06);
 }
 
 .dark[data-theme-variant="obsidian"] button:hover:not(:disabled),
 .dark[data-theme-variant="obsidian"] [role="combobox"]:hover,
 .dark[data-theme-variant="obsidian"] [role="menuitem"]:hover {
   border-color: hsl(var(--border));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dark[data-theme-variant="obsidian"] .top-bar,
+  .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link,
+  .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link .sidebar-nav-icon {
+    transition: none !important;
+  }
 }
 
 /* Primary buttons: flat theme primary (no gradient / lift). */
