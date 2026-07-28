@@ -655,7 +655,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
 
       <CustomizableKpiGrid cards={kpiCards} />
 
-      <CustomizablePerformanceGrid cards={performanceCards} rangeHint={resolvedRange.label} />
+      <CustomizablePerformanceGrid cards={performanceCards} />
 
       {showMonthAnalysis ? (
         <DashboardMonthAnalysis
