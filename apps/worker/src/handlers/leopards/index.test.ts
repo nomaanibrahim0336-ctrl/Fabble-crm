@@ -11,6 +11,8 @@ function builder(result: { data?: unknown; error?: unknown } = { data: null, err
   b.in = vi.fn(self);
   b.insert = vi.fn(self);
   b.update = vi.fn(self);
+  b.order = vi.fn(self);
+  b.limit = vi.fn(self);
   b.maybeSingle = vi.fn(() => Promise.resolve(result));
   b.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
     Promise.resolve(result).then(resolve, reject);
@@ -107,12 +109,24 @@ describe("dispatchLeopardsTopic", () => {
   });
 
   it("ignores a push for an unknown cn_number instead of throwing", async () => {
-    const shipmentSelect = builder({ data: null, error: null });
-    const supabase = makeSupabase({ shipments: [shipmentSelect] });
+    // Handler looks up the shipment, then (on miss) tries getConnectedLeopardsClient
+    // via integrations, then re-looks up the shipment. With no connected client and
+    // still-missing CN, it must continue without throwing.
+    const shipmentSelectMiss = builder({ data: null, error: null });
+    const integrationsSelect = builder({ data: null, error: null });
+    const shipmentSelectMissAgain = builder({ data: null, error: null });
+    const supabase = makeSupabase({
+      shipments: [shipmentSelectMiss, shipmentSelectMissAgain],
+      integrations: [integrationsSelect],
+    });
 
     await expect(
       dispatchLeopardsTopic("status_push", { data: [{ cn_number: "UNKNOWN", status: "dp" }] }, supabase),
     ).resolves.toBeUndefined();
+
+    expect(shipmentSelectMiss.select).toHaveBeenCalled();
+    expect(integrationsSelect.select).toHaveBeenCalled();
+    expect(shipmentSelectMissAgain.select).toHaveBeenCalled();
   });
 
   it("releases the committed-inventory hold once a return completes", async () => {
