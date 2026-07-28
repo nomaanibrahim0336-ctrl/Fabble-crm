@@ -27,6 +27,9 @@ export type ThemeName =
 const THEME_KEY = "theme";
 /** Remembers which blue-family dark variant was last active, so the quick toggle restores "your" flavor of dark instead of always defaulting to Midnight. */
 const LAST_DARK_KEY = "theme_last_dark";
+/** Dispatched on `window` after every successful applyTheme so React UI stays in sync. */
+export const THEME_CHANGE_EVENT = "fabble-theme-change";
+
 const THEME_NAMES: readonly ThemeName[] = [
   "light",
   "dark",
@@ -50,6 +53,22 @@ export function getStoredTheme(): ThemeName {
 
 export function isDarkTheme(theme: ThemeName): boolean {
   return theme === "dark" || theme === "dark-charcoal" || theme === "sunset-dark" || theme === "commerce-dark";
+}
+
+/** Accent family for a theme — used to keep night/day toggles inside the same family. */
+export function getThemeFamily(theme: ThemeName): "blue" | "charcoal" | "sunset" | "commerce" {
+  switch (theme) {
+    case "dark-charcoal":
+      return "charcoal";
+    case "sunset":
+    case "sunset-dark":
+      return "sunset";
+    case "commerce":
+    case "commerce-dark":
+      return "commerce";
+    default:
+      return "blue";
+  }
 }
 
 /** The last blue-family dark variant the user had active, defaulting to Midnight. */
@@ -82,21 +101,62 @@ export function getToggleCounterpart(theme: ThemeName): ThemeName {
   }
 }
 
+/** DOM + localStorage attributes that represent `theme`. Exported for tests. */
+export function resolveThemeDomState(theme: ThemeName): {
+  dark: boolean;
+  variant: "charcoal" | "sunset" | "commerce" | null;
+} {
+  if (theme === "dark-charcoal") return { dark: true, variant: "charcoal" };
+  if (theme === "sunset" || theme === "sunset-dark") {
+    return { dark: isDarkTheme(theme), variant: "sunset" };
+  }
+  if (theme === "commerce" || theme === "commerce-dark") {
+    return { dark: isDarkTheme(theme), variant: "commerce" };
+  }
+  return { dark: isDarkTheme(theme), variant: null };
+}
+
 /** Applies a theme to the document and persists the choice. */
 export function applyTheme(theme: ThemeName): void {
   const root = document.documentElement;
-  root.classList.toggle("dark", isDarkTheme(theme));
-  if (theme === "dark-charcoal") {
-    root.setAttribute("data-theme-variant", "charcoal");
-  } else if (theme === "sunset" || theme === "sunset-dark") {
-    root.setAttribute("data-theme-variant", "sunset");
-  } else if (theme === "commerce" || theme === "commerce-dark") {
-    root.setAttribute("data-theme-variant", "commerce");
+  const { dark, variant } = resolveThemeDomState(theme);
+
+  root.classList.toggle("dark", dark);
+  if (variant) {
+    root.setAttribute("data-theme-variant", variant);
   } else {
     root.removeAttribute("data-theme-variant");
   }
+
   window.localStorage.setItem(THEME_KEY, theme);
   if (theme === "dark" || theme === "dark-charcoal") {
     window.localStorage.setItem(LAST_DARK_KEY, theme);
   }
+
+  window.dispatchEvent(new CustomEvent<ThemeName>(THEME_CHANGE_EVENT, { detail: theme }));
+}
+
+/**
+ * Subscribe to theme changes from applyTheme (same tab) and storage events
+ * (other tabs). Returns an unsubscribe function.
+ */
+export function subscribeTheme(listener: (theme: ThemeName) => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+
+  const onChange = (event: Event) => {
+    const detail = (event as CustomEvent<ThemeName>).detail;
+    listener(isThemeName(detail) ? detail : getStoredTheme());
+  };
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === THEME_KEY || event.key === null) {
+      listener(getStoredTheme());
+    }
+  };
+
+  window.addEventListener(THEME_CHANGE_EVENT, onChange);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(THEME_CHANGE_EVENT, onChange);
+    window.removeEventListener("storage", onStorage);
+  };
 }

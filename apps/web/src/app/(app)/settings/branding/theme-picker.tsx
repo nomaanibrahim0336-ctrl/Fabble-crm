@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { applyTheme, getStoredTheme, type ThemeName } from "@/lib/theme";
+import { applyTheme, getStoredTheme, subscribeTheme, type ThemeName } from "@/lib/theme";
 
 const THEME_OPTIONS: {
   value: ThemeName;
@@ -67,11 +67,12 @@ export function ThemePicker() {
 
   React.useEffect(() => {
     setTheme(getStoredTheme());
+    return subscribeTheme(setTheme);
   }, []);
 
   function select(next: ThemeName) {
-    setTheme(next);
     applyTheme(next);
+    setTheme(next);
   }
 
   return (

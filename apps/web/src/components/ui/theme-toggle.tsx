@@ -4,27 +4,39 @@ import * as React from "react";
 import { Moon, Sun } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { applyTheme, getStoredTheme, getToggleCounterpart, isDarkTheme, type ThemeName } from "@/lib/theme";
+import {
+  applyTheme,
+  getStoredTheme,
+  getToggleCounterpart,
+  isDarkTheme,
+  subscribeTheme,
+  type ThemeName,
+} from "@/lib/theme";
 
 /**
  * Sun/moon switch: flips between light and dark, staying within the
  * current accent family (Sunset ↔ Sunset Dark, Commerce ↔ Commerce Dark,
  * blue restores whichever of Midnight/Charcoal was last active). For the
  * full choice of themes, see Settings → Branding.
+ *
+ * Always reads the live stored theme on click so a picker change cannot leave
+ * this control stuck on a previous family (e.g. forever toggling Sunset).
  */
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = React.useState<ThemeName>("light");
 
   React.useEffect(() => {
     setTheme(getStoredTheme());
+    return subscribeTheme(setTheme);
   }, []);
 
   const isDark = isDarkTheme(theme);
 
   function toggle() {
-    const next = getToggleCounterpart(theme);
-    setTheme(next);
+    const current = getStoredTheme();
+    const next = getToggleCounterpart(current);
     applyTheme(next);
+    setTheme(next);
   }
 
   return (

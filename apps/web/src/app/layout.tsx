@@ -35,7 +35,11 @@ export default function RootLayout({
           // synchronously before any React/module code loads).
           dangerouslySetInnerHTML={{
             __html:
-              "try{var t=localStorage.getItem('theme');var dark=t==='dark'||t==='dark-charcoal'||t==='sunset-dark'||t==='commerce-dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(dark){document.documentElement.classList.add('dark')}if(t==='dark-charcoal'){document.documentElement.setAttribute('data-theme-variant','charcoal')}else if(t==='sunset'||t==='sunset-dark'){document.documentElement.setAttribute('data-theme-variant','sunset')}else if(t==='commerce'||t==='commerce-dark'){document.documentElement.setAttribute('data-theme-variant','commerce')}}catch(e){}",
+              // Keep in sync with resolveThemeDomState / getStoredTheme in @/lib/theme.ts.
+              // Do NOT fall back to prefers-color-scheme when unset — that left the DOM
+              // in .dark while React still thought the theme was "light", so the header
+              // toggle jumped families (often into Sunset) on the first click.
+              "try{var t=localStorage.getItem('theme');var root=document.documentElement;var dark=t==='dark'||t==='dark-charcoal'||t==='sunset-dark'||t==='commerce-dark';root.classList.toggle('dark',dark);if(t==='dark-charcoal'){root.setAttribute('data-theme-variant','charcoal')}else if(t==='sunset'||t==='sunset-dark'){root.setAttribute('data-theme-variant','sunset')}else if(t==='commerce'||t==='commerce-dark'){root.setAttribute('data-theme-variant','commerce')}else{root.removeAttribute('data-theme-variant')}}catch(e){}",
           }}
         />
       </head>
