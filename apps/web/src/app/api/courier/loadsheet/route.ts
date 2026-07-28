@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { getConnectedLeopardsClient, getConnectedPostExClient } from "@fabble/couriers";
+import { sumCodForCnNumbers, type DocumentsCourier } from "@/lib/courier-documents";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -9,15 +10,14 @@ export const dynamic = "force-dynamic";
 const MAX_CN_NUMBERS = 200;
 
 /**
- * POST /api/courier/loadsheet — bundles a batch of CNs into a load sheet
- * (the manifest handed to the courier's pickup rider).
+ * POST /api/courier/loadsheet — document #2: batch pickup performa / load
+ * sheet (manifest + COD summary for the rider). Document #1 (airway bills
+ * behind the flyer) is POST /api/courier/airway-bills.
  *
  * Body: `{ cn_numbers: string[], courier?: "leopards" | "postex", courier_name?: string, courier_code?: string, pickup_address?: string }`.
  *
- * Leopards (default): returns `{ load_sheet_id }` JSON; fetch the printable
- * PDF from `/api/courier/loadsheet/:id`. PostEx's `generate-load-sheet`
- * returns the PDF body directly with no separate ID — that case responds
- * with `application/pdf` immediately instead of JSON.
+ * Leopards: returns `{ load_sheet_id, history_id }`; PDF via GET /api/courier/loadsheet/:id.
+ * PostEx: returns the PDF immediately and records history without an external id.
  */
 export async function POST(request: Request) {
   const check = await requireRole("orders.write");
@@ -32,23 +32,35 @@ export async function POST(request: Request) {
     return apiError(400, "TOO_MANY_CN", `A load sheet can include at most ${MAX_CN_NUMBERS} consignments.`);
   }
 
+  const courier: DocumentsCourier = body?.courier === "postex" ? "postex" : "leopards";
+  const cleaned = [...new Set((cnNumbers as string[]).map((cn) => cn.trim()).filter(Boolean))];
   const supabase = createClient();
+  const totalCod = await sumCodForCnNumbers(supabase, courier, cleaned);
+  const profileId = check.auth.profile.id;
 
-  if (body?.courier === "postex") {
+  if (courier === "postex") {
     const postex = await getConnectedPostExClient(supabase);
     if (!postex) {
       return apiError(503, "COURIER_UNAVAILABLE", "PostEx is not connected. Connect it in Settings → Integrations.");
     }
     try {
-      const pdf = await postex.generateLoadSheetPdf(
-        cnNumbers as string[],
-        typeof body?.pickup_address === "string" && body.pickup_address.trim() ? body.pickup_address.trim() : undefined,
-      );
+      const pickup =
+        typeof body?.pickup_address === "string" && body.pickup_address.trim() ? body.pickup_address.trim() : undefined;
+      const pdf = await postex.generateLoadSheetPdf(cleaned, pickup);
       await supabase
         .from("shipments")
         .update({ loadsheet_generated_at: new Date().toISOString() })
         .eq("courier", "postex")
-        .in("cn_number", cnNumbers as string[]);
+        .in("cn_number", cleaned);
+      await supabase.from("courier_load_sheets").insert({
+        courier: "postex",
+        external_id: null,
+        cn_numbers: cleaned,
+        shipment_count: cleaned.length,
+        total_cod: totalCod,
+        pickup_address: pickup ?? null,
+        created_by: profileId,
+      });
       return new Response(pdf, {
         headers: {
           "Content-Type": "application/pdf",
@@ -65,22 +77,34 @@ export async function POST(request: Request) {
     return apiError(503, "COURIER_UNAVAILABLE", "Leopards is not connected. Connect it in Settings → Integrations.");
   }
 
+  const riderName = typeof body?.courier_name === "string" ? body.courier_name.trim() : "";
+  const riderCode = typeof body?.courier_code === "string" ? body.courier_code.trim() : "";
+  if (!riderName || !riderCode) {
+    return apiError(400, "INVALID_BODY", "Leopards requires courier_name and courier_code (pickup rider).");
+  }
+
   try {
-    const loadSheetId = await leopards.generateLoadSheet(
-      cnNumbers as string[],
-      typeof body?.courier_name === "string" ? body.courier_name : "self",
-      typeof body?.courier_code === "string" ? body.courier_code : "self",
-    );
-    // Stamp every bundled shipment so "Find shipments by date range" (Load
-    // Sheets tab) stops surfacing it in future searches — without this, a
-    // CN that's already on a printed manifest kept reappearing every time
-    // the same date range was searched again.
+    const loadSheetId = await leopards.generateLoadSheet(cleaned, riderName, riderCode);
     await supabase
       .from("shipments")
       .update({ loadsheet_generated_at: new Date().toISOString() })
       .eq("courier", "leopards")
-      .in("cn_number", cnNumbers as string[]);
-    return NextResponse.json({ load_sheet_id: loadSheetId });
+      .in("cn_number", cleaned);
+    const { data: history } = await supabase
+      .from("courier_load_sheets")
+      .insert({
+        courier: "leopards",
+        external_id: loadSheetId,
+        cn_numbers: cleaned,
+        shipment_count: cleaned.length,
+        total_cod: totalCod,
+        rider_name: riderName,
+        rider_code: riderCode,
+        created_by: profileId,
+      })
+      .select("id")
+      .maybeSingle();
+    return NextResponse.json({ load_sheet_id: loadSheetId, history_id: history?.id ?? null });
   } catch (err) {
     return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Failed to generate load sheet.");
   }

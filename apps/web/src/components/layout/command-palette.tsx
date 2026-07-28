@@ -38,7 +38,7 @@ const COMMANDS: CommandItem[] = [
   { label: "Inventory", description: "Products, variants and stock", href: "/inventory", group: "Navigate", icon: Boxes },
   { label: "Inbox", description: "Conversations across all channels", href: "/inbox", group: "Navigate", icon: Headphones },
   { label: "Meta Ads", description: "Campaign performance and spend", href: "/ads", group: "Navigate", icon: Megaphone },
-  { label: "Courier", description: "Shipments, tracking and settlements", href: "/courier", group: "Navigate", icon: Truck },
+  { label: "Courier", description: "Shipments, airway bills, load sheets", href: "/courier?tab=loadsheets", group: "Navigate", icon: Truck },
   { label: "Automations", description: "Rules and workflow automation", href: "/automations", group: "Navigate", icon: Workflow },
   { label: "Create order", description: "Start a new manual order", href: "/orders/new", group: "Quick actions", icon: PackagePlus, keywords: "new sale" },
   { label: "Open conversations", description: "Jump to active customer conversations", href: "/inbox?status=open", group: "Quick actions", icon: MessageSquareText },

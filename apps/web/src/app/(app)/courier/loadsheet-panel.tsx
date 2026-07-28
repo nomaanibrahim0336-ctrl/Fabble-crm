@@ -21,25 +21,51 @@ interface PendingPickupShipment {
   bookingDate: string;
 }
 
+interface HistoryRow {
+  id: string;
+  courier: "leopards" | "postex";
+  externalId: string | null;
+  cnNumbers: string[];
+  shipmentCount: number;
+  totalCod: number;
+  riderName: string | null;
+  riderCode: string | null;
+  pickupAddress: string | null;
+  createdAt: string;
+  canRedownload: boolean;
+}
+
 function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.target = "_blank";
+  anchor.rel = "noreferrer";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 /**
- * "Load Sheets" tab: bundles CNs into a printable pickup manifest. Leopards
- * returns a load-sheet ID (fetched from `/api/courier/loadsheet/:id`);
- * PostEx returns the PDF directly from the same POST — both flows are
- * handled here behind one courier selector.
+ * Courier → Documents: the two portal printables for Leopards / PostEx.
+ * 1) Airway bills — flyer stickers (get-invoice / slip_link)
+ * 2) Load sheet — batch pickup performa + COD summary for the rider
  */
 export function LoadsheetPanel() {
   const [courier, setCourier] = React.useState<"leopards" | "postex">("leopards");
   const [cnInput, setCnInput] = React.useState("");
   const [riderName, setRiderName] = React.useState("");
   const [riderCode, setRiderCode] = React.useState("");
-  const [loadSheetId, setLoadSheetId] = React.useState<string | null>(null);
-  const [pdfUrl, setPdfUrl] = React.useState<string | null>(null);
-  const [generating, setGenerating] = React.useState(false);
+  const [busy, setBusy] = React.useState<"awb" | "loadsheet" | "both" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [status, setStatus] = React.useState<string | null>(null);
+  const [loadSheetId, setLoadSheetId] = React.useState<string | null>(null);
 
   const [rangeFrom, setRangeFrom] = React.useState(() => isoDate(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)));
   const [rangeTo, setRangeTo] = React.useState(() => isoDate(new Date()));
@@ -54,6 +80,41 @@ export function LoadsheetPanel() {
   >([]);
   const [postexPickupLoading, setPostexPickupLoading] = React.useState(false);
   const [postexPickupError, setPostexPickupError] = React.useState<string | null>(null);
+
+  const [history, setHistory] = React.useState<HistoryRow[]>([]);
+  const [historyLoading, setHistoryLoading] = React.useState(false);
+  const [historyError, setHistoryError] = React.useState<string | null>(null);
+
+  const parseCnNumbers = React.useCallback(() => {
+    return cnInput
+      .split(/[\s,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }, [cnInput]);
+
+  const refreshHistory = React.useCallback(async () => {
+    setHistoryError(null);
+    setHistoryLoading(true);
+    try {
+      const response = await fetch(`/api/courier/loadsheet/history?courier=${courier}`);
+      const payload = (await response.json().catch(() => null)) as
+        | { sheets?: HistoryRow[]; error?: { message?: string } }
+        | null;
+      if (!response.ok) {
+        setHistoryError(payload?.error?.message ?? `Request failed (${response.status}).`);
+        return;
+      }
+      setHistory(payload?.sheets ?? []);
+    } catch {
+      setHistoryError("Network error — please try again.");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [courier]);
+
+  React.useEffect(() => {
+    void refreshHistory();
+  }, [refreshHistory]);
 
   React.useEffect(() => {
     if (courier !== "postex") return;
@@ -95,62 +156,97 @@ export function LoadsheetPanel() {
     };
   }, [courier]);
 
-  async function generate() {
-    const cnNumbers = cnInput
-      .split(/[\s,]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (cnNumbers.length === 0) {
-      setError("Enter one or more CN numbers, separated by commas.");
-      return;
-    }
-    // Leopards' own official plugin refuses to submit without these — they're
-    // real values the merchant enters (the pickup rider's name and an
-    // internal code), not a magic default. Sending a placeholder like "self"
-    // here previously failed against the real API.
+  function validateBatch(cnNumbers: string[]): string | null {
+    if (cnNumbers.length === 0) return "Enter one or more CN numbers, separated by commas.";
     if (courier === "leopards" && (!riderName.trim() || !riderCode.trim())) {
-      setError("Enter the pickup rider's name and code — Leopards requires both to generate a load sheet.");
-      return;
+      return "Enter the pickup rider's name and code — Leopards requires both for the load sheet.";
     }
     if (courier === "postex" && !postexPickupCode.trim()) {
-      setError(
+      return (
         postexPickupError ??
-          "PostEx pickup warehouse is not set. Open Settings → Integrations → PostEx → Pickup address.",
+        "PostEx pickup warehouse is not set. Open Settings → Integrations → PostEx → Pickup address."
       );
+    }
+    return null;
+  }
+
+  async function printAirwayBills(cnNumbers: string[]) {
+    const response = await fetch("/api/courier/airway-bills", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cn_numbers: cnNumbers, courier }),
+    });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+      throw new Error(payload?.error?.message ?? `Airway bills failed (${response.status}).`);
+    }
+    downloadBlob(await response.blob(), `${courier}-airway-bills.pdf`);
+  }
+
+  async function generateLoadSheet(cnNumbers: string[]): Promise<string | null> {
+    const response = await fetch("/api/courier/loadsheet", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        cn_numbers: cnNumbers,
+        courier,
+        ...(courier === "leopards" ? { courier_name: riderName.trim(), courier_code: riderCode.trim() } : {}),
+        ...(courier === "postex" && postexPickupCode.trim() ? { pickup_address: postexPickupCode.trim() } : {}),
+      }),
+    });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+      throw new Error(payload?.error?.message ?? `Load sheet failed (${response.status}).`);
+    }
+    if (courier === "postex") {
+      downloadBlob(await response.blob(), "postex-loadsheet.pdf");
+      return null;
+    }
+    const payload = (await response.json().catch(() => null)) as { load_sheet_id?: string } | null;
+    const id = payload?.load_sheet_id ?? null;
+    if (id) {
+      window.open(`/api/courier/loadsheet/${id}`, "_blank", "noopener,noreferrer");
+    }
+    return id;
+  }
+
+  async function runAction(kind: "awb" | "loadsheet" | "both") {
+    const cnNumbers = parseCnNumbers();
+    // Airway bills alone don't need rider/warehouse; load sheet / both do.
+    const validation =
+      kind === "awb"
+        ? cnNumbers.length === 0
+          ? "Enter one or more CN numbers, separated by commas."
+          : null
+        : validateBatch(cnNumbers);
+    if (validation) {
+      setError(validation);
       return;
     }
     setError(null);
+    setStatus(null);
     setLoadSheetId(null);
-    if (pdfUrl) URL.revokeObjectURL(pdfUrl);
-    setPdfUrl(null);
-    setGenerating(true);
+    setBusy(kind);
     try {
-      const response = await fetch("/api/courier/loadsheet", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          cn_numbers: cnNumbers,
-          courier,
-          ...(courier === "leopards" ? { courier_name: riderName.trim(), courier_code: riderCode.trim() } : {}),
-          ...(courier === "postex" && postexPickupCode.trim() ? { pickup_address: postexPickupCode.trim() } : {}),
-        }),
-      });
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-        setError(payload?.error?.message ?? `Request failed (${response.status}).`);
-        return;
+      if (kind === "awb" || kind === "both") {
+        await printAirwayBills(cnNumbers);
       }
-      if (courier === "postex") {
-        const blob = await response.blob();
-        setPdfUrl(URL.createObjectURL(blob));
-      } else {
-        const payload = (await response.json().catch(() => null)) as { load_sheet_id?: string } | null;
-        setLoadSheetId(payload?.load_sheet_id ?? null);
+      if (kind === "loadsheet" || kind === "both") {
+        const id = await generateLoadSheet(cnNumbers);
+        setLoadSheetId(id);
       }
-    } catch {
-      setError("Network error — please try again.");
+      setStatus(
+        kind === "awb"
+          ? `Downloaded ${cnNumbers.length} airway bill(s) — put these behind / on the flyer.`
+          : kind === "loadsheet"
+            ? `Load sheet generated for ${cnNumbers.length} shipment(s) — hand this performa to the pickup rider.`
+            : `Printed airway bills and load sheet for ${cnNumbers.length} shipment(s).`,
+      );
+      await refreshHistory();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Request failed.");
     } finally {
-      setGenerating(false);
+      setBusy(null);
     }
   }
 
@@ -183,30 +279,53 @@ export function LoadsheetPanel() {
     setCnInput(pendingShipments.map((s) => s.cnNumber).join(", "));
   }
 
+  function reuseHistory(row: HistoryRow) {
+    setCnInput(row.cnNumbers.join(", "));
+    if (row.riderName) setRiderName(row.riderName);
+    if (row.riderCode) setRiderCode(row.riderCode);
+    setStatus(`Loaded ${row.shipmentCount} CN(s) from ${new Date(row.createdAt).toLocaleString()}.`);
+  }
+
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Bundle a batch of consignments into a load sheet — the manifest handed to the pickup rider — then print it.
-      </p>
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <h2 className="text-base font-semibold text-foreground">Courier documents</h2>
+        <p className="text-sm text-muted-foreground">
+          Same two printables as the Leopards / PostEx portals:
+        </p>
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+          <li>
+            <span className="font-medium text-foreground">Airway bills</span> — individual shipping slips for the flyer
+            (PostEx <code className="text-xs">get-invoice</code> / Leopards slip).
+          </li>
+          <li>
+            <span className="font-medium text-foreground">Load sheet</span> — batch pickup performa with shipment list and
+            COD summary for the rider.
+          </li>
+        </ol>
+      </div>
 
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
+      {status && !error && <p className="text-sm text-foreground">{status}</p>}
 
       <div className="space-y-1">
-        <label className="text-xs text-muted-foreground" htmlFor="loadsheet-courier">
+        <label className="text-xs text-muted-foreground" htmlFor="documents-courier">
           Courier
         </label>
         <Select
-          id="loadsheet-courier"
+          id="documents-courier"
           value={courier}
           className="max-w-[10rem]"
           onChange={(e) => {
             setCourier(e.target.value as "leopards" | "postex");
             setPendingShipments(null);
             setPendingError(null);
+            setLoadSheetId(null);
+            setStatus(null);
           }}
         >
           <option value="leopards">Leopards</option>
@@ -215,11 +334,11 @@ export function LoadsheetPanel() {
       </div>
 
       <div className="space-y-2 rounded-md border p-4">
-        <p className="text-sm font-medium">Find shipments by date range (booked, not yet picked up)</p>
+        <p className="text-sm font-medium">Find shipments by date range (booked, not yet on a load sheet)</p>
         <p className="text-xs text-muted-foreground">
           {courier === "postex"
-            ? "PostEx's own \"un-booked orders\" list for this date range, with a running total — pick a batch here instead of typing individual CN numbers."
-            : "Our own records of what's still booked with Leopards for this date range, with a running total — pick a batch here instead of typing individual CN numbers. Run \"Refresh tracking\" first on any shipment you suspect has moved on, since this reflects our last-known status, not a live Leopards lookup."}
+            ? "PostEx un-booked orders for this range, with running COD total."
+            : "Local Leopards shipments still booked (and not yet stamped on a load sheet), with running COD total."}
         </p>
         {pendingError && (
           <p role="alert" className="text-sm text-destructive">
@@ -281,42 +400,39 @@ export function LoadsheetPanel() {
         )}
       </div>
 
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="space-y-3 rounded-md border p-4">
+        <p className="text-sm font-medium">Selected consignments</p>
         <Input
           placeholder="CN / tracking numbers, comma or space-separated"
           value={cnInput}
           onChange={(e) => setCnInput(e.target.value)}
-          className="max-w-lg"
+          className="max-w-xl"
         />
         {courier === "leopards" && (
-          <>
+          <div className="flex flex-wrap gap-2">
             <Input
-              placeholder="Rider name (required)"
+              placeholder="Rider name (required for load sheet)"
               value={riderName}
               onChange={(e) => setRiderName(e.target.value)}
-              className="max-w-[10rem]"
+              className="max-w-[14rem]"
             />
             <Input
-              placeholder="Rider code (required)"
+              placeholder="Rider code (required for load sheet)"
               value={riderCode}
               onChange={(e) => setRiderCode(e.target.value)}
-              className="max-w-[10rem]"
+              className="max-w-[14rem]"
             />
-          </>
+          </div>
         )}
         {courier === "postex" && (
           <div className="space-y-1 rounded-md border border-dashed p-3 text-sm">
-            <p className="font-medium">Pickup warehouse (automatic)</p>
+            <p className="font-medium">Pickup warehouse (for load sheet)</p>
             {postexPickupLoading ? (
               <p className="text-muted-foreground">Loading from PostEx…</p>
             ) : postexPickupError ? (
               <p className="text-destructive">{postexPickupError}</p>
             ) : postexPickupOptions.length > 1 ? (
-              <Select
-                id="loadsheet-postex-pickup"
-                value={postexPickupCode}
-                onChange={(e) => setPostexPickupCode(e.target.value)}
-              >
+              <Select id="documents-postex-pickup" value={postexPickupCode} onChange={(e) => setPostexPickupCode(e.target.value)}>
                 {postexPickupOptions.map((a) => (
                   <option key={a.addressCode} value={a.addressCode}>
                     {a.addressCode} — {a.cityName}
@@ -337,40 +453,97 @@ export function LoadsheetPanel() {
             ) : (
               <p className="text-muted-foreground">No pickup warehouse configured.</p>
             )}
-            <p className="text-xs text-muted-foreground">
-              Same warehouse as booking (Settings → Integrations → PostEx). Load sheets use the warehouse address label
-              from PostEx (shown above), not the numeric code alone.
-            </p>
           </div>
         )}
-        <Button type="button" size="sm" disabled={generating} onClick={generate}>
-          {generating ? "Generating…" : "Generate load sheet"}
-        </Button>
+
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void runAction("awb")}>
+            {busy === "awb" ? "Printing…" : "1. Print airway bills"}
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void runAction("loadsheet")}>
+            {busy === "loadsheet" ? "Generating…" : "2. Generate load sheet"}
+          </Button>
+          <Button type="button" size="sm" disabled={busy !== null} onClick={() => void runAction("both")}>
+            {busy === "both" ? "Working…" : "Print both (AWB + load sheet)"}
+          </Button>
+        </div>
+
+        {loadSheetId && (
+          <p className="text-sm">
+            Leopards load sheet <span className="font-medium">#{loadSheetId}</span>{" "}
+            <a className="underline" href={`/api/courier/loadsheet/${loadSheetId}`} target="_blank" rel="noreferrer">
+              Download again
+            </a>
+          </p>
+        )}
       </div>
 
-      {loadSheetId && (
-        <div className="rounded-md border p-4 text-sm">
-          <p>
-            Load sheet <span className="font-medium">#{loadSheetId}</span> generated.
+      <div className="space-y-2 rounded-md border p-4">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-medium">Load sheet history</p>
+          <Button type="button" size="sm" variant="outline" disabled={historyLoading} onClick={() => void refreshHistory()}>
+            {historyLoading ? "Refreshing…" : "Refresh"}
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Past batch performas. Leopards sheets can be re-downloaded by ID; PostEx has no durable sheet id — reuse the CNs
+          and regenerate.
+        </p>
+        {historyError && (
+          <p role="alert" className="text-sm text-destructive">
+            {historyError}
           </p>
-          <Button asChild type="button" size="sm" variant="outline" className="mt-2">
-            <a href={`/api/courier/loadsheet/${loadSheetId}`} target="_blank" rel="noreferrer">
-              Download PDF
-            </a>
-          </Button>
+        )}
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>When</TableHead>
+                <TableHead>Shipments</TableHead>
+                <TableHead className="text-right">COD total</TableHead>
+                <TableHead>Sheet</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {history.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
+                    {historyLoading ? "Loading…" : "No load sheets generated yet."}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                history.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {new Date(row.createdAt).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="font-medium">{row.shipmentCount}</TableCell>
+                    <TableCell className="text-right">{row.totalCod}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {row.externalId ? `#${row.externalId}` : "PostEx (no id)"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button type="button" size="sm" variant="outline" onClick={() => reuseHistory(row)}>
+                          Reuse CNs
+                        </Button>
+                        {row.canRedownload && row.externalId ? (
+                          <Button asChild type="button" size="sm" variant="outline">
+                            <a href={`/api/courier/loadsheet/${row.externalId}`} target="_blank" rel="noreferrer">
+                              Download
+                            </a>
+                          </Button>
+                        ) : null}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
         </div>
-      )}
-
-      {pdfUrl && (
-        <div className="rounded-md border p-4 text-sm">
-          <p>PostEx load sheet generated.</p>
-          <Button asChild type="button" size="sm" variant="outline" className="mt-2">
-            <a href={pdfUrl} target="_blank" rel="noreferrer" download="postex-loadsheet.pdf">
-              Download PDF
-            </a>
-          </Button>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

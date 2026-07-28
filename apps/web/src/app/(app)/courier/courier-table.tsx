@@ -151,7 +151,7 @@ const TABS = [
   { key: "performance", label: "Performance" },
   { key: "billing", label: "Billing" },
   { key: "rate-calculator", label: "Rate Calculator (Leopards)" },
-  { key: "loadsheets", label: "Load Sheets" },
+  { key: "loadsheets", label: "Documents" },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];

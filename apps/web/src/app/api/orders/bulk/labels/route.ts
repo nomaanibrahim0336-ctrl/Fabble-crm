@@ -1,24 +1,14 @@
-import { PDFDocument } from "pdf-lib";
-
 import { apiError, requireRole } from "@/lib/api-auth";
-import { getConnectedPostExClient } from "@fabble/couriers";
+import { buildAirwayBillPdf } from "@/lib/courier-documents";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-const POSTEX_AIRWAY_BILL_CHUNK_SIZE = 10; // PostEx's get-invoice caps at 10 tracking numbers per call.
-
 /**
- * POST /api/orders/bulk/labels — bulk-print courier labels (spec 6.2).
- *
- * Body: `{ order_ids: string[] }`. For each order's most recent shipment:
- * Leopards (and any courier with a stored `label_url`) is downloaded
- * directly; PostEx has no persistent label URL, so its shipments are
- * grouped into batches of up to 10 and fetched via the Airway Bill API
- * instead (`PostExClient.getAirwayBillPdf`). Every page is merged into one
- * PDF (via `pdf-lib`), returned as `application/pdf`. Orders with no
- * shipment/label, or whose label can't be fetched/parsed as a PDF, are
- * silently skipped.
+ * POST /api/orders/bulk/labels — bulk-print airway bills / shipping slips
+ * for selected orders (flyer stickers). Body: `{ order_ids: string[] }`.
+ * Delegates PDF assembly to buildAirwayBillPdf (PostEx get-invoice + Leopards
+ * slip_link, with payment-details recovery when the stored URL is missing).
  */
 export async function POST(request: Request) {
   const check = await requireRole("orders.write");
@@ -38,70 +28,49 @@ export async function POST(request: Request) {
     .order("created_at", { ascending: false });
   if (error) return apiError(500, "DB_ERROR", error.message);
 
-  const labelUrlByOrder = new Map<string, string>();
-  const postexCnByOrder = new Map<string, string>();
+  const postexCns: string[] = [];
+  const leopardsCns: string[] = [];
   const seenOrders = new Set<string>();
   for (const shipment of shipments ?? []) {
-    if (seenOrders.has(shipment.order_id)) continue; // keep only the most recent shipment per order
-    if (shipment.label_url) {
-      labelUrlByOrder.set(shipment.order_id, shipment.label_url);
-      seenOrders.add(shipment.order_id);
-    } else if (shipment.courier === "postex" && shipment.cn_number) {
-      postexCnByOrder.set(shipment.order_id, shipment.cn_number);
-      seenOrders.add(shipment.order_id);
-    }
-  }
-  if (labelUrlByOrder.size === 0 && postexCnByOrder.size === 0) {
-    return apiError(404, "NO_LABELS", "None of the selected orders have a courier label yet.");
+    if (seenOrders.has(shipment.order_id)) continue;
+    if (!shipment.cn_number) continue;
+    seenOrders.add(shipment.order_id);
+    if (shipment.courier === "postex") postexCns.push(shipment.cn_number);
+    else if (shipment.courier === "leopards" || shipment.label_url) leopardsCns.push(shipment.cn_number);
   }
 
-  const merged = await PDFDocument.create();
+  if (postexCns.length === 0 && leopardsCns.length === 0) {
+    return apiError(404, "NO_LABELS", "None of the selected orders have a courier airway bill yet.");
+  }
 
-  async function appendPdf(bytes: ArrayBuffer) {
-    try {
+  try {
+    const { PDFDocument } = await import("pdf-lib");
+    const merged = await PDFDocument.create();
+
+    async function appendFromCourier(courier: "leopards" | "postex", cns: string[]) {
+      if (cns.length === 0) return;
+      const bytes = await buildAirwayBillPdf(supabase, courier, cns);
       const source = await PDFDocument.load(bytes);
       const pages = await merged.copyPages(source, source.getPageIndices());
       for (const page of pages) merged.addPage(page);
-    } catch {
-      // Skip bytes that aren't a valid PDF.
     }
-  }
 
-  for (const labelUrl of labelUrlByOrder.values()) {
-    try {
-      const response = await fetch(labelUrl);
-      if (!response.ok) continue;
-      await appendPdf(await response.arrayBuffer());
-    } catch {
-      // Skip labels that can't be downloaded.
+    await appendFromCourier("leopards", leopardsCns);
+    await appendFromCourier("postex", postexCns);
+
+    if (merged.getPageCount() === 0) {
+      return apiError(502, "LABEL_FETCH_FAILED", "Could not download any of the selected courier airway bills.");
     }
-  }
 
-  if (postexCnByOrder.size > 0) {
-    const postex = await getConnectedPostExClient(supabase);
-    if (postex) {
-      const cnNumbers = [...postexCnByOrder.values()];
-      for (let i = 0; i < cnNumbers.length; i += POSTEX_AIRWAY_BILL_CHUNK_SIZE) {
-        const chunk = cnNumbers.slice(i, i + POSTEX_AIRWAY_BILL_CHUNK_SIZE);
-        try {
-          await appendPdf(await postex.getAirwayBillPdf(chunk));
-        } catch {
-          // Skip chunks PostEx can't produce an airway bill for.
-        }
-      }
-    }
+    const pdfBytes = await merged.save();
+    return new Response(Buffer.from(pdfBytes), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": "attachment; filename=courier-airway-bills.pdf",
+      },
+    });
+  } catch (err) {
+    return apiError(502, "LABEL_FETCH_FAILED", err instanceof Error ? err.message : "Could not build airway bill PDF.");
   }
-
-  if (merged.getPageCount() === 0) {
-    return apiError(502, "LABEL_FETCH_FAILED", "Could not download any of the selected courier labels.");
-  }
-
-  const pdfBytes = await merged.save();
-  return new Response(Buffer.from(pdfBytes), {
-    status: 200,
-    headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": "attachment; filename=courier-labels.pdf",
-    },
-  });
 }

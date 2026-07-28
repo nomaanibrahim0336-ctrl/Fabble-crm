@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { getConnectedPostExClient } from "@fabble/couriers";
+import { getConnectedLeopardsClient, getConnectedPostExClient } from "@fabble/couriers";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -11,16 +11,9 @@ interface RouteContext {
 }
 
 /**
- * GET /api/shipments/:id/label — courier-agnostic "print label" endpoint.
- *
- * Leopards' `bookPacket` returns a persistent, publicly fetchable
- * `label_url` at booking time, so that case just redirects to it. PostEx's
- * Order Creation API carries no such URL — its label is a PDF fetched on
- * demand from the token-authenticated Airway Bill API — so that case
- * downloads and streams the PDF through this server instead of exposing a
- * PostEx URL the browser could never fetch directly (it has no `token`
- * header). Both cases converge on the same URL for the "Print label" link
- * regardless of which courier booked the shipment.
+ * GET /api/shipments/:id/label — courier-agnostic airway bill / shipping slip
+ * (the flyer sticker). Leopards uses stored `label_url`, recovering via
+ * getPaymentDetails when missing. PostEx streams get-invoice on demand.
  */
 export async function GET(_request: Request, { params }: RouteContext) {
   const check = await requireRole("view");
@@ -49,13 +42,31 @@ export async function GET(_request: Request, { params }: RouteContext) {
       return new Response(pdf, {
         headers: {
           "Content-Type": "application/pdf",
-          "Content-Disposition": `inline; filename="postex-label-${shipment.cn_number}.pdf"`,
+          "Content-Disposition": `inline; filename="postex-airway-bill-${shipment.cn_number}.pdf"`,
         },
       });
     } catch (err) {
-      return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Failed to load PostEx label.");
+      return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Failed to load PostEx airway bill.");
     }
   }
 
-  return apiError(404, "NO_LABEL", "No label is available for this shipment yet.");
+  if (shipment.courier === "leopards" && shipment.cn_number) {
+    const leopards = await getConnectedLeopardsClient(supabase);
+    if (!leopards) {
+      return apiError(503, "COURIER_UNAVAILABLE", "Leopards is not connected. Connect it in Settings → Integrations.");
+    }
+    try {
+      const payments = await leopards.getPaymentDetails([shipment.cn_number]);
+      const slip = payments.find((p) => p.cnNumber === shipment.cn_number)?.slipLink ?? payments[0]?.slipLink ?? null;
+      if (!slip) {
+        return apiError(404, "NO_LABEL", "No airway bill is available for this Leopards shipment yet.");
+      }
+      await supabase.from("shipments").update({ label_url: slip }).eq("id", shipment.id);
+      return NextResponse.redirect(slip);
+    } catch (err) {
+      return apiError(502, "COURIER_ERROR", err instanceof Error ? err.message : "Failed to recover Leopards airway bill.");
+    }
+  }
+
+  return apiError(404, "NO_LABEL", "No airway bill is available for this shipment yet.");
 }

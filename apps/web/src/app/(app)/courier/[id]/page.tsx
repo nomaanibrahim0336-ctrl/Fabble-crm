@@ -212,12 +212,15 @@ export default async function ShipmentDetailPage({ params }: { params: { id: str
           )}
           {(detail.label_url ||
             (detail.courier === "postex" && detail.cn_number) ||
+            (detail.courier === "leopards" && detail.cn_number) ||
             courierTrackingUrl(detail.courier, detail.cn_number)) && (
             <div className="flex flex-wrap gap-2 sm:col-span-2">
-              {(detail.label_url || (detail.courier === "postex" && detail.cn_number)) && (
+              {(detail.label_url ||
+                (detail.courier === "postex" && detail.cn_number) ||
+                (detail.courier === "leopards" && detail.cn_number)) && (
                 <Button asChild size="sm" variant="outline">
                   <a href={`/api/shipments/${detail.id}/label`} target="_blank" rel="noreferrer">
-                    Print label
+                    Print airway bill
                   </a>
                 </Button>
               )}

@@ -379,7 +379,7 @@ export function OrdersTable({
             Book courier
           </Button>
           <Button type="button" size="sm" variant="outline" disabled={pending} onClick={printLabels}>
-            Print labels
+            Print airway bills
           </Button>
           <Button
             type="button"
