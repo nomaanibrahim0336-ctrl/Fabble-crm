@@ -41,6 +41,7 @@ jobs:
           fi
           if [ -z "${VERCEL_TOKEN:-}" ]; then
             echo "::warning::Set VERCEL_DEPLOY_HOOK or VERCEL_TOKEN (+ ORG/PROJECT IDs) in GitHub Actions secrets to auto-deploy."
+            echo "Relying on Vercel Git integration for this push; no fallback deploy ran."
             exit 0
           fi
           npm ci

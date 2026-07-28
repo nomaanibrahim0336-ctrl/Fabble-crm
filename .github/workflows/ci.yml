@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - claude/crm-fable5-stepwise-141zed
   pull_request:
 
 jobs:

@@ -47,13 +47,13 @@ export async function POST(request: Request) {
     const { PDFDocument } = await import("pdf-lib");
     const merged = await PDFDocument.create();
 
-    async function appendFromCourier(courier: "leopards" | "postex", cns: string[]) {
+    const appendFromCourier = async (courier: "leopards" | "postex", cns: string[]) => {
       if (cns.length === 0) return;
       const bytes = await buildAirwayBillPdf(supabase, courier, cns);
       const source = await PDFDocument.load(bytes);
       const pages = await merged.copyPages(source, source.getPageIndices());
       for (const page of pages) merged.addPage(page);
-    }
+    };
 
     await appendFromCourier("leopards", leopardsCns);
     await appendFromCourier("postex", postexCns);
