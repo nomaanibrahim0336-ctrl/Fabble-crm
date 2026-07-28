@@ -31,7 +31,9 @@ import "react-resizable/css/styles.css";
 const KPI_HIDDEN_KEY = "fabble.dashboard.hiddenKpis";
 const PERF_HIDDEN_KEY = "fabble.dashboard.hiddenPerformance";
 const SPOTLIGHT_KEY = "fabble.dashboard.performanceSpotlight";
+const KPI_HERO_KEY = "fabble.dashboard.kpiHero";
 const DEFAULT_SPOTLIGHT_ID = "status-distribution";
+const DEFAULT_KPI_HERO_ID = "Revenue (delivered)";
 
 const ROW_HEIGHT = 34;
 
@@ -121,6 +123,7 @@ export function DashboardLayoutEditor({
   const [hiddenKpi, setHiddenKpi] = useState<Set<string>>(new Set());
   const [hiddenPerf, setHiddenPerf] = useState<Set<string>>(new Set());
   const [spotlightPerfId, setSpotlightPerfId] = useState<string | null>(null);
+  const [kpiHeroId, setKpiHeroId] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -129,6 +132,7 @@ export function DashboardLayoutEditor({
     setHiddenKpi(new Set(readStringArray(KPI_HIDDEN_KEY) ?? []));
     setHiddenPerf(new Set(readStringArray(PERF_HIDDEN_KEY) ?? []));
     setSpotlightPerfId(readString(SPOTLIGHT_KEY));
+    setKpiHeroId(readString(KPI_HERO_KEY));
   }, []);
 
   useEffect(() => {
@@ -175,6 +179,14 @@ export function DashboardLayoutEditor({
     [visiblePerf, spotlightCard],
   );
 
+  const heroKpi = useMemo(() => {
+    if (visibleKpis.length === 0 || !spotlightCard) return null;
+    const preferred = kpiHeroId ?? DEFAULT_KPI_HERO_ID;
+    return visibleKpis.find((c) => c.id === preferred) ?? visibleKpis[0] ?? null;
+  }, [visibleKpis, kpiHeroId, spotlightCard]);
+
+  const topRowKpiWidgetId = heroKpi ? widgetIdKpi(heroKpi.id) : null;
+
   const widgetIds = useMemo(() => {
     const ids: string[] = [];
     if (spotlightCard) ids.push(WIDGET_SPOTLIGHT);
@@ -187,8 +199,8 @@ export function DashboardLayoutEditor({
   useEffect(() => {
     if (!mounted) return;
     const saved = readGridLayout();
-    setLayout(mergeGridLayout(saved, widgetIds));
-  }, [mounted, widgetIds.join("|")]);
+    setLayout(mergeGridLayout(saved, widgetIds, topRowKpiWidgetId));
+  }, [mounted, widgetIds.join("|"), topRowKpiWidgetId]);
 
   const onLayoutChange = useCallback((next: DashboardGridLayoutItem[]) => {
     setLayout(next);
@@ -215,6 +227,11 @@ export function DashboardLayoutEditor({
     });
   }
 
+  function setKpiHero(id: string) {
+    setKpiHeroId(id);
+    writeString(KPI_HERO_KEY, id);
+  }
+
   function setSpotlight(id: string) {
     setSpotlightPerfId(id);
     writeString(SPOTLIGHT_KEY, id);
@@ -224,15 +241,17 @@ export function DashboardLayoutEditor({
     setHiddenKpi(new Set());
     setHiddenPerf(new Set());
     setSpotlightPerfId(null);
+    setKpiHeroId(null);
     try {
       localStorage.removeItem(KPI_HIDDEN_KEY);
       localStorage.removeItem(PERF_HIDDEN_KEY);
       localStorage.removeItem(SPOTLIGHT_KEY);
+      localStorage.removeItem(KPI_HERO_KEY);
       localStorage.removeItem(GRID_LAYOUT_STORAGE_KEY);
     } catch {
       /* ignore */
     }
-    setLayout(mergeGridLayout(null, widgetIds));
+    setLayout(mergeGridLayout(null, widgetIds, topRowKpiWidgetId));
     setOpen(false);
   }
 
@@ -244,8 +263,8 @@ export function DashboardLayoutEditor({
         <div>
           <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Dashboard canvas</h2>
           <p className="text-[11px] text-muted-foreground">
-            Spotlight above metrics · drag grip to move · stretch corners/edges · {rangeHint.toLowerCase()} · saved on
-            this device
+            Spotlight + one hero metric on the top row · drag grip to move · stretch edges ·{" "}
+            {rangeHint.toLowerCase()} · saved on this device
           </p>
         </div>
         <div className="relative" ref={menuRef}>
@@ -273,6 +292,30 @@ export function DashboardLayoutEditor({
                   >
                     <span className="truncate">{card.label}</span>
                     <Star className={cn("h-4 w-4 shrink-0", active ? "fill-primary text-primary" : "text-muted-foreground")} />
+                  </button>
+                );
+              })}
+              <div className="my-1 border-t" />
+              <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                Hero metric (top row, beside spotlight)
+              </p>
+              {kpiCards.map((card) => {
+                if (hiddenKpi.has(card.id)) return null;
+                const active = heroKpi?.id === card.id;
+                return (
+                  <button
+                    key={`hero-kpi-${card.id}`}
+                    type="button"
+                    onClick={() => setKpiHero(card.id)}
+                    className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                  >
+                    <span className="truncate">{card.label}</span>
+                    <Star
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        active ? "fill-primary text-primary" : "text-muted-foreground",
+                      )}
+                    />
                   </button>
                 );
               })}
@@ -361,9 +404,10 @@ export function DashboardLayoutEditor({
             ) : null}
             {visibleKpis.map((kpi) => {
               const id = widgetIdKpi(kpi.id);
+              const isHero = heroKpi?.id === kpi.id;
               return (
                 <div key={id}>
-                  <DashboardGridItem label="Metric">
+                  <DashboardGridItem label={isHero ? "Hero metric" : "Metric"}>
                     <div className="h-full p-0.5">{kpi.node}</div>
                   </DashboardGridItem>
                 </div>

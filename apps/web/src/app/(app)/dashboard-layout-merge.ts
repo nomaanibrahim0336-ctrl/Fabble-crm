@@ -27,26 +27,54 @@ export function widgetIdQueue(id: string): string {
 
 export const WIDGET_SPOTLIGHT = "spotlight";
 
-/** Default positions: spotlight on top, then KPI rows, performance, queue. */
-export function buildDefaultGridLayout(widgetIds: string[]): DashboardGridLayoutItem[] {
+/** Default positions: spotlight + hero KPI share row 0, then KPI / perf / queue grids. */
+export function buildDefaultGridLayout(
+  widgetIds: string[],
+  topRowKpiWidgetId: string | null,
+): DashboardGridLayoutItem[] {
   const layout: DashboardGridLayoutItem[] = [];
   let y = 0;
+  const topRowH = 6;
+  const hasSpotlight = widgetIds.includes(WIDGET_SPOTLIGHT);
+  const heroOnTopRow =
+    topRowKpiWidgetId != null && widgetIds.includes(topRowKpiWidgetId) && hasSpotlight;
 
-  if (widgetIds.includes(WIDGET_SPOTLIGHT)) {
+  if (heroOnTopRow) {
+    layout.push({
+      i: WIDGET_SPOTLIGHT,
+      x: 0,
+      y: 0,
+      w: 8,
+      h: topRowH,
+      minW: 4,
+      minH: 4,
+    });
+    layout.push({
+      i: topRowKpiWidgetId,
+      x: 8,
+      y: 0,
+      w: 4,
+      h: topRowH,
+      minW: 2,
+      minH: 4,
+    });
+    y = topRowH;
+  } else if (hasSpotlight) {
     layout.push({
       i: WIDGET_SPOTLIGHT,
       x: 0,
       y: 0,
       w: GRID_COLS,
-      h: 6,
+      h: topRowH,
       minW: 4,
       minH: 4,
     });
-    y = 6;
+    y = topRowH;
   }
 
   const kpis = widgetIds.filter((id) => id.startsWith("kpi:"));
-  kpis.forEach((id, index) => {
+  const gridKpis = heroOnTopRow ? kpis.filter((id) => id !== topRowKpiWidgetId) : kpis;
+  gridKpis.forEach((id, index) => {
     const row = Math.floor(index / 3);
     const col = index % 3;
     layout.push({
@@ -59,8 +87,8 @@ export function buildDefaultGridLayout(widgetIds: string[]): DashboardGridLayout
       minH: 3,
     });
   });
-  if (kpis.length > 0) {
-    y += Math.ceil(kpis.length / 3) * 4;
+  if (gridKpis.length > 0) {
+    y += Math.ceil(gridKpis.length / 3) * 4;
   }
 
   const perfs = widgetIds.filter((id) => id.startsWith("perf:"));
@@ -102,8 +130,9 @@ export function buildDefaultGridLayout(widgetIds: string[]): DashboardGridLayout
 export function mergeGridLayout(
   saved: DashboardGridLayoutItem[] | null,
   widgetIds: string[],
+  topRowKpiWidgetId: string | null,
 ): DashboardGridLayoutItem[] {
-  const defaults = buildDefaultGridLayout(widgetIds);
+  const defaults = buildDefaultGridLayout(widgetIds, topRowKpiWidgetId);
   const defaultById = new Map(defaults.map((item) => [item.i, item]));
   const savedById = new Map(saved?.map((item) => [item.i, item]) ?? []);
 
