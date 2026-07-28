@@ -30,7 +30,9 @@ import {
   formatCurrency,
   generateInsights,
   resolveDateRange,
+  resolvePreviousComparisonRange,
   resolveTrendGranularity,
+  isMonthlyComparisonRange,
   inclusiveDaySpan,
 } from "./dashboard-data";
 import { DashboardInsightsStrip } from "./dashboard-insights";
@@ -41,7 +43,6 @@ import {
   CustomizablePerformanceGrid,
   type PerformanceCardEntry,
 } from "./dashboard-performance-grid";
-import { DashboardMonthAnalysis } from "./dashboard-month-analysis";
 import { DashboardWorkerBanner } from "./dashboard-worker-banner";
 import { DashboardRangeSelector, type DashboardGranularity, type DashboardRange } from "./dashboard-range";
 import { STATUS_BADGE_CLASS } from "./orders/orders-table";
@@ -65,6 +66,9 @@ const DASHBOARD_RANGES: DashboardRange[] = [
   "90d",
   "mtd",
   "previousMonth",
+  "last3Months",
+  "last6Months",
+  "last12Months",
   "ytd",
   "custom",
 ];
@@ -88,15 +92,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     : "7d";
   const resolvedRange = resolveDateRange(range, searchParams.from, searchParams.to);
   const { fromISO, toISO, fromDate, toDate } = resolvedRange;
-  const monthRange = resolveDateRange("mtd");
-  const {
-    fromISO: monthFromISO,
-    toISO: monthToISO,
-    fromDate: monthFromDate,
-    toDate: monthToDate,
-    label: monthLabel,
-  } = monthRange;
-  const showMonthAnalysis = range !== "mtd";
   const requestedGranularity = searchParams.granularity as DashboardGranularity | undefined;
   const allowedGranularities: DashboardGranularity[] = ["hour", "day", "week", "month", "year"];
   const granularity: DashboardGranularity = resolveTrendGranularity(
@@ -113,19 +108,29 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
         : granularity === "week"
           ? "Weekly points"
           : granularity === "month"
-            ? "Monthly points"
+            ? isMonthlyComparisonRange(range)
+              ? "Monthly compare · vs prior months"
+              : "Monthly points"
             : "Yearly points";
 
-  // Previous equal-length window, immediately preceding the selected one, used
-  // for the KPI trend pills (e.g. "↑ 12% vs the prior period").
-  const dayMs = 24 * 60 * 60 * 1000;
-  const spanMs = new Date(toISO).getTime() - new Date(fromISO).getTime();
-  const prevFromISO = new Date(new Date(fromISO).getTime() - spanMs).toISOString();
-  const prevToISO = fromISO;
-  const fromDateMs = new Date(`${fromDate}T00:00:00.000Z`).getTime();
-  const spanDays = Math.max(1, Math.round(spanMs / dayMs));
-  const prevToDate = new Date(fromDateMs - dayMs).toISOString().slice(0, 10);
-  const prevFromDate = new Date(fromDateMs - spanDays * dayMs).toISOString().slice(0, 10);
+  const previousComparison = resolvePreviousComparisonRange(range, resolvedRange);
+  const {
+    fromISO: prevFromISO,
+    toISO: prevToISO,
+    fromDate: prevFromDate,
+    toDate: prevToDate,
+    label: previousComparisonLabel,
+  } = previousComparison;
+  const trendPeriodHint =
+    granularity === "month" && isMonthlyComparisonRange(range)
+      ? `Compared to ${previousComparisonLabel.toLowerCase()}`
+      : range === "mtd"
+        ? "Compared to same days last month"
+        : "Compared to previous period";
+  const chartTrendDescription =
+    granularity === "month"
+      ? `Month-by-month · ${trendPeriodHint.toLowerCase()}`
+      : `Day-by-day · ${trendPeriodHint.toLowerCase()}`;
 
   const supabase = createClient();
   const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
@@ -150,9 +155,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     { data: prevOrders },
     { data: prevDeliveredShipments },
     { data: prevAdInsights },
-    { data: monthOrders },
-    { data: monthDeliveredShipments },
-    { data: monthAdInsights },
   ] = await Promise.all([
     getCurrentProfile(),
     supabase
@@ -226,23 +228,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       .eq("level", "campaign")
       .gte("date", prevFromDate)
       .lte("date", prevToDate),
-    supabase
-      .from("orders")
-      .select("id, status, total, created_at")
-      .gte("created_at", monthFromISO)
-      .lt("created_at", monthToISO),
-    supabase
-      .from("shipments")
-      .select("order_id, cod_amount, delivered_at, courier")
-      .eq("status", "delivered")
-      .gte("delivered_at", monthFromISO)
-      .lt("delivered_at", monthToISO),
-    supabase
-      .from("ad_insights_daily")
-      .select("date, spend")
-      .eq("level", "campaign")
-      .gte("date", monthFromDate)
-      .lte("date", monthToDate),
   ]);
 
   const orders = rangeOrders ?? [];
@@ -289,7 +274,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     previousRevenue: previousRevenueSeries[index]?.revenue ?? 0,
   }));
   const funnel = buildFunnel(orders);
-  const spendRevenue = buildSpendRevenue(adInsights ?? [], deliveredShipments ?? [], resolvedRange);
+  const spendRevenue = buildSpendRevenue(adInsights ?? [], deliveredShipments ?? [], resolvedRange, granularity);
   const messageByDate = new Map<string, { inbound: number; outbound: number }>();
   for (const message of rangeMessages ?? []) {
     if (!message.sent_at) continue;
@@ -430,7 +415,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     {
       id: "delivered-revenue",
       label: "Delivered revenue trend",
-      description: "Day-by-day delivered COD · vs previous period",
+      description: chartTrendDescription,
       accent: "sales",
       mark: "Revenue",
       icon: "money-bag",
@@ -447,7 +432,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     {
       id: "order-velocity",
       label: "Order velocity",
-      description: "Day-by-day orders with previous-period context",
+      description: chartTrendDescription,
       accent: "fulfillment",
       mark: "Orders",
       icon: "cart",
@@ -493,20 +478,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       spotlightNode: <StatusFunnelChart data={funnel} hero />,
     },
   ];
-
-  const monthOrdersArr = monthOrders ?? [];
-  const monthRevenueDelivered = (monthDeliveredShipments ?? []).reduce((sum, s) => sum + (s.cod_amount ?? 0), 0);
-  const monthAdSpend = (monthAdInsights ?? []).reduce((sum, row) => sum + (row.spend ?? 0), 0);
-  const monthTrueRoas = monthAdSpend > 0 ? monthRevenueDelivered / monthAdSpend : null;
-  const monthDailySeries = buildDailySeries(monthOrdersArr, "day", monthRange);
-  const monthDeliveredRevenueSeries = buildDailySeries(
-    (monthDeliveredShipments ?? [])
-      .filter((shipment) => shipment.delivered_at)
-      .map((shipment) => ({ created_at: shipment.delivered_at!, total: shipment.cod_amount })),
-    "day",
-    monthRange,
-  );
-  const monthFunnel = buildFunnel(monthOrdersArr);
 
   const firstName = auth?.profile.full_name?.trim().split(/\s+/)[0] ?? "there";
   const showWorkerBanner = auth != null && can(auth.profile.role, "integrations.manage");
@@ -642,6 +613,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
           </div>
           <p className="text-sm text-muted-foreground">
             {todayLabel} · PKT · {resolvedRange.label} · {trendHint}
+            {previousComparisonLabel ? ` · ${trendPeriodHint}` : null}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -656,21 +628,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       <CustomizableKpiGrid cards={kpiCards} />
 
       <CustomizablePerformanceGrid cards={performanceCards} />
-
-      {showMonthAnalysis ? (
-        <DashboardMonthAnalysis
-          label={monthLabel}
-          fromDate={monthFromDate}
-          toDate={monthToDate}
-          revenueDelivered={monthRevenueDelivered}
-          orderCount={monthOrdersArr.length}
-          adSpend={monthAdSpend}
-          trueRoas={monthTrueRoas}
-          dailySeries={monthDailySeries}
-          deliveredRevenueSeries={monthDeliveredRevenueSeries}
-          funnel={monthFunnel}
-        />
-      ) : null}
 
       <section className="dash-item space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
