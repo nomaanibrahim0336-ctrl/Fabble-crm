@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { Check, GripVertical, RotateCcw, SlidersHorizontal, Star } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Check, RotateCcw, SlidersHorizontal, Star } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -61,6 +61,11 @@ function moveItem<T extends { id: string }>(items: T[], fromId: string, toId: st
   return next;
 }
 
+function isInteractiveDragTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(target.closest("button, a, input, select, textarea, [role='button']"));
+}
+
 /**
  * KPI tickets grid: hide/show, drag-to-reorder, and persist both to localStorage
  * so each browser keeps the owner's preferred layout.
@@ -72,7 +77,6 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
   const [open, setOpen] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
-  const [dragEnabledFor, setDragEnabledFor] = useState<string | null>(null);
   const [heroKpiId, setHeroKpiId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -102,18 +106,6 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
   }, [open]);
-
-  useEffect(() => {
-    function clearDragArm() {
-      setDragEnabledFor((current) => (draggingId ? current : null));
-    }
-    window.addEventListener("mouseup", clearDragArm);
-    window.addEventListener("touchend", clearDragArm);
-    return () => {
-      window.removeEventListener("mouseup", clearDragArm);
-      window.removeEventListener("touchend", clearDragArm);
-    };
-  }, [draggingId]);
 
   const orderedCards = useMemo(() => applyOrder(cards, order), [cards, order]);
 
@@ -167,6 +159,10 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
   }
 
   function onDragStart(event: DragEvent<HTMLDivElement>, id: string) {
+    if (isInteractiveDragTarget(event.target)) {
+      event.preventDefault();
+      return;
+    }
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", id);
     setDraggingId(id);
@@ -183,7 +179,6 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
     const fromId = event.dataTransfer.getData("text/plain") || draggingId;
     setOverId(null);
     setDraggingId(null);
-    setDragEnabledFor(null);
     if (!fromId) return;
     const next = moveItem(orderedCards, fromId, targetId);
     persistOrder(next);
@@ -192,7 +187,18 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
   function onDragEnd() {
     setDraggingId(null);
     setOverId(null);
-    setDragEnabledFor(null);
+  }
+
+  function onCardKeyDown(event: KeyboardEvent<HTMLDivElement>, id: string) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const ids = visible.map((item) => item.id);
+    const index = ids.indexOf(id);
+    if (index < 0) return;
+    const targetIndex = event.key === "ArrowLeft" ? index - 1 : index + 1;
+    const targetId = ids[targetIndex];
+    if (!targetId) return;
+    persistOrder(moveItem(orderedCards, id, targetId));
   }
 
   return (
@@ -203,7 +209,7 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
             Key metrics
           </h2>
           <p className="text-[11px] text-muted-foreground">
-            Drag the grip on any ticket to place it where you want — layout is saved on this device.
+            Pick up any ticket and drop it where you want — layout is saved on this device.
           </p>
         </div>
         <div className="relative" ref={menuRef}>
@@ -288,46 +294,22 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
             <div
               key={card.id}
               className={cn(
-                "dash-item group relative h-full rounded-[0.75rem] transition-[opacity,box-shadow,transform]",
+                "dash-item group relative h-full cursor-grab rounded-[0.75rem] transition-[opacity,box-shadow,transform] active:cursor-grabbing",
                 isDragging && "opacity-40",
                 isOver && "ring-2 ring-primary ring-offset-2 ring-offset-background",
               )}
-              draggable={dragEnabledFor === card.id}
+              draggable
               onDragStart={(event) => onDragStart(event, card.id)}
               onDragOver={(event) => onDragOver(event, card.id)}
               onDrop={(event) => onDrop(event, card.id)}
               onDragEnd={onDragEnd}
+              onKeyDown={(event) => onCardKeyDown(event, card.id)}
+              tabIndex={0}
+              aria-label={`${card.label}. Pick up and move to reorder.`}
+              title="Pick up and move to reorder"
               data-kpi-draggable={card.id}
             >
-              <button
-                type="button"
-                aria-label={`Drag to reposition ${card.label}`}
-                title="Drag to reposition"
-                className={cn(
-                  "absolute left-2 top-2 z-10 inline-flex h-7 w-7 cursor-grab items-center justify-center rounded-md border border-border bg-card text-muted-foreground shadow-sm",
-                  "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100",
-                  "active:cursor-grabbing",
-                )}
-                onMouseDown={() => setDragEnabledFor(card.id)}
-                onTouchStart={() => setDragEnabledFor(card.id)}
-                onMouseUp={() => {
-                  if (!draggingId) setDragEnabledFor(null);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-                  event.preventDefault();
-                  const ids = visible.map((item) => item.id);
-                  const index = ids.indexOf(card.id);
-                  if (index < 0) return;
-                  const targetIndex = event.key === "ArrowLeft" ? index - 1 : index + 1;
-                  const targetId = ids[targetIndex];
-                  if (!targetId) return;
-                  persistOrder(moveItem(orderedCards, card.id, targetId));
-                }}
-              >
-                <GripVertical className="h-4 w-4" />
-              </button>
-              <div className={cn(dragEnabledFor === card.id && "pointer-events-none")}>{card.node}</div>
+              <div className={cn(draggingId && "pointer-events-none")}>{card.node}</div>
             </div>
           );
         })}
