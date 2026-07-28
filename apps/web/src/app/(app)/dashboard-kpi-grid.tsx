@@ -5,8 +5,6 @@ import { Check, GripVertical, RotateCcw, SlidersHorizontal } from "lucide-react"
 
 import { cn } from "@/lib/utils";
 
-import { dashboardTileGridClass } from "./dashboard-tile-grid";
-
 const HIDDEN_STORAGE_KEY = "fabble.dashboard.hiddenKpis";
 const ORDER_STORAGE_KEY = "fabble.dashboard.kpiOrder";
 
@@ -233,7 +231,7 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
         </div>
       </div>
 
-      <div className={dashboardTileGridClass(visible.length)}>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
         {visible.map((card) => {
           const isDragging = draggingId === card.id;
           const isOver = overId === card.id && draggingId !== card.id;

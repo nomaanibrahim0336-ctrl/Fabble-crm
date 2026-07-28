@@ -35,7 +35,7 @@ import {
 } from "./dashboard-data";
 import { DashboardInsightsStrip } from "./dashboard-insights";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
-import { dashboardTileGridClass, DASHBOARD_TILE_CARD_CLASS } from "./dashboard-tile-grid";
+import { DASHBOARD_TILE_CARD_CLASS } from "./dashboard-tile-grid";
 import {
   CustomizablePerformanceGrid,
   type PerformanceCardEntry,
@@ -616,7 +616,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
             Live
           </Badge>
         </div>
-        <div className={dashboardTileGridClass(queueCards.length)}>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {queueCards.map((queue) => (
             <ActionListCard
               key={queue.id}

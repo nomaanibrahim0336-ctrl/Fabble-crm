@@ -7,7 +7,7 @@ import { CartoonIcon, type CartoonIconName } from "@/components/ui/cartoon-icon"
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-import { DASHBOARD_TILE_CARD_CLASS, dashboardTileGridClass } from "./dashboard-tile-grid";
+import { DASHBOARD_TILE_CARD_CLASS } from "./dashboard-tile-grid";
 
 const HIDDEN_STORAGE_KEY = "fabble.dashboard.hiddenPerformance";
 const ORDER_STORAGE_KEY = "fabble.dashboard.performanceOrder";
@@ -34,6 +34,12 @@ const ACCENT_CHIP: Record<PerformanceAccent, string> = {
   support: "kpi-icon-support",
   marketing: "kpi-icon-marketing",
   critical: "kpi-icon-critical",
+};
+
+const SPAN_CLASS: Record<PerformanceSpan, string> = {
+  normal: "sm:col-span-1 xl:col-span-1",
+  wide: "sm:col-span-2 xl:col-span-2",
+  full: "sm:col-span-2 xl:col-span-3",
 };
 
 function readStringArray(key: string): string[] | null {
@@ -286,7 +292,7 @@ export function CustomizablePerformanceGrid({
         </div>
       </div>
 
-      <div className={dashboardTileGridClass(visible.length)}>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {visible.map((card) => {
           const isDragging = draggingId === card.id;
           const isOver = overId === card.id && draggingId !== card.id;
@@ -295,6 +301,7 @@ export function CustomizablePerformanceGrid({
               key={card.id}
               className={cn(
                 "dash-item group relative h-full min-h-0 rounded-[0.75rem] transition-[opacity,box-shadow,transform]",
+                SPAN_CLASS[card.span],
                 isDragging && "opacity-40",
                 isOver && "ring-2 ring-primary ring-offset-2 ring-offset-background",
               )}
