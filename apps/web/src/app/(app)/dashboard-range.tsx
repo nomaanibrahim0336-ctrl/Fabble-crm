@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ChevronDown, Download, FileSpreadsheet, Printer } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,6 +56,17 @@ export function DashboardRangeSelector({
   const searchParams = useSearchParams();
   const [customFrom, setCustomFrom] = React.useState(from);
   const [customTo, setCustomTo] = React.useState(to);
+  const [exportOpen, setExportOpen] = React.useState(false);
+  const exportRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!exportOpen) return;
+    function onPointerDown(event: MouseEvent) {
+      if (exportRef.current && !exportRef.current.contains(event.target as Node)) setExportOpen(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [exportOpen]);
 
   function setRange(next: DashboardRange) {
     const params = new URLSearchParams(searchParams.toString());
@@ -75,6 +87,23 @@ export function DashboardRangeSelector({
     params.set("to", customTo);
     params.delete("granularity");
     router.push(`${pathname}?${params.toString()}`);
+  }
+
+  function exportKpis() {
+    const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-dashboard-kpi]")).map((element) => [
+      element.dataset.kpiLabel ?? "",
+      element.dataset.kpiValue ?? "",
+    ]);
+    const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const csv = [["Metric", "Value"], ...rows].map((row) => row.map(escape).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `fabble-dashboard-${from}-to-${to}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setExportOpen(false);
   }
 
   return (
@@ -132,6 +161,43 @@ export function DashboardRangeSelector({
           </Button>
         </form>
       )}
+      <div className="relative" ref={exportRef}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-9 gap-1.5 bg-card"
+          onClick={() => setExportOpen((value) => !value)}
+          aria-expanded={exportOpen}
+        >
+          <Download className="h-3.5 w-3.5" />
+          Export
+          <ChevronDown className="h-3 w-3 text-muted-foreground" />
+        </Button>
+        {exportOpen ? (
+          <div className="absolute right-0 z-30 mt-2 w-56 overflow-hidden rounded-xl border bg-popover p-1.5 shadow-xl">
+            <button
+              type="button"
+              onClick={exportKpis}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-muted"
+            >
+              <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
+              Export KPI summary (CSV)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setExportOpen(false);
+                window.print();
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-muted"
+            >
+              <Printer className="h-4 w-4 text-muted-foreground" />
+              Print / save as PDF
+            </button>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { BarChart3 } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -334,7 +335,19 @@ export function MessageVolumeChart({ data }: { data: MessageVolumePoint[] }) {
 }
 
 function EmptyChart({ label }: { label: string }) {
-  return <div className="flex h-[272px] items-center justify-center text-sm text-muted-foreground">{label}</div>;
+  return (
+    <div className="flex h-[240px] flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 text-center">
+      <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+        <BarChart3 className="h-5 w-5" />
+      </span>
+      <div className="space-y-1">
+        <p className="text-sm font-medium text-foreground">No data for this period</p>
+        <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
+          {label} Try another date range or confirm the relevant data source is connected.
+        </p>
+      </div>
+    </div>
+  );
 }
 
 /**

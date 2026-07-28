@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 /** Skeleton shown while recharts' JS chunk loads, sized to match the real chart so nothing shifts on swap-in. */
 function chartLoading(height: number) {
   return function ChartLoading() {
-    return <div className="animate-pulse rounded-md bg-muted" style={{ height }} />;
+    return <div className="skeleton-shimmer rounded-md bg-muted" style={{ height }} />;
   };
 }
 

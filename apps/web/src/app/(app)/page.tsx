@@ -20,10 +20,8 @@ import {
 
 import { can } from "@fabble/shared";
 
-import { NavControls } from "@/components/layout/nav-controls";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
@@ -434,7 +432,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       count: (failedAttempts ?? []).length,
       priority: (failedAttempts ?? []).length > 0 ? 1 : 99,
       urgency: "critical" as const,
-      items: (failedAttempts ?? []).map((shipment) => {
+      items: (failedAttempts ?? []).slice(0, 3).map((shipment) => {
         const order = Array.isArray(shipment.orders) ? shipment.orders[0] : shipment.orders;
         return {
           id: shipment.order_id,
@@ -453,7 +451,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       count: (unreadConversations ?? []).length,
       priority: (unreadConversations ?? []).length > 5 ? 1 : (unreadConversations ?? []).length > 0 ? 2 : 99,
       urgency: ((unreadConversations ?? []).length > 5 ? "critical" : "warning") as "critical" | "warning",
-      items: (unreadConversations ?? []).map((conversation) => {
+      items: (unreadConversations ?? []).slice(0, 3).map((conversation) => {
         const customer = Array.isArray(conversation.customers) ? conversation.customers[0] : conversation.customers;
         return {
           id: conversation.id,
@@ -472,7 +470,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       count: (staleOrders ?? []).length,
       priority: (staleOrders ?? []).length > 20 ? 2 : (staleOrders ?? []).length > 0 ? 3 : 99,
       urgency: ((staleOrders ?? []).length > 10 ? "critical" : "warning") as "critical" | "warning",
-      items: (staleOrders ?? []).map((order) => ({
+      items: (staleOrders ?? []).slice(0, 3).map((order) => ({
         id: order.id,
         href: `/orders/${order.id}`,
         primary: order.order_number ?? order.id,
@@ -488,7 +486,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       count: lowStock.length,
       priority: lowStock.length > 50 ? 3 : lowStock.length > 0 ? 4 : 99,
       urgency: "warning" as const,
-      items: lowStock.map((item) => ({
+      items: lowStock.slice(0, 3).map((item) => ({
         id: item.variantId,
         href: "/inventory",
         primary: item.productTitle,
@@ -508,7 +506,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       count: unsettledByCourier.size,
       priority: 5,
       urgency: "info" as const,
-      items: Array.from(unsettledByCourier.entries()).map(([courier, total]) => ({
+      items: Array.from(unsettledByCourier.entries()).slice(0, 3).map(([courier, total]) => ({
         id: courier,
         href: "/courier",
         primary: courier,
@@ -536,8 +534,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DashboardRangeSelector range={range} from={fromDate} to={toDate} />
-          <NavControls className="hidden lg:flex" />
-          <ThemeToggle />
         </div>
       </div>
 
@@ -727,6 +723,9 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
       href={kpi.href}
       className="block h-full rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       aria-label={`${kpi.label}: ${kpi.value}${kpi.trend ? `, ${kpi.trend.up ? "up" : "down"} ${Math.abs(kpi.trend.deltaPct).toFixed(0)} percent vs previous period` : ""}`}
+      data-dashboard-kpi
+      data-kpi-label={kpi.label}
+      data-kpi-value={kpi.value}
     >
       <Card className="stat-card h-full">
         <CardHeader className="space-y-3 p-4 pb-2">
@@ -809,7 +808,7 @@ function TrendPill({ trend }: { trend: Trend }) {
 /** Pulsing placeholder shown while the dashboard data resolves (spec 6.1). */
 function DashboardSkeleton() {
   return (
-    <div className="space-y-5">
+    <div className="dashboard-skeleton space-y-5">
       <div className="h-16 animate-pulse rounded-lg border bg-muted/60" />
       <div className="space-y-2">
         <div className="h-6 w-40 animate-pulse rounded-md bg-muted" />
