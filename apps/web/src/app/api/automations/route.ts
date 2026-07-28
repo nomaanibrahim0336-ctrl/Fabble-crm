@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { AUTOMATION_ACTION_TYPES, AUTOMATION_TRIGGERS } from "@fabble/shared";
+import {
+  AUTOMATION_ACTION_TYPES,
+  AUTOMATION_TRIGGERS,
+  sanitizeAutomationAction,
+  validateAutomationActions,
+  type AutomationAction,
+} from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { createClient } from "@/lib/supabase/server";
@@ -14,7 +20,7 @@ const actionSchema = z.object({
   tag: z.string().optional(),
   status: z.string().optional(),
   message: z.string().optional(),
-  minutes: z.number().optional(),
+  minutes: z.number().finite().optional(),
 });
 
 const createRuleSchema = z.object({
@@ -24,6 +30,13 @@ const createRuleSchema = z.object({
   actions: z.array(actionSchema).min(1),
   is_active: z.boolean().optional(),
 });
+
+function prepareActions(actions: AutomationAction[]): { ok: true; actions: AutomationAction[] } | { ok: false; error: string } {
+  const cleaned = actions.map((action) => sanitizeAutomationAction(action));
+  const error = validateAutomationActions(cleaned);
+  if (error) return { ok: false, error };
+  return { ok: true, actions: cleaned };
+}
 
 /**
  * GET /api/automations (spec 6.8) — lists automation rules ordered by name.
@@ -56,15 +69,17 @@ export async function POST(request: Request) {
     return apiError(400, "INVALID_BODY", parsed.error.issues[0]?.message ?? "Invalid request body.");
   }
   const { name, trigger, conditions, actions, is_active } = parsed.data;
+  const prepared = prepareActions(actions);
+  if (!prepared.ok) return apiError(400, "INVALID_BODY", prepared.error);
 
   const supabase = createClient();
   const { data: rule, error } = await supabase
     .from("automation_rules")
     .insert({
-      name,
+      name: name.trim(),
       trigger,
       conditions: conditions ?? null,
-      actions,
+      actions: prepared.actions,
       is_active: is_active ?? true,
     })
     .select("id, name, trigger, conditions, actions, is_active, run_count, created_at, updated_at")

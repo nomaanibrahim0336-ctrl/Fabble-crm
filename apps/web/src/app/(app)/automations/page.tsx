@@ -36,7 +36,7 @@ export default async function AutomationsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Automations"
-        description="Order confirmation flows, follow-ups and triggers (spec 6.8)."
+        description="Visual rules for confirmations, follow-ups and shipment triggers — no JSON editing."
       />
       {!canEdit && (
         <Card>

@@ -6,6 +6,12 @@ import {
   AUTOMATION_ACTION_LABELS,
   AUTOMATION_TRIGGER_LABELS,
   AUTOMATION_TRIGGERS,
+  parseAutomationConditions,
+  sanitizeAutomationAction,
+  serializeAutomationConditions,
+  summarizeAutomationAction,
+  summarizeAutomationConditions,
+  validateAutomationActions,
   type AutomationAction,
   type AutomationTrigger,
 } from "@fabble/shared";
@@ -31,7 +37,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -40,6 +45,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+
+import {
+  ActionsBuilder,
+  actionsToState,
+  ConditionsBuilder,
+  conditionsToState,
+  emptyActionRow,
+  type ActionRowState,
+  type ConditionRowState,
+} from "./automation-builder";
 
 export interface AutomationRuleRow {
   id: string;
@@ -56,7 +71,7 @@ export interface AutomationRuleRow {
 interface AutomationRunRow {
   id: string;
   entity_id: string | null;
-  status: "success" | "failed" | "skipped";
+  status: "running" | "success" | "failed" | "skipped";
   detail: Record<string, unknown> | null;
   created_at: string;
 }
@@ -81,36 +96,57 @@ async function postJson(
   }
 }
 
-function runStatusVariant(status: AutomationRunRow["status"]): "default" | "secondary" | "destructive" {
+function runStatusVariant(
+  status: AutomationRunRow["status"],
+): "default" | "secondary" | "destructive" {
   if (status === "success") return "default";
   if (status === "failed") return "destructive";
   return "secondary";
 }
 
-const ACTION_TYPES_HELP = Object.entries(AUTOMATION_ACTION_LABELS)
-  .map(([type, label]) => `${type} (${label})`)
-  .join(", ");
+function formatRunDetail(detail: Record<string, unknown> | null): string {
+  if (!detail || Object.keys(detail).length === 0) return "—";
+
+  if (detail.reason === "conditions_not_met") return "Conditions not met";
+  if (typeof detail.error === "string") {
+    const action = detail.action as { type?: string } | undefined;
+    const actionLabel = action?.type ? `${AUTOMATION_ACTION_LABELS[action.type as keyof typeof AUTOMATION_ACTION_LABELS] ?? action.type}: ` : "";
+    return `${actionLabel}${detail.error}`;
+  }
+  if (typeof detail.trigger === "string") {
+    return `Completed (${AUTOMATION_TRIGGER_LABELS[detail.trigger as keyof typeof AUTOMATION_TRIGGER_LABELS] ?? detail.trigger})`;
+  }
+  if (typeof detail.message === "string") return detail.message;
+
+  try {
+    return JSON.stringify(detail);
+  } catch {
+    return "—";
+  }
+}
 
 interface RuleFormState {
   name: string;
   trigger: AutomationTrigger;
-  conditions: string;
-  actions: string;
+  conditions: ConditionRowState[];
+  actions: ActionRowState[];
 }
 
-const EMPTY_FORM: RuleFormState = {
-  name: "",
-  trigger: AUTOMATION_TRIGGERS[0],
-  conditions: "{}",
-  actions: '[{"type": "send_wa_template", "template": ""}]',
-};
+function emptyForm(): RuleFormState {
+  return {
+    name: "",
+    trigger: AUTOMATION_TRIGGERS[0],
+    conditions: [],
+    actions: [emptyActionRow("send_wa_template")],
+  };
+}
 
 function ruleToForm(rule: AutomationRuleRow): RuleFormState {
   return {
     name: rule.name,
     trigger: rule.trigger,
-    conditions: JSON.stringify(rule.conditions ?? {}, null, 2),
-    actions: JSON.stringify(rule.actions ?? [], null, 2),
+    conditions: conditionsToState(parseAutomationConditions(rule.conditions)),
+    actions: actionsToState(rule.actions),
   };
 }
 
@@ -125,28 +161,47 @@ export function AutomationsList({
   const [editing, setEditing] = React.useState<AutomationRuleRow | "new" | null>(null);
   const [runsRule, setRunsRule] = React.useState<AutomationRuleRow | null>(null);
   const [busyId, setBusyId] = React.useState<string | null>(null);
+  const [listError, setListError] = React.useState<string | null>(null);
 
   async function handleToggle(rule: AutomationRuleRow) {
+    setListError(null);
     setBusyId(rule.id);
     const result = await postJson(`/api/automations/${rule.id}`, "PATCH", { is_active: !rule.is_active });
     setBusyId(null);
-    if (result.ok) router.refresh();
+    if (!result.ok) {
+      setListError(result.error ?? "Failed to update rule.");
+      return;
+    }
+    router.refresh();
   }
 
   async function handleDelete(rule: AutomationRuleRow) {
     if (!window.confirm(`Delete the rule "${rule.name}"? This also removes its run log.`)) return;
+    setListError(null);
     setBusyId(rule.id);
     const result = await postJson(`/api/automations/${rule.id}`, "DELETE");
     setBusyId(null);
-    if (result.ok) router.refresh();
+    if (!result.ok) {
+      setListError(result.error ?? "Failed to delete rule.");
+      return;
+    }
+    router.refresh();
   }
 
   return (
     <div className="space-y-4">
       {canEdit && (
         <div className="flex justify-end">
-          <Button data-testid="automations-new-rule-button" onClick={() => setEditing("new")}>New rule</Button>
+          <Button data-testid="automations-new-rule-button" onClick={() => setEditing("new")}>
+            New rule
+          </Button>
         </div>
+      )}
+
+      {listError && (
+        <p role="alert" className="text-sm text-destructive">
+          {listError}
+        </p>
       )}
 
       {rules.length === 0 && (
@@ -164,13 +219,16 @@ export function AutomationsList({
         {rules.map((rule) => (
           <Card key={rule.id}>
             <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
-              <div>
+              <div className="min-w-0 space-y-1">
                 <CardTitle className="text-lg">{rule.name}</CardTitle>
                 <CardDescription>
-                  Trigger: {AUTOMATION_TRIGGER_LABELS[rule.trigger]} · {(rule.actions ?? []).length} action
-                  {(rule.actions ?? []).length === 1 ? "" : "s"} · ran {rule.run_count} time
+                  Trigger: {AUTOMATION_TRIGGER_LABELS[rule.trigger]} · {(rule.actions ?? []).length}{" "}
+                  action{(rule.actions ?? []).length === 1 ? "" : "s"} · ran {rule.run_count} time
                   {rule.run_count === 1 ? "" : "s"}
                 </CardDescription>
+                <p className="text-xs text-muted-foreground">
+                  When: {summarizeAutomationConditions(rule.conditions)}
+                </p>
               </div>
               <Badge variant={rule.is_active ? "default" : "secondary"}>
                 {rule.is_active ? "Active" : "Inactive"}
@@ -178,18 +236,28 @@ export function AutomationsList({
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               {(rule.actions ?? []).map((action, index) => (
-                <Badge key={index} variant="outline">
+                <Badge key={index} variant="outline" title={summarizeAutomationAction(action)}>
                   {AUTOMATION_ACTION_LABELS[action.type] ?? action.type}
                 </Badge>
               ))}
             </CardContent>
             <CardFooter className="flex flex-wrap gap-2">
-              <Button data-testid={`automation-view-runs-${rule.id}`} variant="outline" size="sm" onClick={() => setRunsRule(rule)}>
+              <Button
+                data-testid={`automation-view-runs-${rule.id}`}
+                variant="outline"
+                size="sm"
+                onClick={() => setRunsRule(rule)}
+              >
                 View runs
               </Button>
               {canEdit && (
                 <>
-                  <Button data-testid={`automation-edit-${rule.id}`} variant="outline" size="sm" onClick={() => setEditing(rule)}>
+                  <Button
+                    data-testid={`automation-edit-${rule.id}`}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setEditing(rule)}
+                  >
                     Edit
                   </Button>
                   <Button
@@ -242,7 +310,7 @@ function RuleDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [form, setForm] = React.useState<RuleFormState>(rule ? ruleToForm(rule) : EMPTY_FORM);
+  const [form, setForm] = React.useState<RuleFormState>(() => (rule ? ruleToForm(rule) : emptyForm()));
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
@@ -250,27 +318,22 @@ function RuleDialog({
     event.preventDefault();
     setError(null);
 
-    let conditions: Record<string, unknown> | null = null;
-    let actions: AutomationAction[];
-    try {
-      const parsedConditions = JSON.parse(form.conditions || "{}");
-      conditions = Object.keys(parsedConditions).length === 0 ? null : parsedConditions;
-    } catch {
-      setError("Conditions must be valid JSON (e.g. {} or {\"payment_method\": \"cod\"}).");
+    const name = form.name.trim();
+    if (!name) {
+      setError("Name is required.");
       return;
     }
-    try {
-      actions = JSON.parse(form.actions || "[]");
-      if (!Array.isArray(actions) || actions.length === 0) {
-        throw new Error("Actions must be a non-empty array.");
-      }
-    } catch {
-      setError('Actions must be a valid JSON array, e.g. [{"type": "send_wa_template", "template": "..."}].');
+
+    const conditions = serializeAutomationConditions(form.conditions);
+    const actions = form.actions.map((row) => sanitizeAutomationAction(row.action));
+    const actionsError = validateAutomationActions(actions);
+    if (actionsError) {
+      setError(actionsError);
       return;
     }
 
     setSaving(true);
-    const body = { name: form.name, trigger: form.trigger, conditions, actions };
+    const body = { name, trigger: form.trigger, conditions, actions };
     const result = rule
       ? await postJson(`/api/automations/${rule.id}`, "PATCH", body)
       : await postJson("/api/automations", "POST", body);
@@ -285,67 +348,53 @@ function RuleDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <form onSubmit={handleSubmit} className="space-y-4">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <form onSubmit={handleSubmit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>{rule ? "Edit rule" : "New automation rule"}</DialogTitle>
             <DialogDescription>
-              Define a trigger, optional conditions, and the actions to run in order.
+              Pick a trigger, optional conditions, and the actions to run in order — no JSON required.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-2">
-            <Label htmlFor="rule-name">Name</Label>
-            <Input
-              id="rule-name"
-              required
-              value={form.name}
-              onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
-            />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="rule-name">Name</Label>
+              <Input
+                id="rule-name"
+                required
+                value={form.name}
+                onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+              />
+            </div>
+
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="rule-trigger">Trigger</Label>
+              <Select
+                id="rule-trigger"
+                value={form.trigger}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, trigger: event.target.value as AutomationTrigger }))
+                }
+              >
+                {AUTOMATION_TRIGGERS.map((trigger) => (
+                  <option key={trigger} value={trigger}>
+                    {AUTOMATION_TRIGGER_LABELS[trigger]}
+                  </option>
+                ))}
+              </Select>
+            </div>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="rule-trigger">Trigger</Label>
-            <Select
-              id="rule-trigger"
-              value={form.trigger}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, trigger: event.target.value as AutomationTrigger }))
-              }
-            >
-              {AUTOMATION_TRIGGERS.map((trigger) => (
-                <option key={trigger} value={trigger}>
-                  {AUTOMATION_TRIGGER_LABELS[trigger]}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <ConditionsBuilder
+            rows={form.conditions}
+            onChange={(conditions) => setForm((prev) => ({ ...prev, conditions }))}
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="rule-conditions">Conditions (JSON)</Label>
-            <Textarea
-              id="rule-conditions"
-              rows={3}
-              className="font-mono text-xs"
-              value={form.conditions}
-              onChange={(event) => setForm((prev) => ({ ...prev, conditions: event.target.value }))}
-            />
-            <p className="text-xs text-muted-foreground">
-              {"Empty {} matches every event. Use \"<field>_in\": [...] for one-of matches."}
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="rule-actions">Actions (JSON array, run in order)</Label>
-            <Textarea
-              id="rule-actions"
-              rows={6}
-              className="font-mono text-xs"
-              value={form.actions}
-              onChange={(event) => setForm((prev) => ({ ...prev, actions: event.target.value }))}
-            />
-            <p className="text-xs text-muted-foreground">Action types: {ACTION_TYPES_HELP}.</p>
-          </div>
+          <ActionsBuilder
+            rows={form.actions}
+            onChange={(actions) => setForm((prev) => ({ ...prev, actions }))}
+          />
 
           {error && (
             <p role="alert" className="text-sm text-destructive">
@@ -416,6 +465,7 @@ function RunsDialog({ rule, onClose }: { rule: AutomationRuleRow; onClose: () =>
                 <TableRow>
                   <TableHead>When</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>Entity</TableHead>
                   <TableHead>Detail</TableHead>
                 </TableRow>
               </TableHeader>
@@ -428,8 +478,11 @@ function RunsDialog({ rule, onClose }: { rule: AutomationRuleRow; onClose: () =>
                     <TableCell>
                       <Badge variant={runStatusVariant(run.status)}>{run.status}</Badge>
                     </TableCell>
-                    <TableCell className="max-w-xs truncate text-xs text-muted-foreground">
-                      {run.detail ? JSON.stringify(run.detail) : "—"}
+                    <TableCell className="max-w-[8rem] truncate font-mono text-xs text-muted-foreground">
+                      {run.entity_id ?? "—"}
+                    </TableCell>
+                    <TableCell className="max-w-xs text-xs text-muted-foreground" title={formatRunDetail(run.detail)}>
+                      {formatRunDetail(run.detail)}
                     </TableCell>
                   </TableRow>
                 ))}

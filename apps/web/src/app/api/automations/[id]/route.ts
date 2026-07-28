@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { AUTOMATION_ACTION_TYPES, AUTOMATION_TRIGGERS } from "@fabble/shared";
+import {
+  AUTOMATION_ACTION_TYPES,
+  AUTOMATION_TRIGGERS,
+  sanitizeAutomationAction,
+  validateAutomationActions,
+  type AutomationAction,
+} from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +24,7 @@ const actionSchema = z.object({
   tag: z.string().optional(),
   status: z.string().optional(),
   message: z.string().optional(),
-  minutes: z.number().optional(),
+  minutes: z.number().finite().optional(),
 });
 
 const updateRuleSchema = z.object({
@@ -28,6 +34,13 @@ const updateRuleSchema = z.object({
   actions: z.array(actionSchema).min(1).optional(),
   is_active: z.boolean().optional(),
 });
+
+function prepareActions(actions: AutomationAction[]): { ok: true; actions: AutomationAction[] } | { ok: false; error: string } {
+  const cleaned = actions.map((action) => sanitizeAutomationAction(action));
+  const error = validateAutomationActions(cleaned);
+  if (error) return { ok: false, error };
+  return { ok: true, actions: cleaned };
+}
 
 /**
  * PATCH /api/automations/:id (spec 6.8) — updates a rule, e.g. toggling
@@ -47,7 +60,13 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   }
 
   const update: Record<string, unknown> = { ...parsed.data };
+  if (typeof update.name === "string") update.name = update.name.trim();
   if ("conditions" in update) update.conditions = update.conditions ?? null;
+  if (update.actions) {
+    const prepared = prepareActions(update.actions as AutomationAction[]);
+    if (!prepared.ok) return apiError(400, "INVALID_BODY", prepared.error);
+    update.actions = prepared.actions;
+  }
 
   const supabase = createClient();
   const { data: rule, error } = await supabase
