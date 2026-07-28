@@ -602,6 +602,8 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
 
       <CustomizableKpiGrid cards={kpiCards} />
 
+      <CustomizablePerformanceGrid cards={performanceCards} rangeHint={resolvedRange.label} />
+
       <section className="dash-item space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
@@ -637,8 +639,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
           ))}
         </div>
       </section>
-
-      <CustomizablePerformanceGrid cards={performanceCards} rangeHint={resolvedRange.label} />
     </div>
   );
 }
