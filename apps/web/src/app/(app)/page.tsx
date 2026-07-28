@@ -34,12 +34,10 @@ import {
   inclusiveDaySpan,
 } from "./dashboard-data";
 import { DashboardInsightsStrip } from "./dashboard-insights";
-import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
+import { DashboardLayoutEditor } from "./dashboard-layout-editor";
+import type { KpiCardEntry } from "./dashboard-kpi-grid";
 import { DASHBOARD_TILE_CARD_CLASS } from "./dashboard-tile-grid";
-import {
-  CustomizablePerformanceGrid,
-  type PerformanceCardEntry,
-} from "./dashboard-performance-grid";
+import type { PerformanceCardEntry } from "./dashboard-performance-grid";
 import { DashboardWorkerBanner } from "./dashboard-worker-banner";
 import { DashboardRangeSelector, type DashboardGranularity, type DashboardRange } from "./dashboard-range";
 import { STATUS_BADGE_CLASS } from "./orders/orders-table";
@@ -583,6 +581,30 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     },
   ].sort((a, b) => a.priority - b.priority);
 
+  const queueWidgets = queueCards.map((queue) => ({
+    id: queue.id,
+    node: (
+      <ActionListCard
+        icon={queue.icon}
+        title={queue.title}
+        emptyLabel={queue.emptyLabel}
+        count={queue.count}
+        href={queue.href}
+        urgency={queue.count > 0 ? queue.urgency : "info"}
+      >
+        {queue.items.map((item) => (
+          <ActionListItem
+            key={item.id}
+            href={item.href}
+            primary={item.primary}
+            secondary={item.secondary}
+            badge={item.badge}
+          />
+        ))}
+      </ActionListCard>
+    ),
+  }));
+
   return (
     <div className="space-y-5">
       <DashboardInsightsStrip insights={insights} />
@@ -606,45 +628,12 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
 
       {showWorkerBanner ? <DashboardWorkerBanner /> : null}
 
-      <CustomizableKpiGrid cards={kpiCards} />
-
-      <CustomizablePerformanceGrid cards={performanceCards} rangeHint={resolvedRange.label} />
-
-      <section className="dash-item space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-foreground">Today&apos;s command queue</h2>
-            <p className="text-sm text-muted-foreground">Live operations requiring your attention</p>
-          </div>
-          <Badge variant="secondary" className="gap-1.5 bg-primary/10 text-primary hover:bg-primary/10">
-            <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />
-            Live
-          </Badge>
-        </div>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {queueCards.map((queue) => (
-            <ActionListCard
-              key={queue.id}
-              icon={queue.icon}
-              title={queue.title}
-              emptyLabel={queue.emptyLabel}
-              count={queue.count}
-              href={queue.href}
-              urgency={queue.count > 0 ? queue.urgency : "info"}
-            >
-              {queue.items.map((item) => (
-                <ActionListItem
-                  key={item.id}
-                  href={item.href}
-                  primary={item.primary}
-                  secondary={item.secondary}
-                  badge={item.badge}
-                />
-              ))}
-            </ActionListCard>
-          ))}
-        </div>
-      </section>
+      <DashboardLayoutEditor
+        kpiCards={kpiCards}
+        performanceCards={performanceCards}
+        rangeHint={resolvedRange.label}
+        queueWidgets={queueWidgets}
+      />
     </div>
   );
 }

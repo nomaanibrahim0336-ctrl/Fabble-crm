@@ -115,7 +115,7 @@ function resolveSpotlightCard(
   return visible.find((card) => card.id === preferred) ?? visible[0] ?? null;
 }
 
-function PerformanceSpotlightShell({ card }: { card: PerformanceCardEntry }) {
+export function PerformanceSpotlightShell({ card }: { card: PerformanceCardEntry }) {
   const chart = card.spotlightNode ?? card.node;
   return (
     <Card className={cn("stat-card performance-spotlight flex flex-col")} data-accent={card.accent}>
@@ -149,7 +149,7 @@ function PerformanceSpotlightShell({ card }: { card: PerformanceCardEntry }) {
   );
 }
 
-function PerformanceTileShell({ card }: { card: PerformanceCardEntry }) {
+export function PerformanceTileShell({ card }: { card: PerformanceCardEntry }) {
   return (
     <Card className={cn("stat-card", DASHBOARD_TILE_CARD_CLASS)} data-accent={card.accent}>
       <span className="stat-card-watermark" aria-hidden="true">

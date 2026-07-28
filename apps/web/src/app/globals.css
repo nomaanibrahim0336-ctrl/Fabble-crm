@@ -729,6 +729,35 @@ a:hover .action-caret {
   min-height: 17.5rem;
 }
 
+.dashboard-grid-canvas .react-grid-item {
+  transition: box-shadow 0.15s ease;
+}
+.dashboard-grid-canvas .react-grid-item.react-draggable-dragging {
+  z-index: 40;
+  box-shadow: 0 8px 24px hsl(var(--foreground) / 0.12);
+}
+.dashboard-grid-layout {
+  min-height: 12rem;
+}
+.dashboard-grid-item-bar {
+  border-radius: 0.65rem 0.65rem 0 0;
+}
+.dashboard-grid-canvas .react-resizable-handle {
+  opacity: 0.35;
+}
+.dashboard-grid-canvas .react-grid-item:hover .react-resizable-handle {
+  opacity: 1;
+}
+.dashboard-grid-item .dashboard-tile-card,
+.dashboard-grid-item .stat-card {
+  min-height: 0;
+  height: 100%;
+}
+.dashboard-grid-item .performance-spotlight {
+  min-height: 0;
+  height: 100%;
+}
+
 .insights-strip {
   border: 1px solid hsl(var(--border));
   border-radius: var(--radius);
