@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -50,6 +51,39 @@ export function TopBar({
   const [profileOpen, setProfileOpen] = React.useState(false);
   const profileRef = React.useRef<HTMLDivElement>(null);
   const notificationsRef = React.useRef<HTMLDivElement>(null);
+  const notificationsTriggerRef = React.useRef<HTMLButtonElement>(null);
+  const notificationsPanelRef = React.useRef<HTMLDivElement>(null);
+  const [notificationsAnchor, setNotificationsAnchor] = React.useState<{ top: number; left: number } | null>(
+    null,
+  );
+  const [mounted, setMounted] = React.useState(false);
+
+  React.useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  function updateNotificationsAnchor() {
+    const trigger = notificationsTriggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const panelWidth = Math.min(320, window.innerWidth - 16);
+    const left = Math.min(Math.max(8, rect.left), window.innerWidth - panelWidth - 8);
+    setNotificationsAnchor({ top: rect.bottom + 8, left });
+  }
+
+  React.useEffect(() => {
+    if (!notificationsOpen) {
+      setNotificationsAnchor(null);
+      return;
+    }
+    updateNotificationsAnchor();
+    window.addEventListener("resize", updateNotificationsAnchor);
+    window.addEventListener("scroll", updateNotificationsAnchor, true);
+    return () => {
+      window.removeEventListener("resize", updateNotificationsAnchor);
+      window.removeEventListener("scroll", updateNotificationsAnchor, true);
+    };
+  }, [notificationsOpen]);
 
   React.useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -64,10 +98,12 @@ export function TopBar({
 
   React.useEffect(() => {
     function onPointerDown(event: MouseEvent) {
-      if (profileRef.current && !profileRef.current.contains(event.target as Node)) setProfileOpen(false);
-      if (notificationsRef.current && !notificationsRef.current.contains(event.target as Node)) {
-        setNotificationsOpen(false);
-      }
+      const target = event.target as Node;
+      if (profileRef.current && !profileRef.current.contains(target)) setProfileOpen(false);
+      const inNotifications =
+        notificationsRef.current?.contains(target) ||
+        notificationsPanelRef.current?.contains(target);
+      if (!inNotifications) setNotificationsOpen(false);
     }
     document.addEventListener("mousedown", onPointerDown);
     return () => document.removeEventListener("mousedown", onPointerDown);
@@ -92,8 +128,8 @@ export function TopBar({
 
   return (
     <>
-      <header className="top-bar relative z-40 flex h-14 shrink-0 items-center border-b border-border bg-card px-3 sm:px-4">
-        <div className="flex min-w-0 max-lg:flex-1 items-center gap-2 lg:w-[252px] lg:shrink-0">
+      <header className="top-bar relative z-40 flex h-14 shrink-0 items-center overflow-visible border-b border-border bg-card px-3 sm:px-4">
+        <div className="flex min-w-0 max-lg:flex-1 items-center gap-2 overflow-visible lg:w-[252px] lg:shrink-0">
           <button
             type="button"
             onClick={onOpenNavigation}
@@ -116,11 +152,12 @@ export function TopBar({
               <span className="block truncate text-[10px] leading-4 text-muted-foreground">{pageName}</span>
             </span>
           </Link>
-          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 overflow-visible sm:gap-1">
             <NavControls />
             <ThemeToggle />
-            <div className="relative" ref={notificationsRef}>
+            <div className="relative overflow-visible" ref={notificationsRef}>
               <button
+                ref={notificationsTriggerRef}
                 type="button"
                 onClick={() => {
                   setNotificationsOpen((value) => !value);
@@ -133,34 +170,6 @@ export function TopBar({
                 <Bell className="h-4 w-4" />
                 <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-primary ring-2 ring-card" />
               </button>
-              {notificationsOpen ? (
-                <div className="absolute left-0 top-11 z-50 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border bg-popover shadow-xl sm:left-auto sm:right-0">
-                  <div className="flex items-center justify-between border-b px-4 py-3">
-                    <div>
-                      <p className="text-sm font-semibold">Notifications</p>
-                      <p className="text-xs text-muted-foreground">Workspace activity and alerts</p>
-                    </div>
-                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">Live</span>
-                  </div>
-                  <div className="p-2">
-                    <Link
-                      href="/"
-                      onClick={() => setNotificationsOpen(false)}
-                      className="flex gap-3 rounded-lg p-3 hover:bg-muted"
-                    >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                        <Sparkles className="h-4 w-4" />
-                      </span>
-                      <span>
-                        <span className="block text-sm font-medium">Command queue is ready</span>
-                        <span className="block text-xs leading-relaxed text-muted-foreground">
-                          Review live fulfilment, inbox and stock priorities from your dashboard.
-                        </span>
-                      </span>
-                    </Link>
-                  </div>
-                </div>
-              ) : null}
             </div>
           </div>
         </div>
@@ -235,6 +244,47 @@ export function TopBar({
           </div>
         </div>
       </header>
+      {mounted && notificationsOpen && notificationsAnchor
+        ? createPortal(
+            <div
+              ref={notificationsPanelRef}
+              role="dialog"
+              aria-label="Notifications"
+              className="top-bar-notifications-panel fixed z-[200] w-[min(20rem,calc(100vw-1rem))] rounded-xl border bg-popover text-popover-foreground shadow-xl sm:w-80"
+              style={{ top: notificationsAnchor.top, left: notificationsAnchor.left }}
+            >
+              <div className="flex items-start justify-between gap-3 border-b px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold leading-snug text-foreground">Notifications</p>
+                  <p className="text-xs leading-snug text-muted-foreground">Workspace activity and alerts</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                  Live
+                </span>
+              </div>
+              <div className="p-2">
+                <Link
+                  href="/"
+                  onClick={() => setNotificationsOpen(false)}
+                  className="flex gap-3 rounded-lg p-3 hover:bg-muted"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <Sparkles className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium leading-snug text-foreground">
+                      Command queue is ready
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                      Review live fulfilment, inbox and stock priorities from your dashboard.
+                    </span>
+                  </span>
+                </Link>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     </>
   );

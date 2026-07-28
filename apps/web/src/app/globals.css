@@ -865,6 +865,15 @@ a:hover .action-caret {
 
 .top-bar {
   box-shadow: none;
+  overflow: visible;
+}
+
+.top-bar-notifications-panel {
+  overflow: visible;
+}
+
+.top-bar-notifications-panel .text-muted-foreground {
+  overflow-wrap: anywhere;
 }
 
 /* Top bar + sidebar use the same ticket surface language as KPI stat cards. */
@@ -1091,9 +1100,15 @@ a:hover .action-caret {
   color: #ffffff !important;
 }
 /* Keep open menus/popovers dark — do not invert panels with the control. */
-.dark[data-theme-variant="obsidian"] .top-bar .bg-popover,
-.dark[data-theme-variant="obsidian"] .top-bar [class*="bg-popover"] {
+.dark[data-theme-variant="obsidian"] .top-bar-notifications-panel {
   background-color: hsl(0 0% 2%) !important;
+  color: #ffffff !important;
+  border-color: hsl(var(--border)) !important;
+}
+.dark[data-theme-variant="obsidian"] .top-bar-notifications-panel .text-muted-foreground {
+  color: hsl(var(--muted-foreground)) !important;
+}
+.dark[data-theme-variant="obsidian"] .top-bar-notifications-panel .text-foreground {
   color: #ffffff !important;
 }
 
