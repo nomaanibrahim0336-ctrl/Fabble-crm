@@ -728,7 +728,7 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
   return (
     <Link
       href={kpi.href}
-      className="block h-full rounded-[0.85rem] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      className="block h-full rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       aria-label={`${kpi.label}: ${kpi.value}${kpi.trend ? `, ${kpi.trend.up ? "up" : "down"} ${Math.abs(kpi.trend.deltaPct).toFixed(0)} percent vs previous period` : ""}`}
       data-dashboard-kpi
       data-kpi-label={kpi.label}
@@ -761,7 +761,7 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
             </CardTitle>
             {kpi.trend ? <TrendPill trend={kpi.trend} /> : null}
             {kpi.scope ? (
-              <span className="rounded-md border border-border/80 bg-muted/70 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <span className="rounded-md border border-border bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                 {kpi.scope}
               </span>
             ) : null}
