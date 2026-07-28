@@ -70,10 +70,14 @@ export function DashboardTopFeaturedRow({
       <p className="text-[11px] text-muted-foreground">
         Top row · change pins in Key metrics or Performance Customize
       </p>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-stretch">
-        {heroKpi ? <div className="min-h-0 h-full">{heroKpi.node}</div> : null}
+      <div className="flex flex-col items-stretch gap-4 lg:flex-row lg:justify-center lg:gap-10 xl:gap-14">
+        {heroKpi ? (
+          <div className="min-h-0 w-full lg:w-[30%] lg:max-w-[20rem] lg:shrink-0 xl:max-w-[22rem]">
+            {heroKpi.node}
+          </div>
+        ) : null}
         {spotlightPerf ? (
-          <div className="min-h-0 h-full">
+          <div className="min-h-0 w-full lg:w-[30%] lg:max-w-[20rem] lg:shrink-0 xl:max-w-[22rem]">
             <PerformanceTileShell card={spotlightPerf} />
           </div>
         ) : null}
