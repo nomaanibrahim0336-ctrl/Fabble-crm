@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Role } from "@fabble/shared";
 
 import { Sidebar } from "@/components/layout/sidebar";
@@ -20,6 +20,9 @@ interface AppShellProps {
  * Mobile-responsive app shell (spec 11, Phase 4 mobile pass). On `lg+`
  * screens the sidebar is always visible. Below that, it collapses behind a
  * hamburger button in a top bar and slides in as an overlay drawer.
+ *
+ * Viewport lock: shell is `fixed inset-0` and document scroll is disabled
+ * while mounted so the top bar + sidebar never scroll away with main content.
  */
 export function AppShell({
   userName,
@@ -32,8 +35,29 @@ export function AppShell({
 }: AppShellProps) {
   const [open, setOpen] = useState(false);
 
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prev = {
+      htmlOverflow: html.style.overflow,
+      bodyOverflow: body.style.overflow,
+      htmlHeight: html.style.height,
+      bodyHeight: body.style.height,
+    };
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    html.style.height = "100%";
+    body.style.height = "100%";
+    return () => {
+      html.style.overflow = prev.htmlOverflow;
+      body.style.overflow = prev.bodyOverflow;
+      html.style.height = prev.htmlHeight;
+      body.style.height = prev.bodyHeight;
+    };
+  }, []);
+
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background">
+    <div className="fixed inset-0 z-0 flex flex-col overflow-hidden bg-background">
       {backgroundImageUrl ? (
         <div
           aria-hidden="true"
