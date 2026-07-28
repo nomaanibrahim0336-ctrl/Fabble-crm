@@ -24,6 +24,7 @@ import { runCourierTrackingPoll } from "./handlers/courier-tracking-poll";
 import { createProcessMessageSend } from "./handlers/message-send";
 import { runMetaInsightsSync, runMetaTokenRefresh } from "./handlers/meta/sync";
 import { runShopifySync } from "./handlers/shopify/backfill";
+import { runStrandedWebhookSweep } from "./handlers/stranded-webhook-sweep";
 import { getServiceClient } from "./supabase";
 
 /** Providers with a worker-side `sync-jobs` handler (spec 5C / 5.2). */
@@ -116,7 +117,10 @@ function createProcessWebhookIngest(
  *   (recently-updated orders + inventory) — the backstop for missed
  *   webhooks.
  */
-function createProcessSyncJob(syncJobsQueue: Queue<SyncQueueJob>): Processor<SyncQueueJob> {
+function createProcessSyncJob(
+  syncJobsQueue: Queue<SyncQueueJob>,
+  webhookIngestQueue: Queue<WebhookIngestJob>,
+): Processor<SyncQueueJob> {
   return async (job) => {
     const data = job.data;
 
@@ -126,6 +130,12 @@ function createProcessSyncJob(syncJobsQueue: Queue<SyncQueueJob>): Processor<Syn
       const supabase = getServiceClient();
       await runCourierTrackingPoll(supabase);
       await runBookingReconciliation(supabase);
+      return;
+    }
+
+    if ((data as { kind?: string }).kind === "stranded-webhook-sweep") {
+      const supabase = getServiceClient();
+      await runStrandedWebhookSweep(supabase, webhookIngestQueue);
       return;
     }
 
@@ -240,6 +250,7 @@ export function registerWorkers(
   syncJobsQueue: Queue<SyncQueueJob>,
   automationsQueue: Queue<AutomationQueueJob>,
   messageSendQueue: Queue<MessageSendJob>,
+  webhookIngestQueue: Queue<WebhookIngestJob>,
 ): Worker[] {
   const workerDefaults = { connection, ...BULLMQ_WORKER_OPTIONS };
 
@@ -253,7 +264,7 @@ export function registerWorkers(
     },
   });
 
-  const syncJobsWorker = new Worker(QUEUE_NAMES.SYNC_JOBS, createProcessSyncJob(syncJobsQueue), {
+  const syncJobsWorker = new Worker(QUEUE_NAMES.SYNC_JOBS, createProcessSyncJob(syncJobsQueue, webhookIngestQueue), {
     ...workerDefaults,
     concurrency: IO_BOUND_CONCURRENCY,
   });

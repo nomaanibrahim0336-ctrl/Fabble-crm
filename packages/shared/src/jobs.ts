@@ -170,7 +170,8 @@ export type SyncQueueJob =
   | ReconcileScanJob
   | MetaInsightsScanJob
   | MetaTokenRefreshScanJob
-  | CourierTrackingPollJob;
+  | CourierTrackingPollJob
+  | StrandedWebhookSweepJob;
 
 /**
  * Payload of every job on the `automations` queue (spec 4.9 / 6.8).
@@ -232,6 +233,28 @@ export const DAILY_SUMMARY_CRON = "0 17 * * *";
 
 export interface DailySummaryJob {
   kind: "daily-summary";
+}
+
+/**
+ * Repeatable job: finds `webhook_events` rows stuck at `status='received'`
+ * -- stored durably by the receiving route, but never successfully enqueued
+ * onto `webhook-ingest` (e.g. a Redis outage at the moment of the request)
+ * -- and re-enqueues each with `jobId = webhook_events.id`, matching the
+ * receiver's own dedupe key. Without this, a stranded row depends entirely
+ * on the provider retrying the original HTTP delivery; if the outage
+ * outlives the provider's retry budget (or the provider doesn't retry at
+ * all), the event is never processed.
+ */
+export const STRANDED_WEBHOOK_SWEEP_JOB_NAME = "stranded-webhook-sweep";
+
+/** Every 10 minutes -- matches the "older than 10 min" staleness window below. */
+export const STRANDED_WEBHOOK_SWEEP_CRON = "*/10 * * * *";
+
+/** Rows younger than this are still within their normal store-then-enqueue window, not stranded. */
+export const STRANDED_WEBHOOK_SWEEP_STALE_AFTER_MS = 10 * 60 * 1000;
+
+export interface StrandedWebhookSweepJob {
+  kind: "stranded-webhook-sweep";
 }
 
 /** Union of every payload shape enqueued on the `automations` queue. */

@@ -19,6 +19,8 @@ import {
   META_TOKEN_REFRESH_JOB_NAME,
   RECONCILE_SCAN_CRON,
   RECONCILE_SCAN_JOB_NAME,
+  STRANDED_WEBHOOK_SWEEP_CRON,
+  STRANDED_WEBHOOK_SWEEP_JOB_NAME,
 } from "@fabble/shared";
 import { createRedisConnection } from "./connection";
 import { startHealthServer } from "./health-server";
@@ -57,7 +59,7 @@ async function main(): Promise<void> {
       .join(", "),
   );
 
-  const workers = registerWorkers(connection, queues.syncJobs, queues.automations, queues.messageSend);
+  const workers = registerWorkers(connection, queues.syncJobs, queues.automations, queues.messageSend, queues.webhookIngest);
   console.log(`Registered ${workers.length} workers. Waiting for jobs...`);
 
   // Nightly reconcile scan (spec 13.2) — the ultimate backstop for any
@@ -127,6 +129,16 @@ async function main(): Promise<void> {
     { name: COURIER_TRACKING_POLL_JOB_NAME, data: { kind: "courier-tracking-poll" } },
   );
   console.log(`Scheduled courier tracking poll on sync-jobs (${COURIER_TRACKING_POLL_CRON})`);
+
+  // Backstop for a webhook_events row stored durably but never successfully
+  // enqueued (e.g. a Redis outage at the moment of the request) -- see
+  // handlers/stranded-webhook-sweep.ts.
+  await queues.syncJobs.upsertJobScheduler(
+    STRANDED_WEBHOOK_SWEEP_JOB_NAME,
+    { pattern: STRANDED_WEBHOOK_SWEEP_CRON },
+    { name: STRANDED_WEBHOOK_SWEEP_JOB_NAME, data: { kind: "stranded-webhook-sweep" } },
+  );
+  console.log(`Scheduled stranded webhook sweep (${STRANDED_WEBHOOK_SWEEP_CRON})`);
 
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`Received ${signal}, shutting down...`);
