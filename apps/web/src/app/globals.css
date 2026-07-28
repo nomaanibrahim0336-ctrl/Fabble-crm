@@ -783,6 +783,49 @@ a:hover .action-caret {
   min-height: 17.5rem;
 }
 
+/* Top featured pair: wider horizontal tiles, centered mid-stage. */
+.dashboard-featured-stage {
+  position: relative;
+}
+@media (min-width: 1024px) {
+  .dashboard-featured-stage::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 12%;
+    bottom: 12%;
+    width: 1px;
+    transform: translateX(-50%);
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      hsl(var(--border)) 18%,
+      hsl(var(--border)) 82%,
+      transparent
+    );
+    pointer-events: none;
+  }
+}
+.dashboard-featured-tile {
+  transition: transform 0.2s ease;
+}
+.dashboard-featured-tile > a,
+.dashboard-featured-tile > .stat-card,
+.dashboard-featured-tile .stat-card {
+  min-height: 15rem;
+}
+.dashboard-featured-tile:hover {
+  transform: translateY(-2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-featured-tile {
+    transition: none;
+  }
+  .dashboard-featured-tile:hover {
+    transform: none;
+  }
+}
+
 .insights-strip {
   border: 1px solid hsl(var(--border));
   border-radius: var(--radius);

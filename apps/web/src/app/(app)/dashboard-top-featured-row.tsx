@@ -66,18 +66,18 @@ export function DashboardTopFeaturedRow({
   }
 
   return (
-    <section className="dash-item space-y-2">
-      <p className="text-[11px] text-muted-foreground">
+    <section className="dash-item space-y-3">
+      <p className="text-center text-[11px] text-muted-foreground">
         Top row · change pins in Key metrics or Performance Customize
       </p>
-      <div className="flex flex-col items-stretch gap-4 lg:flex-row lg:justify-center lg:gap-10 xl:gap-14">
+      <div className="dashboard-featured-stage mx-auto flex w-full max-w-[1600px] flex-col items-stretch gap-4 lg:flex-row lg:items-stretch lg:justify-center lg:gap-[4%]">
         {heroKpi ? (
-          <div className="min-h-0 w-full lg:w-[30%] lg:max-w-[20rem] lg:shrink-0 xl:max-w-[22rem]">
+          <div className="dashboard-featured-tile min-h-0 w-full lg:w-[40%] lg:max-w-none lg:shrink-0">
             {heroKpi.node}
           </div>
         ) : null}
         {spotlightPerf ? (
-          <div className="min-h-0 w-full lg:w-[30%] lg:max-w-[20rem] lg:shrink-0 xl:max-w-[22rem]">
+          <div className="dashboard-featured-tile min-h-0 w-full lg:w-[40%] lg:max-w-none lg:shrink-0">
             <PerformanceTileShell card={spotlightPerf} />
           </div>
         ) : null}
