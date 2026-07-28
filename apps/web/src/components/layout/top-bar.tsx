@@ -93,7 +93,7 @@ export function TopBar({
   return (
     <>
       <header className="top-bar sticky top-0 z-40 flex h-14 shrink-0 items-center border-b bg-card/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-card/90 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2 lg:w-60">
+        <div className="flex min-w-0 items-center gap-2 lg:w-[252px]">
           <button
             type="button"
             onClick={onOpenNavigation}
@@ -132,7 +132,7 @@ export function TopBar({
           </button>
         </div>
 
-        <div className="flex items-center justify-end gap-1 lg:w-60">
+        <div className="flex items-center justify-end gap-1 lg:w-[252px]">
           <NavControls className="hidden md:flex" />
           <ThemeToggle />
 

@@ -519,8 +519,8 @@
 }
 
 /* =============================================================================
- * Sidebar rail: flat dark admin chrome (Shopify-style). Accent still follows
- * the active theme via --primary / --accent-glow on active + hover states.
+ * Sidebar rail: premium layered admin chrome. The ambient and selected-state
+ * gradients use --primary, so each theme keeps its own identity.
  * ========================================================================== */
 .app-sidebar {
   --background: 240 3% 13%;
@@ -539,31 +539,116 @@
   --input: 210 4% 20%;
   --ring: 0 0% 100%;
 
-  background-image: none;
-  background-color: hsl(240 3% 13%);
+  isolation: isolate;
+  background-color: hsl(240 5% 11%);
+  background-image:
+    radial-gradient(
+      ellipse 85% 42% at 8% -4%,
+      hsl(var(--primary) / 0.2) 0%,
+      hsl(var(--primary) / 0.07) 38%,
+      transparent 72%
+    ),
+    linear-gradient(
+      180deg,
+      hsl(240 5% 16%) 0%,
+      hsl(240 4% 12.5%) 52%,
+      hsl(240 6% 10%) 100%
+    );
+  border-right-color: hsl(var(--primary) / 0.14);
+  box-shadow:
+    inset -1px 0 0 hsl(0 0% 100% / 0.025),
+    8px 0 28px hsl(240 10% 4% / 0.08);
 }
 
-/* Sidebar nav: Polaris selected state — tinted wash + inset primary bar. */
+/* Sidebar nav: spacious targets, framed icons, and theme-aware depth. */
 .nav-link {
   transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
+    background 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.sidebar-nav-icon {
+  color: hsl(210 5% 69%);
+  background: hsl(0 0% 100% / 0.025);
+  border: 1px solid transparent;
+  transition:
+    color 0.16s ease,
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
 }
 .app-sidebar .nav-link:hover {
-  background-color: hsl(0 0% 100% / 0.06);
+  background:
+    linear-gradient(
+      90deg,
+      hsl(var(--primary) / 0.105),
+      hsl(0 0% 100% / 0.045) 58%,
+      hsl(0 0% 100% / 0.02)
+    );
   color: hsl(210 7% 94%);
   transform: none;
 }
+.app-sidebar .nav-link:hover .sidebar-nav-icon {
+  color: hsl(210 7% 96%);
+  background-color: hsl(0 0% 100% / 0.07);
+  border-color: hsl(0 0% 100% / 0.055);
+}
 .nav-link-active {
-  background-image: none;
-  background-color: hsl(var(--primary) / 0.22);
+  background:
+    linear-gradient(
+      90deg,
+      hsl(var(--primary) / 0.32) 0%,
+      hsl(var(--primary) / 0.18) 58%,
+      hsl(var(--primary) / 0.07) 100%
+    );
   color: #ffffff;
-  box-shadow: inset 3px 0 0 hsl(var(--primary));
+  box-shadow:
+    inset 3px 0 0 hsl(var(--primary)),
+    inset 0 1px 0 hsl(0 0% 100% / 0.055),
+    0 7px 20px hsl(var(--primary) / 0.075);
 }
 .nav-link-active:hover {
   transform: none;
   color: #ffffff;
-  background-color: hsl(var(--primary) / 0.28);
+  background:
+    linear-gradient(
+      90deg,
+      hsl(var(--primary) / 0.38) 0%,
+      hsl(var(--primary) / 0.22) 62%,
+      hsl(var(--primary) / 0.09) 100%
+    );
+}
+.nav-link-active .sidebar-nav-icon,
+.nav-link-active:hover .sidebar-nav-icon {
+  color: #ffffff;
+  background-color: hsl(0 0% 100% / 0.1);
+  border-color: hsl(0 0% 100% / 0.08);
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.07);
+}
+.sidebar-account {
+  background:
+    linear-gradient(
+      135deg,
+      hsl(var(--primary) / 0.105),
+      hsl(0 0% 100% / 0.035) 58%,
+      transparent
+    );
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.025);
+}
+.sidebar-collapse-toggle {
+  border-color: hsl(var(--primary) / 0.38);
+  background:
+    linear-gradient(
+      145deg,
+      hsl(var(--primary) / 0.95),
+      hsl(var(--primary) / 0.68)
+    );
+  box-shadow:
+    0 5px 16px hsl(var(--primary) / 0.24),
+    inset 0 1px 0 hsl(0 0% 100% / 0.18);
+}
+.sidebar-collapse-toggle:hover {
+  filter: brightness(1.1);
 }
 
 /* Primary buttons: flat theme primary (no gradient / lift). */

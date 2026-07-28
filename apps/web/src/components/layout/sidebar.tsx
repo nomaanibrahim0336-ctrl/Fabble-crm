@@ -127,7 +127,7 @@ export function Sidebar({
       className={cn(
         "app-sidebar relative flex shrink-0 flex-col border-r bg-card text-foreground transition-[width] duration-200 ease-in-out",
         desktopUnderTopBar ? "h-[calc(100vh-3.5rem)]" : "h-screen",
-        collapsed ? "w-16" : "w-60",
+        collapsed ? "w-[68px]" : "w-[252px]",
         className,
       )}
     >
@@ -147,14 +147,14 @@ export function Sidebar({
         </div>
       ) : null}
 
-      <nav className={cn("flex-1 overflow-y-auto px-2 py-3", collapsed && "px-2")}>
+      <nav className={cn("relative z-[1] flex-1 overflow-y-auto px-2.5 py-4", collapsed && "px-2")}>
         {NAV_SECTIONS.map((section, sectionIndex) => (
           <div
             key={section.label}
-            className={cn(sectionIndex > 0 && "mt-4 border-t border-white/[0.06] pt-3")}
+            className={cn(sectionIndex > 0 && "mt-4 border-t border-white/[0.07] pt-3")}
           >
             {!collapsed ? (
-              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/70">
+              <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/70">
                 {section.label}
               </p>
             ) : null}
@@ -171,12 +171,14 @@ export function Sidebar({
                       title={collapsed ? label : undefined}
                       aria-label={collapsed ? label : undefined}
                       className={cn(
-                        "nav-link group flex h-9 items-center gap-3 rounded-lg px-3 text-sm font-medium",
+                        "nav-link group flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium",
                         collapsed && "justify-center px-0",
                         isActive ? "nav-link-active" : "text-muted-foreground",
                       )}
                     >
-                      <Icon className="h-[18px] w-[18px] shrink-0" />
+                      <span className="sidebar-nav-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
+                        <Icon className="h-[17px] w-[17px]" />
+                      </span>
                       {!collapsed ? <span className="truncate">{label}</span> : null}
                     </Link>
                   );
@@ -186,25 +188,27 @@ export function Sidebar({
         ))}
       </nav>
 
-      <div className={cn("space-y-2 border-t border-white/[0.06] p-3", collapsed && "px-2")}>
+      <div className={cn("relative z-[1] space-y-2 border-t border-white/[0.07] p-3", collapsed && "px-2")}>
         {(!SETTINGS_ITEM.capability || can(role, SETTINGS_ITEM.capability)) ? (
           <Link
             href={SETTINGS_ITEM.href}
             onClick={onNavigate}
             title={collapsed ? SETTINGS_ITEM.label : undefined}
             className={cn(
-              "nav-link flex h-9 items-center gap-3 rounded-lg px-3 text-sm font-medium",
+              "nav-link flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium",
               collapsed && "justify-center px-0",
               pathname.startsWith(SETTINGS_ITEM.href) ? "nav-link-active" : "text-muted-foreground",
             )}
           >
-            <Settings className="h-[18px] w-[18px] shrink-0" />
+            <span className="sidebar-nav-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
+              <Settings className="h-[17px] w-[17px]" />
+            </span>
             {!collapsed ? SETTINGS_ITEM.label : null}
           </Link>
         ) : null}
         {!collapsed ? (
-          <div className="flex items-center gap-2 rounded-lg bg-white/[0.035] px-3 py-2">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-[10px] font-bold">
+          <div className="sidebar-account flex items-center gap-2.5 rounded-xl border border-white/[0.06] px-2.5 py-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/20 text-[11px] font-bold text-white ring-1 ring-primary/25">
               {userName.charAt(0).toUpperCase()}
             </span>
             <div className="min-w-0 flex-1">
@@ -217,7 +221,7 @@ export function Sidebar({
           variant="ghost"
           size="sm"
           className={cn(
-            "w-full gap-2 text-muted-foreground hover:bg-white/[0.06] hover:text-foreground",
+            "h-9 w-full gap-2 rounded-lg text-muted-foreground hover:bg-white/[0.06] hover:text-foreground",
             collapsed ? "justify-center px-0" : "justify-start",
           )}
           onClick={handleLogout}
@@ -234,7 +238,7 @@ export function Sidebar({
           onClick={toggleCollapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="absolute -right-3 top-4 z-10 flex h-6 w-6 items-center justify-center rounded-full border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+          className="sidebar-collapse-toggle absolute -right-3.5 top-4 z-10 flex h-7 w-7 items-center justify-center rounded-full border text-white shadow-lg transition-all hover:scale-105"
         >
           {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
         </button>
