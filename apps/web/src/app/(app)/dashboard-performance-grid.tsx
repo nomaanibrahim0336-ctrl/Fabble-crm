@@ -8,11 +8,19 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 import { DASHBOARD_TILE_CARD_CLASS } from "./dashboard-tile-grid";
+import {
+  DEFAULT_SPOTLIGHT_ID,
+  notifyDashboardPrefsChanged,
+  PERF_HIDDEN_KEY,
+  readString,
+  readStringArray,
+  SPOTLIGHT_KEY,
+  writeString,
+} from "./dashboard-featured-prefs";
 
-const HIDDEN_STORAGE_KEY = "fabble.dashboard.hiddenPerformance";
 const ORDER_STORAGE_KEY = "fabble.dashboard.performanceOrder";
-const SPOTLIGHT_STORAGE_KEY = "fabble.dashboard.performanceSpotlight";
-const DEFAULT_SPOTLIGHT_ID = "status-distribution";
+
+const HIDDEN_STORAGE_KEY = PERF_HIDDEN_KEY;
 
 export type PerformanceAccent = "sales" | "fulfillment" | "support" | "marketing" | "critical";
 export type PerformanceSpan = "wide" | "normal" | "full";
@@ -39,35 +47,6 @@ const ACCENT_CHIP: Record<PerformanceAccent, string> = {
   marketing: "kpi-icon-marketing",
   critical: "kpi-icon-critical",
 };
-
-function readStringArray(key: string): string[] | null {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed) || !parsed.every((item) => typeof item === "string")) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function readString(key: string): string | null {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw && raw.length > 0 ? raw : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeString(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* ignore */
-  }
-}
 
 function writeStringArray(key: string, value: string[]): void {
   try {
@@ -280,7 +259,16 @@ export function CustomizablePerformanceGrid({
     setMounted(true);
     setHidden(new Set(readStringArray(HIDDEN_STORAGE_KEY) ?? []));
     setOrder(readStringArray(ORDER_STORAGE_KEY));
-    setSpotlightId(readString(SPOTLIGHT_STORAGE_KEY));
+    setSpotlightId(readString(SPOTLIGHT_KEY));
+  }, []);
+
+  useEffect(() => {
+    function onPrefsChange() {
+      setSpotlightId(readString(SPOTLIGHT_KEY));
+      setHidden(new Set(readStringArray(HIDDEN_STORAGE_KEY) ?? []));
+    }
+    window.addEventListener("fabble:dashboard-prefs-changed", onPrefsChange);
+    return () => window.removeEventListener("fabble:dashboard-prefs-changed", onPrefsChange);
   }, []);
 
   useEffect(() => {
@@ -328,7 +316,8 @@ export function CustomizablePerformanceGrid({
 
   function setSpotlight(id: string) {
     setSpotlightId(id);
-    writeString(SPOTLIGHT_STORAGE_KEY, id);
+    writeString(SPOTLIGHT_KEY, id);
+    notifyDashboardPrefsChanged();
   }
 
   function toggle(id: string) {
@@ -337,6 +326,7 @@ export function CustomizablePerformanceGrid({
       if (next.has(id)) next.delete(id);
       else next.add(id);
       writeStringArray(HIDDEN_STORAGE_KEY, [...next]);
+      notifyDashboardPrefsChanged();
       return next;
     });
   }
@@ -348,10 +338,11 @@ export function CustomizablePerformanceGrid({
     try {
       localStorage.removeItem(HIDDEN_STORAGE_KEY);
       localStorage.removeItem(ORDER_STORAGE_KEY);
-      localStorage.removeItem(SPOTLIGHT_STORAGE_KEY);
+      localStorage.removeItem(SPOTLIGHT_KEY);
     } catch {
       /* ignore */
     }
+    notifyDashboardPrefsChanged();
     setOpen(false);
   }
 
@@ -404,7 +395,7 @@ export function CustomizablePerformanceGrid({
         <div>
           <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Performance</h2>
           <p className="text-[11px] text-muted-foreground">
-            Trends for {rangeHint.toLowerCase()} · pin a spotlight chart · 3 per row below · saved on this device
+            Trends for {rangeHint.toLowerCase()} · pin top-row chart in Customize · 3 per row below · saved on this device
           </p>
         </div>
         <div className="relative" ref={menuRef}>
@@ -419,7 +410,9 @@ export function CustomizablePerformanceGrid({
           </button>
           {open ? (
             <div className="absolute right-0 z-20 mt-2 max-h-[min(70vh,24rem)] w-72 overflow-y-auto rounded-lg border bg-popover p-1.5 shadow-lg">
-              <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Spotlight (top, wide)</p>
+              <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                Top row (beside key metric)
+              </p>
               {orderedCards.map((card) => {
                 const isVisible = !hidden.has(card.id);
                 if (!isVisible) return null;
@@ -476,12 +469,6 @@ export function CustomizablePerformanceGrid({
           ) : null}
         </div>
       </div>
-
-      {spotlightCard ? (
-        <div className="mx-auto w-full max-w-5xl px-0 sm:px-2">
-          <PerformanceSpotlightShell card={spotlightCard} />
-        </div>
-      ) : null}
 
       {rowCards.length > 0 ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

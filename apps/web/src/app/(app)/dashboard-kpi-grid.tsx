@@ -1,29 +1,26 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { Check, GripVertical, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { Check, GripVertical, RotateCcw, SlidersHorizontal, Star } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-const HIDDEN_STORAGE_KEY = "fabble.dashboard.hiddenKpis";
+import {
+  DEFAULT_KPI_HERO_ID,
+  KPI_HIDDEN_KEY,
+  KPI_HERO_KEY,
+  notifyDashboardPrefsChanged,
+  readString,
+  readStringArray,
+  writeString,
+} from "./dashboard-featured-prefs";
+
 const ORDER_STORAGE_KEY = "fabble.dashboard.kpiOrder";
 
 export interface KpiCardEntry {
   id: string;
   label: string;
   node: ReactNode;
-}
-
-function readStringArray(key: string): string[] | null {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed) || !parsed.every((item) => typeof item === "string")) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
 }
 
 function writeStringArray(key: string, value: string[]): void {
@@ -76,12 +73,23 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const [dragEnabledFor, setDragEnabledFor] = useState<string | null>(null);
+  const [heroKpiId, setHeroKpiId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setMounted(true);
-    setHidden(new Set(readStringArray(HIDDEN_STORAGE_KEY) ?? []));
+    setHidden(new Set(readStringArray(KPI_HIDDEN_KEY) ?? []));
     setOrder(readStringArray(ORDER_STORAGE_KEY));
+    setHeroKpiId(readString(KPI_HERO_KEY));
+  }, []);
+
+  useEffect(() => {
+    function onPrefsChange() {
+      setHeroKpiId(readString(KPI_HERO_KEY));
+      setHidden(new Set(readStringArray(KPI_HIDDEN_KEY) ?? []));
+    }
+    window.addEventListener("fabble:dashboard-prefs-changed", onPrefsChange);
+    return () => window.removeEventListener("fabble:dashboard-prefs-changed", onPrefsChange);
   }, []);
 
   useEffect(() => {
@@ -109,9 +117,22 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
 
   const orderedCards = useMemo(() => applyOrder(cards, order), [cards, order]);
 
+  const heroKpi = useMemo(() => {
+    if (!mounted) return null;
+    const candidates = orderedCards.filter((card) => !hidden.has(card.id));
+    const preferred = heroKpiId ?? DEFAULT_KPI_HERO_ID;
+    return candidates.find((card) => card.id === preferred) ?? candidates[0] ?? null;
+  }, [mounted, orderedCards, hidden, heroKpiId]);
+
   const visible = mounted
-    ? orderedCards.filter((card) => !hidden.has(card.id))
+    ? orderedCards.filter((card) => !hidden.has(card.id) && card.id !== heroKpi?.id)
     : cards;
+
+  function setHeroKpi(id: string) {
+    setHeroKpiId(id);
+    writeString(KPI_HERO_KEY, id);
+    notifyDashboardPrefsChanged();
+  }
 
   function persistOrder(nextCards: KpiCardEntry[]) {
     const ids = nextCards.map((card) => card.id);
@@ -124,7 +145,8 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      writeStringArray(HIDDEN_STORAGE_KEY, [...next]);
+      writeStringArray(KPI_HIDDEN_KEY, [...next]);
+      notifyDashboardPrefsChanged();
       return next;
     });
   }
@@ -132,12 +154,15 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
   function resetLayout() {
     setHidden(new Set());
     setOrder(null);
+    setHeroKpiId(null);
     try {
-      localStorage.removeItem(HIDDEN_STORAGE_KEY);
+      localStorage.removeItem(KPI_HIDDEN_KEY);
       localStorage.removeItem(ORDER_STORAGE_KEY);
+      localStorage.removeItem(KPI_HERO_KEY);
     } catch {
       /* ignore */
     }
+    notifyDashboardPrefsChanged();
     setOpen(false);
   }
 
@@ -193,6 +218,30 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
           </button>
           {open ? (
             <div className="absolute right-0 z-20 mt-2 w-60 rounded-lg border bg-popover p-1.5 shadow-lg">
+              <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                Top row (beside performance chart)
+              </p>
+              {orderedCards.map((card) => {
+                if (hidden.has(card.id)) return null;
+                const isHero = heroKpi?.id === card.id;
+                return (
+                  <button
+                    key={`hero-${card.id}`}
+                    type="button"
+                    onClick={() => setHeroKpi(card.id)}
+                    className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                  >
+                    <span className="truncate">{card.label}</span>
+                    <Star
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        isHero ? "fill-primary text-primary" : "text-muted-foreground",
+                      )}
+                    />
+                  </button>
+                );
+              })}
+              <div className="my-1 border-t" />
               <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">Show metrics</p>
               {orderedCards.map((card) => {
                 const isVisible = !hidden.has(card.id);

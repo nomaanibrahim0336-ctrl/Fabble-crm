@@ -36,6 +36,7 @@ import {
 import { DashboardInsightsStrip } from "./dashboard-insights";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
 import { DASHBOARD_TILE_CARD_CLASS } from "./dashboard-tile-grid";
+import { DashboardTopFeaturedRow } from "./dashboard-top-featured-row";
 import {
   CustomizablePerformanceGrid,
   type PerformanceCardEntry,
@@ -605,6 +606,8 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       </div>
 
       {showWorkerBanner ? <DashboardWorkerBanner /> : null}
+
+      <DashboardTopFeaturedRow kpiCards={kpiCards} performanceCards={performanceCards} />
 
       <CustomizableKpiGrid cards={kpiCards} />
 
