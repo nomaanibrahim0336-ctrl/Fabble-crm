@@ -812,11 +812,33 @@ a:hover .action-caret {
   .dashboard-kpi-tile {
     max-height: 11rem;
   }
+
+  .dashboard-featured-tile .dashboard-kpi-tile {
+    max-height: none;
+  }
 }
 
 .dashboard-featured-tile .dashboard-kpi-tile {
-  min-height: 9.5rem;
-  max-height: 12rem;
+  min-height: 17.5rem;
+  max-height: none;
+  height: 100%;
+}
+
+.dashboard-featured-tile .dashboard-kpi-tile.dashboard-kpi-tile--compact {
+  min-height: 17.5rem;
+  max-height: none;
+}
+
+.dashboard-featured-tile > a {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  height: 100%;
+  min-height: 17.5rem;
+}
+
+.dashboard-featured-tile--kpi .dashboard-kpi-tile {
+  flex: 1;
 }
 
 /* Top featured pair: wider horizontal tiles, centered mid-stage. */
@@ -848,7 +870,9 @@ a:hover .action-caret {
 .dashboard-featured-tile > a,
 .dashboard-featured-tile > .stat-card,
 .dashboard-featured-tile .stat-card {
-  min-height: 15rem;
+  min-height: 17.5rem;
+  height: 100%;
+  max-height: none;
 }
 .dashboard-featured-tile:hover {
   transform: translateY(-2px);

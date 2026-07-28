@@ -69,12 +69,12 @@ export function DashboardTopFeaturedRow({
     <section className="dash-item space-y-3">
       <div className="dashboard-featured-stage mx-auto flex w-full max-w-[1600px] flex-col items-stretch gap-4 lg:flex-row lg:items-stretch lg:justify-center lg:gap-[4%]">
         {heroKpi ? (
-          <div className="dashboard-featured-tile min-h-0 w-full lg:w-[40%] lg:max-w-none lg:shrink-0">
+          <div className="dashboard-featured-tile dashboard-featured-tile--kpi flex min-h-[17.5rem] w-full flex-col lg:w-[40%] lg:max-w-none lg:shrink-0">
             {heroKpi.node}
           </div>
         ) : null}
         {spotlightPerf ? (
-          <div className="dashboard-featured-tile min-h-0 w-full lg:w-[40%] lg:max-w-none lg:shrink-0">
+          <div className="dashboard-featured-tile dashboard-featured-tile--perf flex min-h-[17.5rem] w-full flex-col lg:w-[40%] lg:max-w-none lg:shrink-0">
             <PerformanceTileShell card={spotlightPerf} />
           </div>
         ) : null}
