@@ -35,6 +35,10 @@ import {
 } from "./dashboard-data";
 import { DashboardInsightsStrip } from "./dashboard-insights";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
+import {
+  CustomizablePerformanceGrid,
+  type PerformanceCardEntry,
+} from "./dashboard-performance-grid";
 import { DashboardWorkerBanner } from "./dashboard-worker-banner";
 import { DashboardRangeSelector, type DashboardGranularity, type DashboardRange } from "./dashboard-range";
 import { STATUS_BADGE_CLASS } from "./orders/orders-table";
@@ -390,6 +394,69 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     node: <KpiCard kpi={kpi} />,
   }));
 
+  const performanceCards: PerformanceCardEntry[] = [
+    {
+      id: "delivered-revenue",
+      label: "Delivered revenue trend",
+      description: "Day-by-day delivered COD · vs previous period",
+      accent: "sales",
+      mark: "Revenue",
+      icon: "money-bag",
+      watermark: "COD",
+      span: "wide",
+      badge: (
+        <Badge variant="secondary" className="text-[10px] font-semibold uppercase tracking-wide">
+          vs prev
+        </Badge>
+      ),
+      node: <RevenueChart data={deliveredRevenueSeries} granularity={granularity} compact />,
+    },
+    {
+      id: "order-velocity",
+      label: "Order velocity",
+      description: "Day-by-day orders with previous-period context",
+      accent: "fulfillment",
+      mark: "Orders",
+      icon: "cart",
+      watermark: "PACE",
+      span: "normal",
+      node: <OrdersChart data={dailySeries} granularity={granularity} compact />,
+    },
+    {
+      id: "marketing-efficiency",
+      label: "Marketing efficiency",
+      description: "Campaign spend against delivered COD revenue",
+      accent: "marketing",
+      mark: "Ads",
+      icon: "megaphone",
+      watermark: "ROAS",
+      span: "normal",
+      node: <SpendRevenueChart data={spendRevenue} compact />,
+    },
+    {
+      id: "conversation-pulse",
+      label: "Customer conversation pulse",
+      description: "Inbound messages and team replies",
+      accent: "support",
+      mark: "Inbox",
+      icon: "inbox",
+      watermark: "CHAT",
+      span: "normal",
+      node: <MessageVolumeChart data={messageVolume} compact />,
+    },
+    {
+      id: "status-distribution",
+      label: "Order status distribution",
+      description: `Pipeline mix for orders created during ${resolvedRange.label.toLowerCase()}`,
+      accent: "critical",
+      mark: "Pipeline",
+      icon: "chart",
+      watermark: "MIX",
+      span: "full",
+      node: <StatusFunnelChart data={funnel} compact />,
+    },
+  ];
+
   const firstName = auth?.profile.full_name?.trim().split(/\s+/)[0] ?? "there";
   const showWorkerBanner = auth != null && can(auth.profile.role, "integrations.manage");
   const pktHour = (new Date().getUTCHours() + 5) % 24;
@@ -571,73 +638,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
         </div>
       </section>
 
-      <section className="dash-item space-y-3">
-        <div>
-          <h2 className="text-base font-semibold text-foreground">Performance</h2>
-          <p className="text-sm text-muted-foreground">Trends for {resolvedRange.label.toLowerCase()}</p>
-        </div>
-        <div className="grid gap-4 xl:grid-cols-12">
-          <Card className="chart-card xl:col-span-7">
-            <CardHeader className="p-4 pb-2">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <CardTitle className="text-sm font-semibold">Delivered revenue trend</CardTitle>
-                  <CardDescription className="text-xs">
-                    Day-by-day delivered COD · vs previous period
-                  </CardDescription>
-                </div>
-                <Badge variant="secondary">vs previous</Badge>
-              </div>
-            </CardHeader>
-            <CardContent className="px-4 pb-4 pt-0">
-              <RevenueChart data={deliveredRevenueSeries} granularity={granularity} />
-            </CardContent>
-          </Card>
-          <Card className="chart-card xl:col-span-5">
-            <CardHeader className="p-4 pb-2">
-              <CardTitle className="text-sm font-semibold">Order velocity</CardTitle>
-              <CardDescription className="text-xs">Day-by-day orders with previous-period context</CardDescription>
-            </CardHeader>
-            <CardContent className="px-4 pb-4 pt-0">
-              <OrdersChart data={dailySeries} granularity={granularity} />
-            </CardContent>
-          </Card>
-          <Card className="chart-card xl:col-span-7">
-            <CardHeader className="p-4 pb-2">
-              <CardTitle className="text-sm font-semibold">Marketing efficiency</CardTitle>
-              <CardDescription className="text-xs">Campaign spend against delivered COD revenue</CardDescription>
-            </CardHeader>
-            <CardContent className="px-4 pb-4 pt-0">
-              <SpendRevenueChart data={spendRevenue} />
-            </CardContent>
-          </Card>
-          <Card className="chart-card xl:col-span-5">
-            <CardHeader className="p-4 pb-2">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <CardTitle className="text-sm font-semibold">Customer conversation pulse</CardTitle>
-                  <CardDescription className="text-xs">Inbound messages and team replies</CardDescription>
-                </div>
-                <CartoonIcon name="inbox" size={16} />
-              </div>
-            </CardHeader>
-            <CardContent className="px-4 pb-4 pt-0">
-              <MessageVolumeChart data={messageVolume} />
-            </CardContent>
-          </Card>
-          <Card className="chart-card xl:col-span-12">
-            <CardHeader className="p-4 pb-2">
-              <CardTitle className="text-sm font-semibold">Order status distribution</CardTitle>
-              <CardDescription className="text-xs">
-                Current state of orders created during {resolvedRange.label.toLowerCase()}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="px-4 pb-4 pt-0">
-              <StatusFunnelChart data={funnel} />
-            </CardContent>
-          </Card>
-        </div>
-      </section>
+      <CustomizablePerformanceGrid cards={performanceCards} rangeHint={resolvedRange.label} />
     </div>
   );
 }
@@ -839,11 +840,15 @@ function DashboardSkeleton() {
           <div key={i} className="h-48 animate-pulse rounded-lg border bg-card" />
         ))}
       </div>
-      <div className="grid gap-4 xl:grid-cols-12">
-        {Array.from({ length: 4 }).map((_, i) => (
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 5 }).map((_, i) => (
           <div
             key={i}
-            className={cn("h-[280px] animate-pulse rounded-lg border bg-card", i < 2 ? "xl:col-span-6" : "xl:col-span-6")}
+            className={cn(
+              "h-[220px] animate-pulse rounded-lg border bg-card",
+              i === 0 && "sm:col-span-2 xl:col-span-2",
+              i === 4 && "sm:col-span-2 xl:col-span-3",
+            )}
           />
         ))}
       </div>

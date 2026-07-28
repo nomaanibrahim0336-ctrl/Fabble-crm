@@ -82,6 +82,7 @@ function TrendAreaChart({
   yTickFormatter,
   previousDataKey,
   height = 240,
+  compact = false,
 }: {
   data: DailySeriesPoint[];
   dataKey: "orders" | "revenue";
@@ -93,18 +94,20 @@ function TrendAreaChart({
   yTickFormatter?: (value: number) => string;
   previousDataKey: "previousOrders" | "previousRevenue";
   height?: number;
+  compact?: boolean;
 }) {
   const palette = useChartPalette();
+  const chartHeight = height ?? (compact ? 168 : 240);
   if (data.length === 0) {
-    return <EmptyChart label={emptyLabel} />;
+    return <EmptyChart label={emptyLabel} height={chartHeight} />;
   }
   const gradientId = `area-${dataKey}`;
   const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
   // Plot every day; thin out labels on long windows so the full trend stays readable.
   const tickInterval = data.length > 16 ? Math.ceil(data.length / 10) - 1 : 0;
   return (
-    <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+    <ResponsiveContainer width="100%" height={chartHeight}>
+      <AreaChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={color} stopOpacity={0.14} />
@@ -153,7 +156,15 @@ function TrendAreaChart({
 }
 
 /** Orders trend, bucketed by the selected granularity (spec 6.1 Row 2). */
-export function OrdersChart({ data, granularity }: { data: DailySeriesPoint[]; granularity: DashboardGranularity }) {
+export function OrdersChart({
+  data,
+  granularity,
+  compact = false,
+}: {
+  data: DailySeriesPoint[];
+  granularity: DashboardGranularity;
+  compact?: boolean;
+}) {
   const palette = useChartPalette();
   return (
     <TrendAreaChart
@@ -164,13 +175,21 @@ export function OrdersChart({ data, granularity }: { data: DailySeriesPoint[]; g
       emptyLabel="No orders in this range."
       granularity={granularity}
       previousDataKey="previousOrders"
-      height={240}
+      compact={compact}
     />
   );
 }
 
 /** Revenue (order value) trend, bucketed by the selected granularity (spec 6.1 Row 2). */
-export function RevenueChart({ data, granularity }: { data: DailySeriesPoint[]; granularity: DashboardGranularity }) {
+export function RevenueChart({
+  data,
+  granularity,
+  compact = false,
+}: {
+  data: DailySeriesPoint[];
+  granularity: DashboardGranularity;
+  compact?: boolean;
+}) {
   const palette = useChartPalette();
   return (
     <TrendAreaChart
@@ -183,29 +202,31 @@ export function RevenueChart({ data, granularity }: { data: DailySeriesPoint[]; 
       valueFormatter={(value) => `Rs ${value.toLocaleString("en-PK")}`}
       yTickFormatter={(value) => (value >= 1000 ? `${Math.round(value / 1000)}k` : `${value}`)}
       previousDataKey="previousRevenue"
-      height={320}
+      compact={compact}
+      height={compact ? 168 : 320}
     />
   );
 }
 
 /** Order status distribution — vertical bars by status. */
-export function StatusFunnelChart({ data }: { data: FunnelPoint[] }) {
+export function StatusFunnelChart({ data, compact = false }: { data: FunnelPoint[]; compact?: boolean }) {
   const palette = useChartPalette();
+  const chartHeight = compact ? 176 : 280;
   if (data.every((d) => d.count === 0)) {
-    return <EmptyChart label="No orders in this range." />;
+    return <EmptyChart label="No orders in this range." height={chartHeight} />;
   }
-  const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
+  const axisProps = { tick: { fontSize: compact ? 10 : 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
   return (
-    <ResponsiveContainer width="100%" height={280}>
-      <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
+    <ResponsiveContainer width="100%" height={chartHeight}>
+      <ComposedChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: compact ? 4 : 8 }}>
         <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
         <XAxis
           type="category"
           dataKey="label"
           interval={0}
-          angle={-28}
+          angle={compact ? -22 : -28}
           textAnchor="end"
-          height={64}
+          height={compact ? 52 : 64}
           {...axisProps}
         />
         <YAxis type="number" allowDecimals={false} width={36} {...axisProps} />
@@ -221,16 +242,17 @@ export function StatusFunnelChart({ data }: { data: FunnelPoint[] }) {
 }
 
 /** Ad spend vs delivered revenue, dual axis (spec 6.1 Row 2). */
-export function SpendRevenueChart({ data }: { data: SpendRevenuePoint[] }) {
+export function SpendRevenueChart({ data, compact = false }: { data: SpendRevenuePoint[]; compact?: boolean }) {
   const palette = useChartPalette();
+  const chartHeight = compact ? 168 : 320;
   if (data.every((d) => d.spend === 0 && d.revenue === 0)) {
-    return <EmptyChart label="No ad spend or revenue data for this range." />;
+    return <EmptyChart label="No ad spend or revenue data for this range." height={chartHeight} />;
   }
   const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
   const tickInterval = data.length > 16 ? Math.ceil(data.length / 10) - 1 : 0;
   return (
-    <ResponsiveContainer width="100%" height={320}>
-      <ComposedChart data={data}>
+    <ResponsiveContainer width="100%" height={chartHeight}>
+      <ComposedChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
         <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
         <XAxis
           dataKey="date"
@@ -286,16 +308,17 @@ export function SpendRevenueChart({ data }: { data: SpendRevenuePoint[] }) {
 }
 
 /** Inbound/outbound support volume for Inbox analytics. */
-export function MessageVolumeChart({ data }: { data: MessageVolumePoint[] }) {
+export function MessageVolumeChart({ data, compact = false }: { data: MessageVolumePoint[]; compact?: boolean }) {
   const palette = useChartPalette();
+  const chartHeight = compact ? 168 : 240;
   if (data.every((point) => point.inbound === 0 && point.outbound === 0)) {
-    return <EmptyChart label="No customer messages in this range." />;
+    return <EmptyChart label="No customer messages in this range." height={chartHeight} />;
   }
   const axisProps = { tick: { fontSize: 11, fill: palette.axis }, stroke: palette.axis, tickLine: false as const };
   const tickInterval = data.length > 16 ? Math.ceil(data.length / 10) - 1 : 0;
   return (
-    <ResponsiveContainer width="100%" height={240}>
-      <AreaChart data={data}>
+    <ResponsiveContainer width="100%" height={chartHeight}>
+      <AreaChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
         <defs>
           <linearGradient id="inbox-inbound" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={palette.series3} stopOpacity={0.14} />
@@ -342,15 +365,18 @@ export function MessageVolumeChart({ data }: { data: MessageVolumePoint[] }) {
   );
 }
 
-function EmptyChart({ label }: { label: string }) {
+function EmptyChart({ label, height = 240 }: { label: string; height?: number }) {
   return (
-    <div className="flex h-[240px] flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-muted/20 px-6 text-center">
-      <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-        <BarChart3 className="h-5 w-5" />
+    <div
+      className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed bg-muted/20 px-4 text-center"
+      style={{ height }}
+    >
+      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+        <BarChart3 className="h-4 w-4" />
       </span>
-      <div className="space-y-1">
-        <p className="text-sm font-medium text-foreground">No data for this period</p>
-        <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
+      <div className="space-y-0.5">
+        <p className="text-xs font-medium text-foreground">No data for this period</p>
+        <p className="max-w-[16rem] text-[11px] leading-relaxed text-muted-foreground">
           {label} Try another date range or confirm the relevant data source is connected.
         </p>
       </div>
