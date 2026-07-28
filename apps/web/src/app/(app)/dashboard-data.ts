@@ -35,6 +35,24 @@ function monthStart(date: string): string {
   return `${date.slice(0, 7)}-01`;
 }
 
+function addMonths(date: string, months: number): string {
+  const cursor = new Date(`${date.slice(0, 7)}-01T00:00:00.000Z`);
+  cursor.setUTCMonth(cursor.getUTCMonth() + months);
+  return cursor.toISOString().slice(0, 10);
+}
+
+/** Dashboard ranges that bucket trends by calendar month and compare to the prior block of months. */
+export function isMonthlyComparisonRange(range: DashboardRange): boolean {
+  return range === "last3Months" || range === "last6Months" || range === "last12Months";
+}
+
+export function monthlyComparisonMonthCount(range: DashboardRange): number | null {
+  if (range === "last3Months") return 3;
+  if (range === "last6Months") return 6;
+  if (range === "last12Months") return 12;
+  return null;
+}
+
 function rangeResult(fromDate: string, toDate: string, label: string): DateRange {
   return {
     fromISO: dateInputToUtc(fromDate).toISOString(),
@@ -65,21 +83,68 @@ export function resolveTrendGranularity(
 ): DashboardGranularity {
   const days = inclusiveDaySpan(fromDate, toDate);
   const auto: DashboardGranularity =
-    range === "today" || range === "yesterday" || days <= 1
-      ? "hour"
-      : days <= 90 || range === "7d" || range === "30d" || range === "90d"
-        ? "day"
-        : "month";
+    isMonthlyComparisonRange(range) || range === "ytd"
+      ? "month"
+      : range === "today" || range === "yesterday" || days <= 1
+        ? "hour"
+        : days <= 90 || range === "7d" || range === "30d" || range === "90d"
+          ? "day"
+          : "month";
 
   if (!requested) return auto;
 
   // Ignore hourly overrides on multi-day windows — keep day-by-day analysis.
   if (requested === "hour" && days > 2) return auto;
   if (requested === "week" || requested === "month" || requested === "year") {
+    if (isMonthlyComparisonRange(range)) return "month";
     // Prefer daily for the primary analysis windows (7/30/90).
     if (range === "7d" || range === "30d" || range === "90d" || days <= 90) return "day";
   }
   return requested === "day" ? "day" : auto;
+}
+
+/**
+ * Resolves the comparison window shown as "previous" on KPI trends and chart overlays.
+ * Monthly compare ranges use the immediately preceding N calendar months.
+ */
+export function resolvePreviousComparisonRange(range: DashboardRange, current: DateRange): DateRange {
+  const monthCount = monthlyComparisonMonthCount(range);
+  if (monthCount) {
+    const prevEnd = shiftDateInput(current.fromDate, -1);
+    const prevStart = addMonths(monthStart(prevEnd), -(monthCount - 1));
+    return rangeResult(prevStart, prevEnd, `Prior ${monthCount} months`);
+  }
+
+  if (range === "mtd") {
+    const currentMonthStart = monthStart(current.toDate);
+    const daysElapsed = inclusiveDaySpan(currentMonthStart, current.toDate);
+    const priorMonthStart = addMonths(currentMonthStart, -1);
+    const priorTo = shiftDateInput(priorMonthStart, daysElapsed - 1);
+    return rangeResult(priorMonthStart, priorTo, "Same days prior month");
+  }
+
+  if (range === "previousMonth") {
+    const priorEnd = shiftDateInput(current.fromDate, -1);
+    const priorStart = monthStart(priorEnd);
+    return rangeResult(priorStart, priorEnd, "Month before previous");
+  }
+
+  const fromMs = new Date(current.fromISO).getTime();
+  const toMs = new Date(current.toISO).getTime();
+  const spanMs = toMs - fromMs;
+  const prevFromISO = new Date(fromMs - spanMs).toISOString();
+  const prevToISO = current.fromISO;
+  const fromDateMs = new Date(`${current.fromDate}T00:00:00.000Z`).getTime();
+  const spanDays = Math.max(1, Math.round(spanMs / DAY_MS));
+  const prevToDate = new Date(fromDateMs - DAY_MS).toISOString().slice(0, 10);
+  const prevFromDate = new Date(fromDateMs - spanDays * DAY_MS).toISOString().slice(0, 10);
+  return {
+    fromISO: prevFromISO,
+    toISO: prevToISO,
+    fromDate: prevFromDate,
+    toDate: prevToDate,
+    label: "Previous period",
+  };
 }
 
 /** Resolves range params using Pakistan business days (UTC+05:00, no DST). */
@@ -106,6 +171,15 @@ export function resolveDateRange(range: DashboardRange, from?: string, to?: stri
   if (range === "previousMonth") {
     const previousMonthEnd = shiftDateInput(monthStart(today), -1);
     return rangeResult(monthStart(previousMonthEnd), previousMonthEnd, "Previous month");
+  }
+  if (range === "last3Months") {
+    return rangeResult(addMonths(monthStart(today), -2), today, "Last 3 months");
+  }
+  if (range === "last6Months") {
+    return rangeResult(addMonths(monthStart(today), -5), today, "Last 6 months");
+  }
+  if (range === "last12Months") {
+    return rangeResult(addMonths(monthStart(today), -11), today, "Last 12 months");
   }
   if (range === "ytd") {
     return rangeResult(`${today.slice(0, 4)}-01-01`, today, "Year to date");
@@ -208,22 +282,24 @@ export function buildSpendRevenue(
   spend: { date: string; spend: number | null }[],
   delivered: { delivered_at: string; cod_amount: number | null }[],
   range?: Pick<DateRange, "fromDate" | "toDate">,
+  granularity: DashboardGranularity = "day",
 ): SpendRevenuePoint[] {
   const byDate = new Map<string, { spend: number; revenue: number }>();
   for (const row of spend) {
-    const entry = byDate.get(row.date) ?? { spend: 0, revenue: 0 };
+    const date = bucketKey(`${row.date}T12:00:00.000Z`, granularity);
+    const entry = byDate.get(date) ?? { spend: 0, revenue: 0 };
     entry.spend += row.spend ?? 0;
-    byDate.set(row.date, entry);
+    byDate.set(date, entry);
   }
   for (const row of delivered) {
     if (!row.delivered_at) continue;
-    const date = bucketKey(row.delivered_at, "day");
+    const date = bucketKey(row.delivered_at, granularity);
     const entry = byDate.get(date) ?? { spend: 0, revenue: 0 };
     entry.revenue += row.cod_amount ?? 0;
     byDate.set(date, entry);
   }
   if (range) {
-    for (const date of enumerateBuckets(range.fromDate, range.toDate, "day")) {
+    for (const date of enumerateBuckets(range.fromDate, range.toDate, granularity)) {
       if (!byDate.has(date)) byDate.set(date, { spend: 0, revenue: 0 });
     }
   }

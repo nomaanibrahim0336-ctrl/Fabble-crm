@@ -5,6 +5,7 @@ import {
   buildSpendRevenue,
   generateInsights,
   resolveDateRange,
+  resolvePreviousComparisonRange,
   resolveTrendGranularity,
 } from "./dashboard-data";
 
@@ -17,6 +18,16 @@ describe("resolveDateRange", () => {
     expect(range.toDate).toBe("2026-07-27");
     expect(range.fromISO).toBe("2026-07-20T19:00:00.000Z");
     expect(range.toISO).toBe("2026-07-27T19:00:00.000Z");
+    vi.useRealTimers();
+  });
+
+  it("returns six calendar months for last6Months", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-27T12:00:00.000Z"));
+    const range = resolveDateRange("last6Months");
+    expect(range.fromDate).toBe("2026-02-01");
+    expect(range.toDate).toBe("2026-07-27");
+    expect(range.label).toBe("Last 6 months");
     vi.useRealTimers();
   });
 
@@ -36,6 +47,23 @@ describe("resolveTrendGranularity", () => {
 
   it("rejects hourly overrides on long ranges in favor of daily", () => {
     expect(resolveTrendGranularity("90d", "2026-04-29", "2026-07-27", "hour")).toBe("day");
+  });
+
+  it("uses monthly buckets for monthly comparison ranges", () => {
+    expect(resolveTrendGranularity("last6Months", "2026-02-01", "2026-07-27")).toBe("month");
+  });
+});
+
+describe("resolvePreviousComparisonRange", () => {
+  it("returns the prior six months for a six-month compare window", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-27T12:00:00.000Z"));
+    const current = resolveDateRange("last6Months");
+    const previous = resolvePreviousComparisonRange("last6Months", current);
+    expect(previous.fromDate).toBe("2025-08-01");
+    expect(previous.toDate).toBe("2026-01-31");
+    expect(previous.label).toBe("Prior 6 months");
+    vi.useRealTimers();
   });
 });
 

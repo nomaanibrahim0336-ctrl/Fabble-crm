@@ -16,6 +16,9 @@ export type DashboardRange =
   | "90d"
   | "mtd"
   | "previousMonth"
+  | "last3Months"
+  | "last6Months"
+  | "last12Months"
   | "ytd"
   | "custom";
 export type DashboardGranularity = "hour" | "day" | "week" | "month" | "year";
@@ -25,7 +28,14 @@ const PRESETS: { value: DashboardRange; label: string; hint: string }[] = [
   { value: "7d", label: "7 days", hint: "7 daily points" },
   { value: "30d", label: "30 days", hint: "30 daily points" },
   { value: "90d", label: "90 days", hint: "90 daily points" },
-  { value: "mtd", label: "This month", hint: "Month to date · same KPIs and charts" },
+  { value: "mtd", label: "This month", hint: "Month to date · compares to same days last month" },
+];
+
+/** Calendar-month windows — one point per month, compared to the prior block of months. */
+const MONTHLY_COMPARE_PRESETS: { value: DashboardRange; label: string; hint: string }[] = [
+  { value: "last3Months", label: "3 mo", hint: "Last 3 calendar months · vs prior 3 months" },
+  { value: "last6Months", label: "6 mo", hint: "Last 6 calendar months · vs prior 6 months" },
+  { value: "last12Months", label: "12 mo", hint: "Last 12 calendar months · vs prior 12 months" },
 ];
 
 const MORE_RANGES: { value: DashboardRange; label: string }[] = [
@@ -78,6 +88,8 @@ export function DashboardRangeSelector({
     }
     router.push(`${pathname}?${params.toString()}`);
   }
+
+  const monthlyCompareActive = MONTHLY_COMPARE_PRESETS.some((preset) => preset.value === range);
 
   function applyCustom(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -139,6 +151,31 @@ export function DashboardRangeSelector({
           ))}
         </Select>
       </div>
+      <div
+        className="flex flex-wrap gap-1 rounded-lg border border-border bg-card p-1"
+        role="group"
+        aria-label="Monthly comparison ranges"
+      >
+        <span className="hidden px-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:inline-flex sm:items-center">
+          Monthly
+        </span>
+        {MONTHLY_COMPARE_PRESETS.map((preset) => (
+          <Button
+            key={preset.value}
+            type="button"
+            size="sm"
+            variant={range === preset.value ? "default" : "ghost"}
+            title={preset.hint}
+            className="h-8 rounded-md px-2.5 text-xs"
+            onClick={() => setRange(preset.value)}
+          >
+            {preset.label}
+          </Button>
+        ))}
+      </div>
+      {monthlyCompareActive ? (
+        <span className="text-[11px] text-muted-foreground">Month-by-month vs prior period</span>
+      ) : null}
       {range === "custom" && (
         <form onSubmit={applyCustom} className="flex flex-wrap items-center gap-2">
           <Input
