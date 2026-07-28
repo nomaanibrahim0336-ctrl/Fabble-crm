@@ -93,7 +93,7 @@ export function TopBar({
   return (
     <>
       <header className="top-bar relative z-40 flex h-14 shrink-0 items-center border-b bg-card/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-card/90 sm:px-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2 lg:w-[252px] lg:flex-none">
+        <div className="flex min-w-0 max-lg:flex-1 items-center gap-2 lg:w-[252px] lg:shrink-0">
           <button
             type="button"
             onClick={onOpenNavigation}
@@ -116,7 +116,7 @@ export function TopBar({
               <span className="block truncate text-[10px] leading-4 text-muted-foreground">{pageName}</span>
             </span>
           </Link>
-          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1 lg:ml-0 lg:pl-1">
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
             <NavControls />
             <ThemeToggle />
             <div className="relative" ref={notificationsRef}>
