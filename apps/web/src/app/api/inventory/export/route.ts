@@ -4,6 +4,17 @@ import { buildXlsx, xlsxHeaders } from "@/lib/xlsx";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Hard ceiling on each of the four selects below. This route previously ran
+ * all four fully unbounded in one `Promise.all` -- the worst of the three
+ * export endpoints, since it's four unbounded full-table selects per
+ * request rather than one. A truncated `variants`/`inventory_levels` list
+ * only means the tail of the catalog is missing from this run's export, not
+ * a correctness bug in the join below (a variant with no matching level row
+ * just renders as all-zero, exactly like a variant that genuinely has none).
+ */
+const MAX_EXPORT_ROWS = 10_000;
+
 interface VariantRow {
   id: string;
   product_id: string;
@@ -36,16 +47,16 @@ interface InventoryLevelRow {
  * stock and the reorder point.
  */
 export async function GET() {
-  const check = await requireRole("view");
+  const check = await requireRole("data.export");
   if (!check.ok) return check.response;
 
   const supabase = createClient();
   const [{ data: products, error: productsError }, { data: variants, error: variantsError }, { data: locations, error: locationsError }, { data: levels, error: levelsError }] =
     await Promise.all([
-      supabase.from("products").select("id, title").is("deleted_at", null),
-      supabase.from("variants").select("id, product_id, sku, option1, option2").is("deleted_at", null),
-      supabase.from("locations").select("id, name").order("is_default", { ascending: false }),
-      supabase.from("inventory_levels").select("variant_id, location_id, available, committed, reorder_point"),
+      supabase.from("products").select("id, title").is("deleted_at", null).limit(MAX_EXPORT_ROWS),
+      supabase.from("variants").select("id, product_id, sku, option1, option2").is("deleted_at", null).limit(MAX_EXPORT_ROWS),
+      supabase.from("locations").select("id, name").order("is_default", { ascending: false }).limit(MAX_EXPORT_ROWS),
+      supabase.from("inventory_levels").select("variant_id, location_id, available, committed, reorder_point").limit(MAX_EXPORT_ROWS),
     ]);
   if (productsError) return apiError(500, "DB_ERROR", productsError.message);
   if (variantsError) return apiError(500, "DB_ERROR", variantsError.message);

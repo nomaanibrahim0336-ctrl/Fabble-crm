@@ -262,6 +262,18 @@ async function runNoConfirmationScan(
 
   // Each order fires this trigger at most once — skip orders that already
   // have a run logged for any active rule on this trigger.
+  //
+  // Bounded to the last 90 days: unbounded, this loaded automation_runs.
+  // entity_id for every entity this rule has EVER processed into a JS Set on
+  // every nightly scan -- a query that only grows, never shrinks, and never
+  // errors, so it was the single worst-aging query in the repo. The
+  // candidate orders below are already `status in (new, confirming)` and
+  // `created_at < now - 24h`; an order this trigger fired for and that is
+  // still unconfirmed 90 days later is itself a data problem the automation
+  // can't fix by re-firing, so excluding it from the dedupe set (and letting
+  // it re-fire) is an acceptable, deliberately chosen trade-off -- not a
+  // silent behavior change.
+  const dedupeCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
   const { data: alreadyRun, error: runsError } = await supabase
     .from("automation_runs")
     .select("entity_id")
@@ -269,6 +281,7 @@ async function runNoConfirmationScan(
       "rule_id",
       rules.map((r) => r.id),
     )
+    .gte("created_at", dedupeCutoff)
     .returns<{ entity_id: string }[]>();
   if (runsError) throw new Error(runsError.message);
   const alreadyRunIds = new Set((alreadyRun ?? []).map((r) => r.entity_id));

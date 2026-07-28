@@ -8,12 +8,25 @@ import { buildXlsx, xlsxHeaders } from "@/lib/xlsx";
 export const dynamic = "force-dynamic";
 
 /**
+ * Hard ceiling on exported rows. This route previously ran with no
+ * `.limit()`/`.range()` at all -- every matching row was loaded into memory
+ * and streamed into one `.xlsx` in a single response. At small data volumes
+ * that's harmless; as the table grows it becomes an unbounded-memory
+ * endpoint reachable by any authenticated `view`-role user. 10k rows is
+ * generous for a spreadsheet a human will actually open and comfortably
+ * covers realistic export use (a full customer list, a date-ranged order
+ * batch) without removing pagination's actual job of bounding worst case.
+ */
+const MAX_EXPORT_ROWS = 10_000;
+
+/**
  * GET /api/customers/export — export the customers list as `.xlsx` (spec
  * 11, Phase 4). Accepts the same `q`/`risk`/`segment` filters as
- * `GET /api/customers` but returns every matching row (no pagination).
+ * `GET /api/customers` but returns every matching row up to
+ * {@link MAX_EXPORT_ROWS} (previously fully unbounded).
  */
 export async function GET(request: Request) {
-  const check = await requireRole("view");
+  const check = await requireRole("data.export");
   if (!check.ok) return check.response;
 
   const url = new URL(request.url);
@@ -29,7 +42,8 @@ export async function GET(request: Request) {
   let query = supabase
     .from("customers")
     .select("full_name, phone, city, total_orders, total_spent, total_returned, cod_risk_score, last_order_at, tags")
-    .order("last_order_at", { ascending: false, nullsFirst: false });
+    .order("last_order_at", { ascending: false, nullsFirst: false })
+    .limit(MAX_EXPORT_ROWS);
 
   query = applyCustomerFilters(query, { risk, segment, q });
 

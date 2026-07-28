@@ -24,6 +24,49 @@ describe("apiError", () => {
     const body = await res.json();
     expect(body).toEqual({ error: { code: "NOT_FOUND", message: "Order not found." } });
   });
+
+  it("passes 4xx messages through unchanged even in production (they're caller-facing by design)", async () => {
+    const prev = process.env.NODE_ENV;
+    (process.env as { NODE_ENV: string }).NODE_ENV = "production";
+    try {
+      const res = apiError(400, "VALIDATION", "'pieces' cannot exceed 100.");
+      const body = await res.json();
+      expect(body).toEqual({ error: { code: "VALIDATION", message: "'pieces' cannot exceed 100." } });
+    } finally {
+      (process.env as { NODE_ENV: string }).NODE_ENV = prev ?? "test";
+    }
+  });
+
+  it("redacts a raw DB error on a 5xx in production instead of leaking schema detail to the client", async () => {
+    const prev = process.env.NODE_ENV;
+    (process.env as { NODE_ENV: string }).NODE_ENV = "production";
+    try {
+      const res = apiError(500, "DB_ERROR", 'duplicate key value violates unique constraint "customers_phone_unique_idx"');
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body.error.code).toBe("DB_ERROR");
+      expect(body.error.message).toBe("An internal error occurred.");
+      expect(body.error.message).not.toContain("customers_phone_unique_idx");
+      // A correlation id is returned so the redacted response is still traceable
+      // against the server-side log line that has the real message.
+      expect(typeof body.error.correlationId).toBe("string");
+      expect(body.error.correlationId.length).toBeGreaterThan(0);
+    } finally {
+      (process.env as { NODE_ENV: string }).NODE_ENV = prev ?? "test";
+    }
+  });
+
+  it("does not redact 5xx messages outside production, so local/dev debugging keeps the real error", async () => {
+    const prev = process.env.NODE_ENV;
+    (process.env as { NODE_ENV: string }).NODE_ENV = "development";
+    try {
+      const res = apiError(500, "DB_ERROR", "connection terminated unexpectedly");
+      const body = await res.json();
+      expect(body.error.message).toBe("connection terminated unexpectedly");
+    } finally {
+      (process.env as { NODE_ENV: string }).NODE_ENV = prev ?? "test";
+    }
+  });
 });
 
 describe("requireRole", () => {

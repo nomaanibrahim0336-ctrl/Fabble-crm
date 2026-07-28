@@ -39,6 +39,12 @@ export const CAPABILITIES = [
   "cod.settle",
   /** Team management (roles, activation, invites). */
   "team.manage",
+  /** Bulk data export (.xlsx) of orders/customers/inventory. Deliberately
+   *  narrower than `view`: an export is a bulk, offline, unaudited copy of
+   *  data that includes customer PII (name, phone, address) -- gating it on
+   *  the same capability as viewing a single record on-screen let the
+   *  lowest-trust role (`viewer`) bulk-download the entire customer list. */
+  "data.export",
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -58,6 +64,7 @@ const CAPABILITY_MATRIX: Record<Capability, readonly Role[]> = {
   "integrations.manage": ["owner"],
   "cod.settle": ["owner", "manager"],
   "team.manage": ["owner"],
+  "data.export": ["owner", "manager"],
 };
 
 /** True when `role` is allowed to perform `capability`. */

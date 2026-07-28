@@ -5,9 +5,22 @@
  * each call site.
  */
 
-/** Strips characters that would otherwise be interpreted as ILIKE wildcards/separators in a raw search term. */
+/**
+ * Strips characters that would otherwise be interpreted as ILIKE
+ * wildcards/separators, or as PostgREST `or=(...)` filter-list grammar, in a
+ * raw search term embedded in a `.or()` string.
+ *
+ * `%` is the ILIKE wildcard. `,` separates conditions inside `or=(...)`.
+ * `(` and `)` delimit the group itself — previously not stripped here, so
+ * e.g. a search term ending in `)` closed the group early and the remainder
+ * of the term was parsed as filter syntax, returning a PostgREST grammar
+ * error (400) instead of a search result. Not a predicate-injection path
+ * (no way to smuggle a *new* column/operator without `,`), but still wrong
+ * for a function named "escape". Stripped rather than backslash-escaped
+ * because PostgREST's `or` filter list has no escape character for `()`.
+ */
 export function escapeIlike(q: string): string {
-  return q.replace(/[%,]/g, "");
+  return q.replace(/[%,()]/g, "");
 }
 
 /** Minimal structural shape of the Supabase-js fluent query builder methods these filters need. */

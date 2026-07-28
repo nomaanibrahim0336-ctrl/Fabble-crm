@@ -1,8 +1,9 @@
 import { Users } from "lucide-react";
-import { COD_RISK_SCORES, type CodRiskScore } from "@fabble/shared";
+import { can, COD_RISK_SCORES, type CodRiskScore } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { getCurrentProfile } from "@/lib/auth";
 import { applyCustomerFilters } from "@/lib/query-filters";
 import { createClient } from "@/lib/supabase/server";
 
@@ -35,6 +36,9 @@ export default async function CustomersPage({ searchParams = {} }: CustomersPage
   const q = searchParams.q?.trim() || undefined;
   const page = Math.max(1, Number(searchParams.page ?? "1") || 1);
 
+  const auth = await getCurrentProfile();
+  const canExport = !!auth && can(auth.profile.role, "data.export");
+
   const supabase = createClient();
   let query = supabase
     .from("customers")
@@ -64,9 +68,11 @@ export default async function CustomersPage({ searchParams = {} }: CustomersPage
         icon={Users}
         accent="amber"
         actions={
-          <Button asChild variant="outline">
-            <a href={exportHref}>Export</a>
-          </Button>
+          canExport ? (
+            <Button asChild variant="outline">
+              <a href={exportHref}>Export</a>
+            </Button>
+          ) : undefined
         }
       />
       <CustomersTable

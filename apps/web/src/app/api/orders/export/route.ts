@@ -24,13 +24,17 @@ interface ShipmentEmbed {
 
 export const dynamic = "force-dynamic";
 
+/** Hard ceiling on exported rows — see MAX_EXPORT_ROWS's doc comment on the customers export for why this exists. */
+const MAX_EXPORT_ROWS = 10_000;
+
 /**
  * GET /api/orders/export — export the orders list as `.xlsx` (spec 11,
  * Phase 4). Accepts the same `status`/`channel`/`q` filters as
- * `GET /api/orders` but returns every matching row (no pagination).
+ * `GET /api/orders` but returns every matching row up to
+ * {@link MAX_EXPORT_ROWS} (previously fully unbounded).
  */
 export async function GET(request: Request) {
-  const check = await requireRole("view");
+  const check = await requireRole("data.export");
   if (!check.ok) return check.response;
 
   const url = new URL(request.url);
@@ -51,7 +55,12 @@ export async function GET(request: Request) {
     .select(
       "order_number, status, channel, payment_method, payment_status, total, shipping_name, shipping_phone, shipping_city, created_at, shipments(courier, cn_number, status, created_at)",
     )
-    .order("created_at", { ascending: false });
+    // The list route (GET /api/orders) filters out soft-deleted orders;
+    // this export previously didn't, so a deleted order could still leak
+    // into a downstream export/report.
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+    .limit(MAX_EXPORT_ROWS);
 
   query = applyOrderFilters(query, { status, channel, q });
 

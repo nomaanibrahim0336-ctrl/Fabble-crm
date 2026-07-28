@@ -50,6 +50,7 @@ export default async function InventoryPage({
 }) {
   const auth = await getCurrentProfile();
   if (!auth) return null;
+  const canExport = can(auth.profile.role, "data.export");
 
   const supabase = createClient();
 
@@ -189,9 +190,11 @@ export default async function InventoryPage({
         icon={Boxes}
         accent="violet"
         actions={
-          <Button asChild variant="outline">
-            <a href="/api/inventory/export">Export</a>
-          </Button>
+          canExport ? (
+            <Button asChild variant="outline">
+              <a href="/api/inventory/export">Export</a>
+            </Button>
+          ) : undefined
         }
       />
       <InventoryTree

@@ -49,6 +49,7 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
 
   const auth = await getCurrentProfile();
   const canCreate = !!auth && can(auth.profile.role, "orders.write");
+  const canExport = !!auth && can(auth.profile.role, "data.export");
 
   const supabase = createClient();
 
@@ -72,9 +73,11 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
   const actions = (
     <div className="flex items-center gap-2">
       {viewToggle}
-      <Button asChild variant="outline">
-        <a href={exportHref}>Export</a>
-      </Button>
+      {canExport && (
+        <Button asChild variant="outline">
+          <a href={exportHref}>Export</a>
+        </Button>
+      )}
       {canCreate && (
         <Button asChild>
           <Link href="/orders/new">New order</Link>

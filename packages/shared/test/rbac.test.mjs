@@ -35,6 +35,20 @@ test("agent can write orders/customers and send from the inbox, but not adjust i
   assert.equal(can("agent", "inventory.adjust"), false);
 });
 
+test("only owner/manager can bulk-export data (agent/viewer can view, not export)", () => {
+  // Regression: the orders/customers/inventory export routes were
+  // previously gated on "view" -- the same capability a viewer uses to
+  // browse the UI -- which let the lowest-trust role bulk-download the
+  // entire customer list (name, phone, address) as an .xlsx. "view" and
+  // "data.export" must diverge for agent and viewer.
+  assert.equal(can("owner", "data.export"), true);
+  assert.equal(can("manager", "data.export"), true);
+  assert.equal(can("agent", "data.export"), false);
+  assert.equal(can("viewer", "data.export"), false);
+  assert.equal(can("agent", "view"), true);
+  assert.equal(can("viewer", "view"), true);
+});
+
 test("isRole accepts only the four known roles", () => {
   for (const role of ROLES) {
     assert.equal(isRole(role), true);
