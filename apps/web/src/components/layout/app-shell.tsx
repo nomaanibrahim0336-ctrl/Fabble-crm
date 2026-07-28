@@ -33,7 +33,7 @@ export function AppShell({
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="flex h-screen flex-col overflow-hidden bg-background">
       {backgroundImageUrl ? (
         <div
           aria-hidden="true"
@@ -74,7 +74,7 @@ export function AppShell({
         </div>
       ) : null}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         <Sidebar
           userName={userName}
           role={role}
@@ -84,7 +84,7 @@ export function AppShell({
           collapsible
           desktopUnderTopBar
         />
-        <main className="min-w-0 flex-1 overflow-y-auto bg-background">
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain bg-background">
           <div className="mx-auto w-full max-w-[1600px] p-4 sm:p-5 lg:p-6 xl:p-7">{children}</div>
         </main>
       </div>
