@@ -92,7 +92,7 @@ export function TopBar({
 
   return (
     <>
-      <header className="top-bar relative z-40 flex h-14 shrink-0 items-center border-b bg-card/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-card/90 sm:px-4">
+      <header className="top-bar relative z-40 flex h-14 shrink-0 items-center border-b border-border bg-card px-3 sm:px-4">
         <div className="flex min-w-0 max-lg:flex-1 items-center gap-2 lg:w-[252px] lg:shrink-0">
           <button
             type="button"
@@ -169,7 +169,7 @@ export function TopBar({
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            className="group flex h-9 w-full max-w-xl items-center gap-2 rounded-lg border bg-background/80 px-3 text-left text-sm text-muted-foreground shadow-[0_1px_0_rgba(0,0,0,0.03)] transition-colors hover:border-primary/30 hover:bg-background"
+            className="group top-bar-search flex h-9 w-full max-w-xl items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 text-left text-sm text-muted-foreground shadow-none transition-colors hover:border-primary/30 hover:bg-muted/60"
           >
             <Search className="h-4 w-4 shrink-0 transition-colors group-hover:text-primary" />
             <span className="min-w-0 flex-1 truncate">Search or jump to…</span>

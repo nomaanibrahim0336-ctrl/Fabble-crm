@@ -837,7 +837,59 @@ a:hover .action-caret {
 }
 
 .top-bar {
-  box-shadow: 0 1px 0 hsl(var(--foreground) / 0.025);
+  box-shadow: none;
+}
+
+/* Top bar + sidebar use the same ticket surface language as KPI stat cards. */
+.dark[data-theme-variant="obsidian"] .top-bar,
+.dark[data-theme-variant="obsidian"] .app-sidebar {
+  background-color: #000000 !important;
+  border-color: hsl(var(--border-subtle)) !important;
+  color: hsl(var(--foreground));
+  box-shadow: none !important;
+}
+
+.dark[data-theme-variant="obsidian"] .top-bar {
+  position: relative;
+  isolation: isolate;
+  backdrop-filter: none;
+  border-bottom: 1px solid hsl(var(--border-subtle)) !important;
+}
+
+.dark[data-theme-variant="obsidian"] .top-bar::before,
+.dark[data-theme-variant="obsidian"] .app-sidebar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: hsl(var(--chart-1));
+  z-index: 2;
+  pointer-events: none;
+}
+
+.dark[data-theme-variant="obsidian"] .app-sidebar {
+  --muted-foreground: 0 0% 52%;
+  position: relative;
+  isolation: isolate;
+  background-image: none;
+  border-right: 1px solid hsl(var(--border-subtle)) !important;
+}
+
+.dark[data-theme-variant="obsidian"] .top-bar-search {
+  background-color: hsl(var(--muted)) !important;
+  border-color: hsl(var(--border-subtle)) !important;
+  color: hsl(var(--muted-foreground));
+  box-shadow: none !important;
+}
+.dark[data-theme-variant="obsidian"] .top-bar-search:hover {
+  border-color: hsl(var(--border)) !important;
+  background-color: hsl(var(--secondary)) !important;
+}
+
+.dark[data-theme-variant="obsidian"] .sidebar-section-label {
+  color: hsl(var(--muted-foreground));
+  font-weight: 600;
+  letter-spacing: 0.08em;
 }
 
 /* Polished loading treatment: shimmer without the distracting pulse. */
@@ -970,17 +1022,12 @@ a:hover .action-caret {
 }
 
 /* =============================================================================
- * Obsidian theme refinements:
- * - Top bar stays pitch-black; only individual controls invert on hover (0.25s)
- * - Ambient dark glow only on hover/focus (15–20px, ~12% opacity)
- * - Sidebar: muted idle → white hover; collapsed icon strip (~60px)
- * - Heavier type + coral/mint chart accents for readability on black
+ * Obsidian theme refinements (nav chrome aligned with KPI stat-card tickets):
+ * - Absolute black surfaces + border-subtle dividers + 2px top accent rail
+ * - Label text uses --muted-foreground; body/active links use white
+ * - Control hover: per-control white invert (0.25s)
  * ========================================================================== */
 .dark[data-theme-variant="obsidian"] .top-bar {
-  background-color: hsl(var(--nav-chrome)) !important;
-  backdrop-filter: none;
-  border-bottom: 1px solid hsl(var(--border));
-  box-shadow: none;
   color: hsl(0 0% 100%);
 }
 .dark[data-theme-variant="obsidian"] .top-bar a,
@@ -1023,74 +1070,62 @@ a:hover .action-caret {
   color: #ffffff !important;
 }
 
-.dark[data-theme-variant="obsidian"] .app-sidebar {
-  --foreground: 0 0% 100%;
-  --muted-foreground: 0 0% 38%;
-  --border: 0 0% 28%;
-  background-color: hsl(var(--nav-chrome));
-  background-image: none;
-  border-right: 1px solid hsl(var(--border));
-  box-shadow: none;
-}
-
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link {
   border: 1px solid transparent;
-  color: hsl(0 0% 36%);
+  color: hsl(var(--muted-foreground));
   font-weight: 500;
   transition:
     color 0.25s ease-in-out,
     background-color 0.25s ease-in-out,
-    border-color 0.25s ease-in-out;
+    border-color 0.25s ease-in-out,
+    box-shadow 0.25s ease-in-out;
 }
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link .sidebar-nav-icon,
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link .sidebar-nav-glyph {
-  color: hsl(0 0% 34%);
-  border-color: hsl(0 0% 100% / 0.06);
-  background: transparent;
-  transition: color 0.25s ease-in-out, border-color 0.25s ease-in-out;
+  color: hsl(var(--muted-foreground));
+  border-color: hsl(var(--border-subtle));
+  background: hsl(var(--muted));
+  transition: color 0.25s ease-in-out, border-color 0.25s ease-in-out, background-color 0.25s ease-in-out;
 }
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link:hover {
-  background: hsl(0 0% 100% / 0.05);
+  background: #000000;
   border-color: hsl(var(--border));
   color: #ffffff !important;
+  box-shadow: 0 0 0 1px hsl(0 0% 12%);
 }
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link:hover .sidebar-nav-icon,
 .dark[data-theme-variant="obsidian"] .app-sidebar .nav-link:hover .sidebar-nav-glyph {
-  border-color: hsl(0 0% 100% / 0.35);
-  background: transparent;
+  border-color: hsl(var(--border));
+  background: hsl(var(--secondary));
   color: #ffffff !important;
 }
 .dark[data-theme-variant="obsidian"] .nav-link-active,
 .dark[data-theme-variant="obsidian"] .nav-link-active:hover {
-  background: hsl(0 0% 100% / 0.08);
+  background: #000000 !important;
   color: #ffffff !important;
-  box-shadow: none;
-  border-color: hsl(var(--border));
+  box-shadow: inset 0 2px 0 hsl(var(--chart-1));
+  border-color: hsl(var(--border)) !important;
 }
 .dark[data-theme-variant="obsidian"] .nav-link-active .sidebar-nav-icon,
 .dark[data-theme-variant="obsidian"] .nav-link-active .sidebar-nav-glyph,
 .dark[data-theme-variant="obsidian"] .nav-link-active:hover .sidebar-nav-icon,
 .dark[data-theme-variant="obsidian"] .nav-link-active:hover .sidebar-nav-glyph {
-  background: transparent;
-  border-color: hsl(0 0% 100% / 0.4);
+  background: hsl(var(--muted));
+  border-color: hsl(var(--border));
   color: #ffffff !important;
 }
 /* Collapsed icon strip: high-contrast white glyphs + tooltips via title=. */
 .dark[data-theme-variant="obsidian"] .app-sidebar[data-collapsed="true"] .nav-link .sidebar-nav-icon,
 .dark[data-theme-variant="obsidian"] .app-sidebar[data-collapsed="true"] .nav-link .sidebar-nav-glyph {
   color: #ffffff !important;
-  border-color: hsl(0 0% 100% / 0.18);
+  border-color: hsl(var(--border-subtle));
 }
 .dark[data-theme-variant="obsidian"] .app-sidebar[data-collapsed="true"] .nav-link:not(.nav-link-active) {
-  color: #ffffff;
-}
-.dark[data-theme-variant="obsidian"] .app-sidebar p.text-white\/55,
-.dark[data-theme-variant="obsidian"] .app-sidebar .text-white\/55 {
-  color: hsl(0 0% 32%) !important;
+  color: hsl(var(--muted-foreground));
 }
 .dark[data-theme-variant="obsidian"] .sidebar-account {
-  background: transparent;
-  border-color: hsl(var(--border)) !important;
+  background: hsl(var(--muted));
+  border-color: hsl(var(--border-subtle)) !important;
 }
 .dark[data-theme-variant="obsidian"] .sidebar-collapse-toggle {
   background: hsl(0 0% 100%);
