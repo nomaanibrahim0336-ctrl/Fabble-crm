@@ -43,7 +43,7 @@
        glows). Unlike --primary (a flat color), these give bespoke effect
        classes in the "Bespoke effect classes" section below a theme-aware
        gradient without hardcoding a color per theme in each class. Every
-       theme block in this file (light/dark/charcoal/sunset/commerce)
+       theme block in this file (light/dark/charcoal/sunset/commerce/obsidian)
        declares its own values; sunset and commerce are the families that
        differ from the default blue accent. */
     --accent-grad-start: 217 91% 60%; /* Blue Light */
@@ -382,6 +382,60 @@
     --chart-funnel-booked: 38 90% 56%;
     --chart-funnel-transit: 27 85% 58%;
     --chart-funnel-delivered: 145 50% 48%;
+  }
+
+  /* Fifth theme family — "Obsidian": premium ultra-dark minimalist. Charcoal
+   * workspace, pitch-black navigation chrome, pure white primary text, soft
+   * grey secondary. Structure comes from 1px lines (light grey for major
+   * boundaries, near-black for inner cells) — no drop shadows or gradients.
+   */
+  .dark[data-theme-variant="obsidian"] {
+    --background: 0 0% 8%; /* near-black charcoal workspace */
+    --foreground: 0 0% 100%; /* pure white */
+    --card: 0 0% 10%;
+    --card-foreground: 0 0% 100%;
+    --card-sheen: 0 0% 10%;
+    --popover: 0 0% 10%;
+    --popover-foreground: 0 0% 100%;
+    --primary: 0 0% 100%;
+    --primary-foreground: 0 0% 0%;
+    --secondary: 0 0% 12%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 0 0% 12%;
+    --muted-foreground: 0 0% 58%; /* soft grey secondary */
+    --accent: 0 0% 14%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 26%; /* major section dividers — light grey */
+    --border-subtle: 0 0% 5%; /* inner grid / minor separation — near black */
+    --input: 0 0% 26%;
+    --ring: 0 0% 72%;
+    --nav-chrome: 0 0% 0%; /* pitch black top bar + sidebar */
+
+    --accent-grad-start: 0 0% 100%;
+    --accent-grad-end: 0 0% 100%;
+    --accent-glow: 0 0% 100%;
+
+    --chart-1: 0 0% 92%;
+    --chart-2: 0 0% 72%;
+    --chart-3: 0 0% 52%;
+    --chart-4: 0 0% 38%;
+    --chart-5: 0 72% 55%;
+    --chart-grid: 0 0% 5%;
+    --chart-axis: 0 0% 58%;
+    --chart-cursor: 0 0% 58%;
+    --chart-previous: 0 0% 42%;
+    --chart-tooltip-bg: 0 0% 10%;
+    --chart-tooltip-fg: 0 0% 100%;
+    --chart-tooltip-border: 0 0% 26%;
+    --chart-funnel-new: 0 0% 42%;
+    --chart-funnel-confirming: 0 0% 52%;
+    --chart-funnel-confirmed: 0 0% 72%;
+    --chart-funnel-packed: 0 0% 82%;
+    --chart-funnel-booked: 0 0% 62%;
+    --chart-funnel-transit: 0 0% 48%;
+    --chart-funnel-delivered: 0 0% 92%;
   }
 }
 
@@ -864,6 +918,99 @@ a:hover .action-caret {
 }
 .sidebar-collapse-toggle:hover {
   filter: brightness(1.08);
+}
+
+/* =============================================================================
+ * Obsidian theme — line-based chrome, no elevation shadows.
+ * ========================================================================== */
+.dark[data-theme-variant="obsidian"] .top-bar {
+  background-color: hsl(var(--nav-chrome)) !important;
+  backdrop-filter: none;
+  border-bottom: 1px solid hsl(var(--border));
+  box-shadow: none;
+}
+
+.dark[data-theme-variant="obsidian"] .app-sidebar {
+  --foreground: 0 0% 100%;
+  --muted-foreground: 0 0% 58%;
+  --border: 0 0% 26%;
+  background-color: hsl(var(--nav-chrome));
+  background-image: none;
+  border-right: 1px solid hsl(var(--border));
+  box-shadow: none;
+}
+
+.dark[data-theme-variant="obsidian"] .app-sidebar .nav-link {
+  border: 1px solid transparent;
+}
+.dark[data-theme-variant="obsidian"] .app-sidebar .nav-link:hover {
+  background: hsl(0 0% 100% / 0.04);
+  border-color: hsl(var(--border));
+  color: hsl(0 0% 100%);
+}
+.dark[data-theme-variant="obsidian"] .app-sidebar .nav-link:hover .sidebar-nav-icon {
+  border-color: hsl(var(--border));
+  background: transparent;
+}
+.dark[data-theme-variant="obsidian"] .nav-link-active,
+.dark[data-theme-variant="obsidian"] .nav-link-active:hover {
+  background: hsl(0 0% 100% / 0.06);
+  color: hsl(0 0% 100%);
+  box-shadow: none;
+  border-color: hsl(var(--border));
+}
+.dark[data-theme-variant="obsidian"] .nav-link-active .sidebar-nav-icon,
+.dark[data-theme-variant="obsidian"] .nav-link-active:hover .sidebar-nav-icon {
+  background: transparent;
+  border-color: hsl(var(--border));
+  color: hsl(0 0% 100%);
+}
+.dark[data-theme-variant="obsidian"] .sidebar-account {
+  background: transparent;
+  border-color: hsl(var(--border)) !important;
+}
+.dark[data-theme-variant="obsidian"] .sidebar-collapse-toggle {
+  background: hsl(0 0% 12%);
+  border: 1px solid hsl(var(--border));
+  box-shadow: none;
+}
+
+.dark[data-theme-variant="obsidian"] .stat-card,
+.dark[data-theme-variant="obsidian"] .stat-card:hover,
+.dark[data-theme-variant="obsidian"] .chart-card,
+.dark[data-theme-variant="obsidian"] .chart-card:hover,
+.dark[data-theme-variant="obsidian"] .queue-card,
+.dark[data-theme-variant="obsidian"] .queue-card:hover,
+.dark[data-theme-variant="obsidian"] .hover-lift:hover {
+  box-shadow: none;
+}
+.dark[data-theme-variant="obsidian"] .stat-card,
+.dark[data-theme-variant="obsidian"] .chart-card,
+.dark[data-theme-variant="obsidian"] .queue-card {
+  border-color: hsl(var(--border-subtle));
+}
+.dark[data-theme-variant="obsidian"] .stat-card:hover,
+.dark[data-theme-variant="obsidian"] .chart-card:hover,
+.dark[data-theme-variant="obsidian"] .queue-card:hover {
+  border-color: hsl(var(--border));
+}
+.dark[data-theme-variant="obsidian"] .stat-card::after {
+  border-top-color: hsl(var(--border-subtle));
+}
+.dark[data-theme-variant="obsidian"] .insights-strip {
+  background: hsl(var(--card));
+  border-color: hsl(var(--border-subtle));
+}
+
+.dark[data-theme-variant="obsidian"] .rounded-lg.border.bg-card,
+.dark[data-theme-variant="obsidian"] [class*="shadow-"] {
+  box-shadow: none !important;
+}
+
+.dark[data-theme-variant="obsidian"] button:hover:not(:disabled),
+.dark[data-theme-variant="obsidian"] [role="combobox"]:hover,
+.dark[data-theme-variant="obsidian"] [role="menuitem"]:hover {
+  border-color: hsl(var(--border));
 }
 
 /* Primary buttons: flat theme primary (no gradient / lift). */

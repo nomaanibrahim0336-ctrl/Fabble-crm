@@ -55,6 +55,12 @@ const THEME_OPTIONS: {
     description: "Polaris dark — graphite surfaces, teal primary.",
     swatch: "linear-gradient(135deg, #202123 40%, #0d0d0d 40% 70%, #00a47c 70%)",
   },
+  {
+    value: "obsidian-dark",
+    label: "Obsidian",
+    description: "Ultra-dark minimalist — pitch-black nav, thin grey lines, no shadows.",
+    swatch: "linear-gradient(180deg, #000000 0% 38%, #141414 38% 100%)",
+  },
 ];
 
 /**

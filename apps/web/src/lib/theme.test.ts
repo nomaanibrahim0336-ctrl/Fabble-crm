@@ -45,6 +45,12 @@ describe("theme helpers", () => {
     expect(getThemeFamily(nightTargets.light)).not.toBe("sunset");
   });
 
+  it("marks obsidian-dark as dark and toggles to light", () => {
+    expect(isDarkTheme("obsidian-dark")).toBe(true);
+    expect(getToggleCounterpart("obsidian-dark")).toBe("light");
+    expect(getThemeFamily("obsidian-dark")).toBe("obsidian");
+  });
+
   it("maps each theme to the correct DOM dark/variant pair", () => {
     expect(resolveThemeDomState("light")).toEqual({ dark: false, variant: null });
     expect(resolveThemeDomState("dark")).toEqual({ dark: true, variant: null });
@@ -53,5 +59,6 @@ describe("theme helpers", () => {
     expect(resolveThemeDomState("sunset-dark")).toEqual({ dark: true, variant: "sunset" });
     expect(resolveThemeDomState("commerce")).toEqual({ dark: false, variant: "commerce" });
     expect(resolveThemeDomState("commerce-dark")).toEqual({ dark: true, variant: "commerce" });
+    expect(resolveThemeDomState("obsidian-dark")).toEqual({ dark: true, variant: "obsidian" });
   });
 });
