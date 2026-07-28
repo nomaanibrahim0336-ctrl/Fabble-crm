@@ -39,7 +39,7 @@ export default function RootLayout({
               // Do NOT fall back to prefers-color-scheme when unset — that left the DOM
               // in .dark while React still thought the theme was "light", so the header
               // toggle jumped families (often into Sunset) on the first click.
-              "try{var t=localStorage.getItem('theme');var root=document.documentElement;var dark=t==='dark'||t==='dark-charcoal'||t==='sunset-dark'||t==='commerce-dark';root.classList.toggle('dark',dark);if(t==='dark-charcoal'){root.setAttribute('data-theme-variant','charcoal')}else if(t==='sunset'||t==='sunset-dark'){root.setAttribute('data-theme-variant','sunset')}else if(t==='commerce'||t==='commerce-dark'){root.setAttribute('data-theme-variant','commerce')}else{root.removeAttribute('data-theme-variant')}}catch(e){}",
+              "try{var t=localStorage.getItem('theme');var root=document.documentElement;var dark=t==='dark'||t==='dark-charcoal'||t==='sunset-dark'||t==='commerce-dark'||t==='obsidian-dark';root.classList.toggle('dark',dark);if(t==='dark-charcoal'){root.setAttribute('data-theme-variant','charcoal')}else if(t==='sunset'||t==='sunset-dark'){root.setAttribute('data-theme-variant','sunset')}else if(t==='commerce'||t==='commerce-dark'){root.setAttribute('data-theme-variant','commerce')}else if(t==='obsidian-dark'){root.setAttribute('data-theme-variant','obsidian')}else{root.removeAttribute('data-theme-variant')}}catch(e){}",
           }}
         />
       </head>
