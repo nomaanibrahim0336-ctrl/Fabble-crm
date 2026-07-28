@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     if (!shipment.cn_number) continue;
     seenOrders.add(shipment.order_id);
     if (shipment.courier === "postex") postexCns.push(shipment.cn_number);
-    else if (shipment.courier === "leopards" || shipment.label_url) leopardsCns.push(shipment.cn_number);
+    else if (shipment.courier === "leopards") leopardsCns.push(shipment.cn_number);
   }
 
   if (postexCns.length === 0 && leopardsCns.length === 0) {
