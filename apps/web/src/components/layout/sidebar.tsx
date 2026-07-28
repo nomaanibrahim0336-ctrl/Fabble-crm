@@ -244,9 +244,9 @@ export function Sidebar({
           onClick={toggleCollapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="sidebar-collapse-toggle absolute -right-3.5 top-4 z-10 flex h-7 w-7 items-center justify-center rounded-full border text-white shadow-lg transition-all hover:scale-105"
+          className="sidebar-collapse-toggle absolute -right-4 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border-2 text-white shadow-lg transition-all hover:scale-105 active:scale-100"
         >
-          {collapsed ? <CaretRightIcon size={14} weight="bold" /> : <CaretLeftIcon size={14} weight="bold" />}
+          {collapsed ? <CaretRightIcon size={16} weight="bold" /> : <CaretLeftIcon size={16} weight="bold" />}
         </button>
       ) : null}
     </aside>
