@@ -616,7 +616,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
                   <CardTitle className="text-sm font-semibold">Customer conversation pulse</CardTitle>
                   <CardDescription className="text-xs">Inbound messages and team replies</CardDescription>
                 </div>
-                <CartoonIcon name="inbox" size={22} />
+                <CartoonIcon name="inbox" size={16} />
               </div>
             </CardHeader>
             <CardContent className="px-4 pb-4 pt-0">
@@ -727,8 +727,8 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
             <CardDescription className="text-xs font-medium uppercase tracking-wide">
               {kpi.label}
             </CardDescription>
-            <span className={cn("kpi-icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", accent.chip)}>
-              <CartoonIcon name={kpi.icon} size={26} />
+            <span className={cn("kpi-icon-tile flex h-7 w-7 shrink-0 items-center justify-center", accent.chip)}>
+              <CartoonIcon name={kpi.icon} size={18} />
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -875,7 +875,7 @@ function ActionListCard({
         <div className="flex min-w-0 items-center gap-2.5">
           <span
             className={cn(
-              "queue-icon-tile flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+              "queue-icon-tile flex h-6 w-6 shrink-0 items-center justify-center",
               urgency === "critical"
                 ? "queue-icon-critical"
                 : urgency === "warning"
@@ -883,7 +883,7 @@ function ActionListCard({
                   : "queue-icon-info",
             )}
           >
-            <CartoonIcon name={icon} size={22} />
+            <CartoonIcon name={icon} size={16} />
           </span>
           <CardTitle className="truncate text-sm font-semibold">{title}</CardTitle>
         </div>
@@ -900,7 +900,7 @@ function ActionListCard({
       <CardContent className="p-0">
         {isEmpty ? (
           <div className="flex min-h-[120px] flex-col items-center justify-center gap-2 py-6 text-center">
-            <CartoonIcon name="check" size={28} />
+            <CartoonIcon name="check" size={20} />
             <p className="text-sm text-muted-foreground">{emptyLabel}</p>
           </div>
         ) : (

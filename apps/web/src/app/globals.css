@@ -418,11 +418,12 @@
   box-shadow: none;
 }
 
-/* Static cartoon icon tiles — no shimmer / sweep animations. */
+/* Bare cartoon icons — no bordered chip/box. */
 .kpi-icon-tile {
   --icon-tone: var(--primary);
-  border: 1px solid hsl(var(--icon-tone) / 0.16);
-  background: hsl(var(--icon-tone) / 0.1);
+  border: none;
+  background: transparent;
+  box-shadow: none;
 }
 .kpi-icon-sales {
   --icon-tone: var(--chart-1);
@@ -440,12 +441,13 @@
   --icon-tone: var(--chart-5);
 }
 .cartoon-icon img {
-  filter: drop-shadow(0 1px 1px hsl(var(--foreground) / 0.12));
+  filter: none;
 }
 .queue-icon-tile {
   --queue-tone: var(--primary);
-  border: 1px solid hsl(var(--queue-tone) / 0.14);
-  background: hsl(var(--queue-tone) / 0.08);
+  border: none;
+  background: transparent;
+  box-shadow: none;
 }
 .queue-icon-critical {
   --queue-tone: var(--destructive);
