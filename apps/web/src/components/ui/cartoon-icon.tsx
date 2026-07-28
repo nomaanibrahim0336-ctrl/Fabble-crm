@@ -1,8 +1,11 @@
+"use client";
+
 import { cn } from "@/lib/utils";
 
 /**
  * Cartoon emoji icons via Twemoji (Twitter's open cartoon emoji set).
- * Plain <img> keeps this SSR-safe without Next/Image remote config.
+ * Client component because the <img> onError fallback cannot live in a
+ * Server Component — that crash blanked the production dashboard.
  */
 export type CartoonIconName =
   | "money-bag"
