@@ -2,6 +2,9 @@
 # GitHub repo secrets (Vercel → Project → Settings):
 #   Preferred: VERCEL_DEPLOY_HOOK — Deploy Hook URL (POST)
 #   Or: VERCEL_TOKEN + VERCEL_ORG_ID + VERCEL_PROJECT_ID
+#
+# If Git pushes show instant "Deployment failed" with no Vercel build row, promote
+# dpl_EPTh46GvacfPmvfCjNgz6v5gn2Z4 (see scripts/vercel-promote-good-production.sh).
 name: Deploy Vercel Production
 
 on:
