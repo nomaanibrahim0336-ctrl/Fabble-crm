@@ -152,10 +152,10 @@ export function Sidebar({
         {NAV_SECTIONS.map((section, sectionIndex) => (
           <div
             key={section.label}
-            className={cn(sectionIndex > 0 && "mt-4 border-t border-white/[0.07] pt-3")}
+            className={cn(sectionIndex > 0 && "mt-4 border-t border-white/15 pt-3")}
           >
             {!collapsed ? (
-              <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/70">
+              <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">
                 {section.label}
               </p>
             ) : null}
@@ -174,7 +174,7 @@ export function Sidebar({
                       className={cn(
                         "nav-link group flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium",
                         collapsed && "justify-center px-0",
-                        isActive ? "nav-link-active" : "text-muted-foreground",
+                        isActive ? "nav-link-active" : "text-white/75",
                       )}
                     >
                       <span className="sidebar-nav-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
@@ -193,7 +193,7 @@ export function Sidebar({
         ))}
       </nav>
 
-      <div className={cn("relative z-[1] space-y-2 border-t border-white/[0.07] p-3", collapsed && "px-2")}>
+      <div className={cn("relative z-[1] space-y-2 border-t border-white/15 p-3", collapsed && "px-2")}>
         {(!SETTINGS_ITEM.capability || can(role, SETTINGS_ITEM.capability)) ? (
           <Link
             href={SETTINGS_ITEM.href}
@@ -202,7 +202,7 @@ export function Sidebar({
             className={cn(
               "nav-link flex h-10 items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium",
               collapsed && "justify-center px-0",
-              pathname.startsWith(SETTINGS_ITEM.href) ? "nav-link-active" : "text-muted-foreground",
+              pathname.startsWith(SETTINGS_ITEM.href) ? "nav-link-active" : "text-white/75",
             )}
           >
             <span className="sidebar-nav-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
@@ -212,13 +212,13 @@ export function Sidebar({
           </Link>
         ) : null}
         {!collapsed ? (
-          <div className="sidebar-account flex items-center gap-2.5 rounded-xl border border-white/[0.06] px-2.5 py-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/20 text-[11px] font-bold text-white ring-1 ring-primary/25">
+          <div className="sidebar-account flex items-center gap-2.5 rounded-xl border border-white/15 px-2.5 py-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/25 text-[11px] font-bold text-white ring-1 ring-white/20">
               {userName.charAt(0).toUpperCase()}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-medium" title={userName}>{userName}</p>
-              <p className="text-[10px] capitalize text-muted-foreground">{role}</p>
+              <p className="truncate text-xs font-medium text-white" title={userName}>{userName}</p>
+              <p className="text-[10px] capitalize text-white/55">{role}</p>
             </div>
           </div>
         ) : null}
@@ -226,7 +226,7 @@ export function Sidebar({
           variant="ghost"
           size="sm"
           className={cn(
-            "h-9 w-full gap-2 rounded-lg text-muted-foreground hover:bg-white/[0.06] hover:text-foreground",
+            "h-9 w-full gap-2 rounded-lg border border-white/15 text-white/75 hover:bg-white/10 hover:text-white",
             collapsed ? "justify-center px-0" : "justify-start",
           )}
           onClick={handleLogout}

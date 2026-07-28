@@ -559,143 +559,100 @@ a:hover .action-caret {
 }
 
 /* =============================================================================
- * Sidebar rail: premium layered admin chrome. The ambient and selected-state
- * gradients use --primary, so each theme keeps its own identity.
+ * Sidebar rail: dark, mostly flat chrome. Minimal ambient wash so the rail
+ * reads solid/dark rather than faded gradient glass.
  * ========================================================================== */
 .app-sidebar {
-  --background: 240 3% 13%;
-  --foreground: 210 7% 90%;
-  --card: 240 3% 13%;
-  --card-foreground: 210 7% 90%;
-  --popover: 240 3% 16%;
-  --popover-foreground: 210 7% 90%;
-  --muted: 210 4% 18%;
-  --muted-foreground: 210 5% 65%;
-  --secondary: 210 4% 18%;
-  --secondary-foreground: 210 7% 90%;
-  --accent: 210 4% 18%;
-  --accent-foreground: 210 7% 94%;
-  --border: 210 4% 20%;
-  --input: 210 4% 20%;
+  --background: 240 4% 7%;
+  --foreground: 210 10% 96%;
+  --card: 240 4% 7%;
+  --card-foreground: 210 10% 96%;
+  --popover: 240 4% 9%;
+  --popover-foreground: 210 10% 96%;
+  --muted: 240 4% 12%;
+  --muted-foreground: 210 6% 72%;
+  --secondary: 240 4% 12%;
+  --secondary-foreground: 210 10% 96%;
+  --accent: 240 4% 14%;
+  --accent-foreground: 0 0% 100%;
+  --border: 210 5% 18%;
+  --input: 210 5% 18%;
   --ring: 0 0% 100%;
 
   isolation: isolate;
-  background-color: hsl(240 5% 11%);
+  background-color: hsl(240 5% 6%);
   background-image:
     radial-gradient(
-      ellipse 85% 42% at 8% -4%,
-      hsl(var(--primary) / 0.2) 0%,
-      hsl(var(--primary) / 0.07) 38%,
-      transparent 72%
-    ),
-    linear-gradient(
-      180deg,
-      hsl(240 5% 16%) 0%,
-      hsl(240 4% 12.5%) 52%,
-      hsl(240 6% 10%) 100%
+      ellipse 70% 28% at 0% 0%,
+      hsl(var(--primary) / 0.07) 0%,
+      transparent 70%
     );
-  border-right-color: hsl(var(--primary) / 0.14);
-  box-shadow:
-    inset -1px 0 0 hsl(0 0% 100% / 0.025),
-    8px 0 28px hsl(240 10% 4% / 0.08);
+  border-right-color: hsl(0 0% 100% / 0.1);
+  box-shadow: inset -1px 0 0 hsl(0 0% 100% / 0.03);
 }
 
-/* Sidebar nav: spacious targets, framed icons, and theme-aware depth. */
+/* Sidebar nav: solid dark targets with visible icon-box borders. */
 .nav-link {
   transition:
-    background 0.16s ease,
-    color 0.16s ease,
-    box-shadow 0.16s ease;
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
 }
 .sidebar-nav-icon {
-  color: hsl(210 5% 69%);
-  background: hsl(0 0% 100% / 0.025);
-  border: 1px solid transparent;
+  color: hsl(210 8% 82%);
+  background: hsl(0 0% 100% / 0.04);
+  border: 1px solid hsl(0 0% 100% / 0.14);
   transition:
-    color 0.16s ease,
-    background-color 0.16s ease,
-    border-color 0.16s ease,
-    box-shadow 0.16s ease;
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
 .sidebar-nav-glyph {
-  transition: color 0.16s ease;
+  transition: color 0.15s ease;
   transform-origin: center;
 }
 .app-sidebar .nav-link:hover .sidebar-nav-glyph {
-  color: hsl(210 7% 96%);
+  color: hsl(0 0% 100%);
 }
 .app-sidebar .nav-link:hover {
-  background:
-    linear-gradient(
-      90deg,
-      hsl(var(--primary) / 0.105),
-      hsl(0 0% 100% / 0.045) 58%,
-      hsl(0 0% 100% / 0.02)
-    );
-  color: hsl(210 7% 94%);
+  background: hsl(0 0% 100% / 0.07);
+  color: hsl(0 0% 98%);
   transform: none;
 }
 .app-sidebar .nav-link:hover .sidebar-nav-icon {
-  color: hsl(210 7% 96%);
-  background-color: hsl(0 0% 100% / 0.07);
-  border-color: hsl(0 0% 100% / 0.055);
+  color: hsl(0 0% 100%);
+  background-color: hsl(0 0% 100% / 0.08);
+  border-color: hsl(0 0% 100% / 0.22);
 }
 .nav-link-active {
-  background:
-    linear-gradient(
-      90deg,
-      hsl(var(--primary) / 0.32) 0%,
-      hsl(var(--primary) / 0.18) 58%,
-      hsl(var(--primary) / 0.07) 100%
-    );
+  background: hsl(var(--primary) / 0.22);
   color: #ffffff;
-  box-shadow:
-    inset 3px 0 0 hsl(var(--primary)),
-    inset 0 1px 0 hsl(0 0% 100% / 0.055),
-    0 7px 20px hsl(var(--primary) / 0.075);
+  box-shadow: inset 3px 0 0 hsl(var(--primary));
 }
 .nav-link-active:hover {
   transform: none;
   color: #ffffff;
-  background:
-    linear-gradient(
-      90deg,
-      hsl(var(--primary) / 0.38) 0%,
-      hsl(var(--primary) / 0.22) 62%,
-      hsl(var(--primary) / 0.09) 100%
-    );
+  background: hsl(var(--primary) / 0.28);
 }
 .nav-link-active .sidebar-nav-icon,
 .nav-link-active:hover .sidebar-nav-icon {
   color: #ffffff;
-  background-color: hsl(0 0% 100% / 0.1);
-  border-color: hsl(0 0% 100% / 0.08);
-  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.07);
+  background-color: hsl(var(--primary) / 0.28);
+  border-color: hsl(var(--primary) / 0.55);
+  box-shadow: none;
 }
 .sidebar-account {
-  background:
-    linear-gradient(
-      135deg,
-      hsl(var(--primary) / 0.105),
-      hsl(0 0% 100% / 0.035) 58%,
-      transparent
-    );
-  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.025);
+  background: hsl(0 0% 100% / 0.04);
+  border-color: hsl(0 0% 100% / 0.14) !important;
+  box-shadow: none;
 }
 .sidebar-collapse-toggle {
-  border-color: hsl(var(--primary) / 0.38);
-  background:
-    linear-gradient(
-      145deg,
-      hsl(var(--primary) / 0.95),
-      hsl(var(--primary) / 0.68)
-    );
-  box-shadow:
-    0 5px 16px hsl(var(--primary) / 0.24),
-    inset 0 1px 0 hsl(0 0% 100% / 0.18);
+  border-color: hsl(0 0% 100% / 0.18);
+  background: hsl(var(--primary));
+  box-shadow: 0 2px 8px hsl(0 0% 0% / 0.35);
 }
 .sidebar-collapse-toggle:hover {
-  filter: brightness(1.1);
+  filter: brightness(1.08);
 }
 
 /* Primary buttons: flat theme primary (no gradient / lift). */
