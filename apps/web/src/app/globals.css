@@ -405,7 +405,7 @@
     --muted-foreground: 0 0% 52%; /* soft grey secondary */
     --accent: 0 0% 8%;
     --accent-foreground: 0 0% 100%;
-    --destructive: 0 72% 55%;
+    --destructive: 8 62% 58%; /* coral, not pure red */
     --destructive-foreground: 0 0% 100%;
     --border: 0 0% 28%; /* major section dividers — light grey */
     --border-subtle: 0 0% 4%; /* inner grid / minor separation — near black */
@@ -437,7 +437,6 @@
     --chart-funnel-booked: 28 70% 58%;
     --chart-funnel-transit: 28 55% 50%;
     --chart-funnel-delivered: 152 42% 58%; /* mint */
-    --destructive: 8 62% 58%; /* coral, not pure red */
   }
 }
 
