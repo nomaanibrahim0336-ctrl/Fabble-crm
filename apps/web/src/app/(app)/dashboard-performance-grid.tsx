@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } 
 import { Check, GripVertical, RotateCcw, SlidersHorizontal } from "lucide-react";
 
 import { CartoonIcon, type CartoonIconName } from "@/components/ui/cartoon-icon";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 const HIDDEN_STORAGE_KEY = "fabble.dashboard.hiddenPerformance";
@@ -35,9 +35,9 @@ const ACCENT_CHIP: Record<PerformanceAccent, string> = {
 };
 
 const SPAN_CLASS: Record<PerformanceSpan, string> = {
-  normal: "sm:col-span-1 xl:col-span-1",
-  wide: "sm:col-span-2 xl:col-span-2",
-  full: "sm:col-span-2 xl:col-span-3",
+  normal: "",
+  wide: "sm:col-span-2 lg:col-span-2 xl:col-span-2",
+  full: "sm:col-span-2 lg:col-span-3 xl:col-span-5",
 };
 
 function readStringArray(key: string): string[] | null {
@@ -91,32 +91,29 @@ function moveItem<T extends { id: string }>(items: T[], fromId: string, toId: st
 
 function PerformanceChartShell({ card }: { card: PerformanceCardEntry }) {
   return (
-    <Card className="performance-card h-full" data-accent={card.accent}>
-      <span className="performance-card-watermark" aria-hidden="true">
+    <Card className="stat-card h-full" data-accent={card.accent}>
+      <span className="stat-card-watermark" aria-hidden="true">
         {card.watermark}
       </span>
-      <CardHeader className="performance-card-body space-y-0 p-3 pb-1 pt-4">
+      <CardHeader className="stat-card-body space-y-2 p-4 pb-2 pt-5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
             <span className="stat-card-mark">{card.mark}</span>
-            <CardTitle className="text-[13px] font-semibold leading-snug text-foreground">{card.label}</CardTitle>
-            <CardDescription className="text-[11px] leading-snug">{card.description}</CardDescription>
+            <CardDescription className="stat-card-label line-clamp-2 text-[11px] normal-case tracking-normal">
+              {card.label}
+            </CardDescription>
+            <p className="line-clamp-2 text-[10px] leading-snug text-muted-foreground">{card.description}</p>
           </div>
-          <div className="flex shrink-0 flex-col items-end gap-1.5">
+          <div className="flex shrink-0 flex-col items-end gap-1">
             {card.badge ? card.badge : null}
-            <span
-              className={cn(
-                "kpi-icon-tile flex h-7 w-7 items-center justify-center rounded-md",
-                ACCENT_CHIP[card.accent],
-              )}
-            >
-              <CartoonIcon name={card.icon} size={15} />
+            <span className={cn("flex shrink-0 items-center justify-center", ACCENT_CHIP[card.accent])}>
+              <CartoonIcon name={card.icon} size={16} />
             </span>
           </div>
         </div>
       </CardHeader>
-      <CardContent className="performance-card-body px-3 pb-3 pt-1">
-        <div className="performance-chart-well rounded-md border border-border/60 bg-muted/15 p-1.5">{card.node}</div>
+      <CardContent className="stat-card-body px-3 pb-4 pt-0">
+        <div className="performance-chart-well rounded-md border border-border/60 bg-muted/10 p-1">{card.node}</div>
       </CardContent>
     </Card>
   );
@@ -291,7 +288,7 @@ export function CustomizablePerformanceGrid({
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {visible.map((card) => {
           const isDragging = draggingId === card.id;
           const isOver = overId === card.id && draggingId !== card.id;
@@ -299,7 +296,7 @@ export function CustomizablePerformanceGrid({
             <div
               key={card.id}
               className={cn(
-                "group relative min-h-0 rounded-[0.75rem] transition-[opacity,box-shadow,transform]",
+                "dash-item group relative h-full min-h-0 rounded-[0.75rem] transition-[opacity,box-shadow,transform]",
                 SPAN_CLASS[card.span],
                 isDragging && "opacity-40",
                 isOver && "ring-2 ring-primary ring-offset-2 ring-offset-background",

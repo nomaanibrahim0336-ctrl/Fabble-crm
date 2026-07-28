@@ -403,7 +403,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       mark: "Revenue",
       icon: "money-bag",
       watermark: "COD",
-      span: "wide",
+      span: "normal",
       badge: (
         <Badge variant="secondary" className="text-[10px] font-semibold uppercase tracking-wide">
           vs prev
@@ -452,7 +452,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       mark: "Pipeline",
       icon: "chart",
       watermark: "MIX",
-      span: "full",
+      span: "normal",
       node: <StatusFunnelChart data={funnel} compact />,
     },
   ];
