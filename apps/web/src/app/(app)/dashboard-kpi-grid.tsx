@@ -204,14 +204,9 @@ export function CustomizableKpiGrid({ cards }: { cards: KpiCardEntry[] }) {
   return (
     <section className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Key metrics
-          </h2>
-          <p className="text-[11px] text-muted-foreground">
-            Pick up any ticket and drop it where you want — layout is saved on this device.
-          </p>
-        </div>
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Key metrics
+        </h2>
         <div className="relative" ref={menuRef}>
           <button
             type="button"

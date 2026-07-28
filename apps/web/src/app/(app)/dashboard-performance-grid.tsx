@@ -213,10 +213,8 @@ function PerformanceDragTile({
  */
 export function CustomizablePerformanceGrid({
   cards,
-  rangeHint,
 }: {
   cards: PerformanceCardEntry[];
-  rangeHint: string;
 }) {
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [order, setOrder] = useState<string[] | null>(null);
@@ -362,13 +360,7 @@ export function CustomizablePerformanceGrid({
   return (
     <section className="dash-item space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Performance</h2>
-          <p className="text-[11px] text-muted-foreground">
-            Trends for {rangeHint.toLowerCase()} · pin top-row chart in Customize · pick up tiles to reorder · saved on
-            this device
-          </p>
-        </div>
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Performance</h2>
         <div className="relative" ref={menuRef}>
           <button
             type="button"
