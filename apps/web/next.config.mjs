@@ -2,6 +2,7 @@ import { withSentryConfig } from "@sentry/nextjs";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Monorepo web app root for Vercel production builds.
   transpilePackages: ["@fabble/shared"],
   images: {
     remotePatterns: [
