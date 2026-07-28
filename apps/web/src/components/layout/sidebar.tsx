@@ -181,12 +181,7 @@ export function Sidebar({
                         <Icon
                           size={18}
                           weight={isActive ? "duotone" : "regular"}
-                          className={cn(
-                            "sidebar-nav-glyph",
-                            label === "Courier" && "sidebar-icon-courier",
-                            label === "Inbox" && "sidebar-icon-message",
-                            label === "Automations" && "sidebar-icon-automation",
-                          )}
+                          className="sidebar-nav-glyph"
                         />
                       </span>
                       {!collapsed ? <span className="truncate">{label}</span> : null}

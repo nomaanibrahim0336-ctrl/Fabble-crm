@@ -1,29 +1,15 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import {
-  ArrowCounterClockwiseIcon,
   ArrowDownRightIcon,
   ArrowUpRightIcon,
   CaretRightIcon,
-  ChartLineUpIcon,
-  ChatCircleDotsIcon,
-  CheckCircleIcon,
-  ClockCountdownIcon,
-  CoinsIcon,
-  CurrencyCircleDollarIcon,
-  HeadsetIcon,
-  MegaphoneSimpleIcon,
-  PackageIcon,
-  ShoppingCartSimpleIcon,
-  TimerIcon,
-  TruckIcon,
-  WarningCircleIcon,
 } from "@phosphor-icons/react/ssr";
-import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
 
 import { can } from "@fabble/shared";
 
 import { Badge } from "@/components/ui/badge";
+import { CartoonIcon, type CartoonIconName } from "@/components/ui/cartoon-icon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -312,7 +298,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     {
       label: "Revenue (delivered)",
       value: formatCurrency(revenueDelivered),
-      Icon: CurrencyCircleDollarIcon,
+      icon: "money-bag",
       href: "/orders?status=delivered",
       accent: "sales",
       trend: computeTrend(revenueDelivered, prevRevenue, { goodWhenUp: true }),
@@ -321,7 +307,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     {
       label: "Orders",
       value: totalOrders.toLocaleString("en-PK"),
-      Icon: ShoppingCartSimpleIcon,
+      icon: "cart",
       href: "/orders",
       accent: "sales",
       trend: computeTrend(totalOrders, prevTotalOrders, { goodWhenUp: true }),
@@ -330,7 +316,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     {
       label: "Average order value",
       value: formatCurrency(averageOrderValue),
-      Icon: ChartLineUpIcon,
+      icon: "chart",
       href: "/orders",
       accent: "sales",
       spark: dailySeries.map((point) => (point.orders > 0 ? point.revenue / point.orders : 0)),
@@ -339,7 +325,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     {
       label: "Pending Confirmations",
       value: (pendingConfirmationCount ?? 0).toLocaleString("en-PK"),
-      Icon: ClockCountdownIcon,
+      icon: "clock",
       href: "/orders?status=new",
       accent: "fulfillment",
       scope: "Live",
@@ -347,7 +333,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     {
       label: "In Transit",
       value: (inTransitCount ?? 0).toLocaleString("en-PK"),
-      Icon: TruckIcon,
+      icon: "truck",
       href: "/orders?status=in_transit",
       accent: "fulfillment",
       scope: "Live",
@@ -355,14 +341,14 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     {
       label: "Delivered %",
       value: `${deliveredPct.toFixed(1)}%`,
-      Icon: PackageIcon,
+      icon: "package",
       href: "/orders?status=delivered",
       accent: "fulfillment",
     },
     {
       label: "Return %",
       value: `${returnPct.toFixed(1)}%`,
-      Icon: ArrowCounterClockwiseIcon,
+      icon: "return",
       href: "/orders?status=returned",
       accent: "critical",
     },
@@ -370,7 +356,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     {
       label: "Ad Spend",
       value: formatCurrency(adSpend),
-      Icon: MegaphoneSimpleIcon,
+      icon: "megaphone",
       href: "/ads",
       accent: "marketing",
       trend: computeTrend(adSpend, prevAdSpend, { neutral: true }),
@@ -379,7 +365,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     {
       label: "True ROAS",
       value: trueRoas === null ? "—" : trueRoas.toFixed(2),
-      Icon: ChartLineUpIcon,
+      icon: "roas",
       href: "/ads",
       accent: "marketing",
       trend:
@@ -390,7 +376,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     {
       label: "Open inbox",
       value: (openConversationCount ?? 0).toLocaleString("en-PK"),
-      Icon: HeadsetIcon,
+      icon: "inbox",
       href: "/inbox?status=open",
       accent: "support",
       scope: `${unassignedConversationCount ?? 0} unassigned`,
@@ -429,7 +415,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   const queueCards: QueueCardData[] = [
     {
       id: "failed",
-      Icon: WarningCircleIcon,
+      icon: "warning" as const,
       title: "Failed delivery attempts",
       emptyLabel: "All caught up!",
       href: "/courier",
@@ -449,7 +435,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     },
     {
       id: "unread",
-      Icon: ChatCircleDotsIcon,
+      icon: "inbox" as const,
       title: "Unread conversations",
       emptyLabel: "All caught up!",
       href: "/inbox",
@@ -469,7 +455,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     },
     {
       id: "stale",
-      Icon: TimerIcon,
+      icon: "timer" as const,
       title: "Awaiting confirmation > 12h",
       emptyLabel: "All caught up!",
       href: "/orders?status=new",
@@ -486,7 +472,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     },
     {
       id: "stock",
-      Icon: PackageIcon,
+      icon: "package" as const,
       title: "Low-stock variants",
       emptyLabel: "All caught up!",
       href: "/inventory",
@@ -507,7 +493,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     },
     {
       id: "cod",
-      Icon: CoinsIcon,
+      icon: "coins" as const,
       title: "Unsettled COD per courier",
       emptyLabel: "All caught up!",
       href: "/courier",
@@ -562,7 +548,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
           {queueCards.map((queue) => (
             <ActionListCard
               key={queue.id}
-              Icon={queue.Icon}
+              icon={queue.icon}
               title={queue.title}
               emptyLabel={queue.emptyLabel}
               count={queue.count}
@@ -630,7 +616,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
                   <CardTitle className="text-sm font-semibold">Customer conversation pulse</CardTitle>
                   <CardDescription className="text-xs">Inbound messages and team replies</CardDescription>
                 </div>
-                <ChatCircleDotsIcon size={18} weight="duotone" className="text-muted-foreground" />
+                <CartoonIcon name="inbox" size={22} />
               </div>
             </CardHeader>
             <CardContent className="px-4 pb-4 pt-0">
@@ -704,7 +690,7 @@ const ACCENT: Record<AccentKey, { chip: string; spark: string }> = {
 interface Kpi {
   label: string;
   value: string;
-  Icon: PhosphorIcon;
+  icon: CartoonIconName;
   href: string;
   accent: AccentKey;
   trend?: Trend | null;
@@ -712,9 +698,8 @@ interface Kpi {
   scope?: string;
 }
 
-/** A single KPI card: tinted icon chip, large value, optional trend + sparkline. */
+/** A single KPI card: cartoon icon tile, large value, optional trend + sparkline. */
 function KpiCard({ kpi }: { kpi: Kpi }) {
-  const Icon = kpi.Icon;
   const accent = ACCENT[kpi.accent];
   const hasSpark = (kpi.spark?.length ?? 0) > 1;
   const sparkTone =
@@ -742,30 +727,8 @@ function KpiCard({ kpi }: { kpi: Kpi }) {
             <CardDescription className="text-xs font-medium uppercase tracking-wide">
               {kpi.label}
             </CardDescription>
-            <span
-              className={cn(
-                "creative-icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl",
-                accent.chip,
-              )}
-              data-motion={
-                kpi.label === "In Transit"
-                  ? "drive"
-                  : kpi.label === "Open inbox"
-                    ? "message"
-                    : kpi.label === "Orders"
-                      ? "cart"
-                      : "lift"
-              }
-            >
-              <span className="creative-icon-aura" aria-hidden />
-              <Icon size={23} weight="duotone" className="creative-icon-glyph relative z-[1]" />
-              {kpi.label === "Open inbox" ? (
-                <span className="typing-indicator" aria-hidden>
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              ) : null}
+            <span className={cn("kpi-icon-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", accent.chip)}>
+              <CartoonIcon name={kpi.icon} size={26} />
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -864,7 +827,7 @@ function DashboardSkeleton() {
 
 interface QueueCardData {
   id: string;
-  Icon: PhosphorIcon;
+  icon: CartoonIconName;
   title: string;
   emptyLabel: string;
   href: string;
@@ -881,7 +844,7 @@ interface QueueCardData {
 }
 
 function ActionListCard({
-  Icon,
+  icon,
   title,
   emptyLabel,
   children,
@@ -889,7 +852,7 @@ function ActionListCard({
   href,
   urgency = "info",
 }: {
-  Icon: PhosphorIcon;
+  icon: CartoonIconName;
   title: string;
   emptyLabel: string;
   children: ReactNode;
@@ -912,7 +875,7 @@ function ActionListCard({
         <div className="flex min-w-0 items-center gap-2.5">
           <span
             className={cn(
-              "queue-icon-tile flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
+              "queue-icon-tile flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
               urgency === "critical"
                 ? "queue-icon-critical"
                 : urgency === "warning"
@@ -920,7 +883,7 @@ function ActionListCard({
                   : "queue-icon-info",
             )}
           >
-            <Icon size={18} weight="duotone" className="queue-icon-glyph" />
+            <CartoonIcon name={icon} size={22} />
           </span>
           <CardTitle className="truncate text-sm font-semibold">{title}</CardTitle>
         </div>
@@ -937,9 +900,7 @@ function ActionListCard({
       <CardContent className="p-0">
         {isEmpty ? (
           <div className="flex min-h-[120px] flex-col items-center justify-center gap-2 py-6 text-center">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <CheckCircleIcon size={18} weight="duotone" />
-            </span>
+            <CartoonIcon name="check" size={28} />
             <p className="text-sm text-muted-foreground">{emptyLabel}</p>
           </div>
         ) : (

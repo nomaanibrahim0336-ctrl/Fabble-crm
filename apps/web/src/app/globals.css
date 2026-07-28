@@ -403,10 +403,10 @@
  * ========================================================================== */
 
 .stat-card {
-  border-left: 1px solid hsl(var(--border));
+  border: 1px solid hsl(var(--border));
   background-image: none;
   background-color: hsl(var(--card));
-  box-shadow: 0 1px 0 0 rgba(0, 0, 0, 0.05), 0 0 1px 0 rgba(0, 0, 0, 0.1);
+  box-shadow: none;
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease;
@@ -414,53 +414,15 @@
 .stat-card:hover {
   transform: none;
   background-color: hsl(var(--card));
-  border-color: hsl(var(--primary) / 0.28);
-  box-shadow:
-    0 1px 0 rgba(0, 0, 0, 0.04),
-    0 8px 24px hsl(var(--foreground) / 0.055);
+  border-color: hsl(var(--foreground) / 0.22);
+  box-shadow: none;
 }
 
-/* Duotone module icons: layered, theme-aware and intentionally animated. */
-.creative-icon-tile {
+/* Static cartoon icon tiles — no shimmer / sweep animations. */
+.kpi-icon-tile {
   --icon-tone: var(--primary);
-  position: relative;
-  isolation: isolate;
-  color: hsl(var(--icon-tone));
-  border: 1px solid hsl(var(--icon-tone) / 0.18);
-  background:
-    radial-gradient(circle at 28% 18%, hsl(0 0% 100% / 0.22), transparent 35%),
-    linear-gradient(
-      145deg,
-      hsl(var(--icon-tone) / 0.19),
-      hsl(var(--icon-tone) / 0.08)
-    );
-  box-shadow:
-    inset 0 1px 0 hsl(0 0% 100% / 0.18),
-    0 7px 18px hsl(var(--icon-tone) / 0.09);
-  transition:
-    transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-.creative-icon-tile::before {
-  position: absolute;
-  inset: 1px;
-  z-index: -1;
-  content: "";
-  border-radius: inherit;
-  background: linear-gradient(120deg, transparent 18%, hsl(0 0% 100% / 0.14), transparent 55%);
-  transform: translateX(-115%);
-  transition: transform 0.48s ease;
-}
-.creative-icon-aura {
-  position: absolute;
-  inset: 8px;
-  z-index: -1;
-  border-radius: 999px;
-  background: hsl(var(--icon-tone) / 0.16);
-  filter: blur(7px);
-  opacity: 0;
-  transition: opacity 0.2s ease;
+  border: 1px solid hsl(var(--icon-tone) / 0.16);
+  background: hsl(var(--icon-tone) / 0.1);
 }
 .kpi-icon-sales {
   --icon-tone: var(--chart-1);
@@ -477,74 +439,13 @@
 .kpi-icon-critical {
   --icon-tone: var(--chart-5);
 }
-.stat-card:hover .creative-icon-tile {
-  transform: translateY(-2px) scale(1.045);
-  border-color: hsl(var(--icon-tone) / 0.32);
-  box-shadow:
-    inset 0 1px 0 hsl(0 0% 100% / 0.22),
-    0 10px 24px hsl(var(--icon-tone) / 0.16);
-}
-.stat-card:hover .creative-icon-tile::before {
-  transform: translateX(115%);
-}
-.stat-card:hover .creative-icon-aura {
-  opacity: 1;
-}
-.creative-icon-glyph {
-  transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.stat-card:hover [data-motion="drive"] .creative-icon-glyph {
-  animation: icon-drive 0.58s ease both;
-}
-.stat-card:hover [data-motion="cart"] .creative-icon-glyph {
-  animation: icon-cart 0.52s ease both;
-}
-.stat-card:hover [data-motion="message"] .creative-icon-glyph {
-  animation: icon-message 0.5s ease both;
-}
-.stat-card:hover [data-motion="lift"] .creative-icon-glyph {
-  transform: translateY(-1px) rotate(-4deg) scale(1.06);
-}
-.typing-indicator {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 1.5px;
-  min-width: 18px;
-  height: 12px;
-  padding: 0 3px;
-  border: 2px solid hsl(var(--card));
-  border-radius: 999px;
-  color: hsl(var(--icon-tone));
-  background: hsl(var(--card));
-  box-shadow: 0 2px 6px hsl(var(--foreground) / 0.12);
-}
-.typing-indicator i {
-  width: 2.5px;
-  height: 2.5px;
-  border-radius: 999px;
-  background: currentColor;
-  animation: typing-dot 1.25s ease-in-out infinite;
-}
-.typing-indicator i:nth-child(2) {
-  animation-delay: 0.14s;
-}
-.typing-indicator i:nth-child(3) {
-  animation-delay: 0.28s;
+.cartoon-icon img {
+  filter: drop-shadow(0 1px 1px hsl(var(--foreground) / 0.12));
 }
 .queue-icon-tile {
   --queue-tone: var(--primary);
-  color: hsl(var(--queue-tone));
-  border: 1px solid hsl(var(--queue-tone) / 0.15);
-  background: linear-gradient(
-    145deg,
-    hsl(var(--queue-tone) / 0.17),
-    hsl(var(--queue-tone) / 0.065)
-  );
-  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.14);
+  border: 1px solid hsl(var(--queue-tone) / 0.14);
+  background: hsl(var(--queue-tone) / 0.08);
 }
 .queue-icon-critical {
   --queue-tone: var(--destructive);
@@ -555,60 +456,12 @@
 .queue-icon-info {
   --queue-tone: var(--chart-2);
 }
-.queue-icon-glyph {
-  transition: transform 0.2s ease;
-}
-.queue-card:hover .queue-icon-glyph {
-  transform: scale(1.08) rotate(-5deg);
-}
 .action-caret {
   transition: transform 0.16s ease;
 }
 a:hover > .action-caret,
 a:hover .action-caret {
   transform: translateX(2px);
-}
-@keyframes icon-drive {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  42% {
-    transform: translateX(4px) rotate(2deg);
-  }
-  68% {
-    transform: translateX(-1px);
-  }
-}
-@keyframes icon-cart {
-  0%,
-  100% {
-    transform: rotate(0) translateY(0);
-  }
-  48% {
-    transform: rotate(-7deg) translateY(-2px);
-  }
-}
-@keyframes icon-message {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.12) rotate(-3deg);
-  }
-}
-@keyframes typing-dot {
-  0%,
-  60%,
-  100% {
-    opacity: 0.35;
-    transform: translateY(0);
-  }
-  30% {
-    opacity: 1;
-    transform: translateY(-1.5px);
-  }
 }
 
 .hover-lift {
@@ -634,33 +487,27 @@ a:hover .action-caret {
 
 .chart-card {
   overflow: hidden;
-  border-color: hsl(var(--border));
+  border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
-  box-shadow: 0 1px 0 0 rgba(0, 0, 0, 0.05), 0 0 1px 0 rgba(0, 0, 0, 0.1);
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+  box-shadow: none;
+  transition: border-color 0.15s ease;
 }
 .chart-card:hover {
-  border-color: hsl(var(--primary) / 0.2);
-  box-shadow:
-    0 1px 0 rgba(0, 0, 0, 0.04),
-    0 8px 24px hsl(var(--foreground) / 0.045);
+  border-color: hsl(var(--foreground) / 0.2);
+  box-shadow: none;
 }
 .chart-card::before {
   display: none;
 }
 .queue-card {
+  border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
-  box-shadow: 0 1px 0 0 rgba(0, 0, 0, 0.05), 0 0 1px 0 rgba(0, 0, 0, 0.1);
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+  box-shadow: none;
+  transition: border-color 0.15s ease;
 }
 .queue-card:hover {
-  box-shadow:
-    0 1px 0 rgba(0, 0, 0, 0.04),
-    0 8px 22px hsl(var(--foreground) / 0.04);
+  border-color: hsl(var(--foreground) / 0.2);
+  box-shadow: none;
 }
 .queue-card-critical {
   border-left: 3px solid hsl(var(--destructive));
@@ -769,17 +616,11 @@ a:hover .action-caret {
     box-shadow 0.16s ease;
 }
 .sidebar-nav-glyph {
-  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color 0.16s ease;
   transform-origin: center;
 }
-.app-sidebar .nav-link:hover .sidebar-icon-courier {
-  animation: sidebar-drive 0.55s ease both;
-}
-.app-sidebar .nav-link:hover .sidebar-icon-message {
-  animation: sidebar-message 0.48s ease both;
-}
-.app-sidebar .nav-link:hover .sidebar-icon-automation {
-  transform: rotate(55deg);
+.app-sidebar .nav-link:hover .sidebar-nav-glyph {
+  color: hsl(210 7% 96%);
 }
 .app-sidebar .nav-link:hover {
   background:
@@ -853,24 +694,6 @@ a:hover .action-caret {
 }
 .sidebar-collapse-toggle:hover {
   filter: brightness(1.1);
-}
-@keyframes sidebar-drive {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  48% {
-    transform: translateX(3px) rotate(2deg);
-  }
-}
-@keyframes sidebar-message {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.14) rotate(-4deg);
-  }
 }
 
 /* Primary buttons: flat theme primary (no gradient / lift). */
@@ -966,13 +789,7 @@ a:hover .action-caret {
   .dashboard-skeleton .animate-pulse::after {
     animation: none !important;
   }
-  .creative-icon-glyph,
-  .typing-indicator i,
-  .sidebar-nav-glyph,
-  .queue-icon-glyph,
   .action-caret {
-    animation: none !important;
-    transform: none !important;
     transition: none !important;
   }
 }
