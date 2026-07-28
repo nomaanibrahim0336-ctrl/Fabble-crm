@@ -1,0 +1,40 @@
+{
+  "auditDate": "2026-07-28T09:57:00Z",
+  "repo": "Fabble-crm",
+  "branch": "claude/crm-fable5-stepwise-141zed",
+  "scaleAssumption": {
+    "users": 5000,
+    "interpretation": "5000 registered workspace users; peak 10% concurrent (500 sessions); dashboard is primary hot path"
+  },
+  "automatedTests": {
+    "shared": { "total": 96, "passed": 96, "failed": 0, "passPct": 100 },
+    "webVitest": { "total": 113, "passed": 113, "failed": 0, "passPct": 100 },
+    "couriersVitest": { "total": 44, "passed": 44, "failed": 0, "passPct": 100 },
+    "workerVitest": { "total": 39, "passed": 39, "failed": 0, "passPct": 100 },
+    "playwrightApiE2e": { "total": null, "passed": null, "failed": null, "passPct": null, "note": "Requires live app + env; not executed in this run" },
+    "combinedUnit": { "total": 292, "passed": 292, "failed": 0, "passPct": 100 },
+    "fixNote": "2026-07-28T10:04Z: Leopards unknown CN test updated for reconcile path; worker suite green"
+  },
+  "npmAudit": {
+    "total": 16,
+    "critical": 1,
+    "high": 12,
+    "moderate": 3,
+    "low": 0,
+    "hardeningPct": 52
+  },
+  "phaseScoresPct": {
+    "phase1_architecture": 58,
+    "phase2_security": 62,
+    "phase3_concurrency_resilience": 70,
+    "phase4_performance_5000users": 45,
+    "phase5_testing_maturity": 68,
+    "phase6_observability_devops": 72,
+    "overallFoundation": 59
+  },
+  "load5000Users": {
+    "concurrentDashboard500": { "status": "fail", "confidencePct": 92 },
+    "concurrentDashboard50": { "status": "marginal", "confidencePct": 75 },
+    "concurrentDashboard15": { "status": "pass", "confidencePct": 80 }
+  }
+}
