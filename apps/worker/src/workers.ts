@@ -2,6 +2,8 @@ import { Worker, type Processor, type Queue } from "bullmq";
 import type IORedis from "ioredis";
 import * as Sentry from "@sentry/node";
 import {
+  BULLMQ_WORKER_OPTIONS,
+  COURIER_TRACKING_POLL_JOB_NAME,
   createTraceId,
   log,
   QUEUE_NAMES,
@@ -118,6 +120,15 @@ function createProcessSyncJob(syncJobsQueue: Queue<SyncQueueJob>): Processor<Syn
   return async (job) => {
     const data = job.data;
 
+    // Courier tracking used to live on its own queue (a 5th always-on Worker).
+    // Folded into sync-jobs so Upstash only pays for four idle long-poll loops.
+    if (job.name === COURIER_TRACKING_POLL_JOB_NAME || (data as { kind?: string }).kind === "courier-tracking-poll") {
+      const supabase = getServiceClient();
+      await runCourierTrackingPoll(supabase);
+      await runBookingReconciliation(supabase);
+      return;
+    }
+
     if ((data as { kind?: string }).kind === "reconcile-scan") {
       const supabase = getServiceClient();
       const { data: rows, error } = await supabase
@@ -199,11 +210,9 @@ function createProcessSyncJob(syncJobsQueue: Queue<SyncQueueJob>): Processor<Syn
 }
 
 /**
- * Builds the `courier-tracking-poll` processor (spec 5.5). Also runs the
- * booking-reconciliation sweep on the same cadence -- both are periodic
- * shipment/order integrity maintenance, and the reconciliation sweep is
- * cheap (a no-op query when there are no orphans), so it doesn't warrant
- * its own queue and cron registration.
+ * Builds the courier-tracking + booking-reconciliation processor. Kept for
+ * tests / one-shot calls; the live schedule now runs on `sync-jobs` so we do
+ * not need a dedicated always-on Worker for this cadence.
  */
 function createProcessCourierTrackingPoll(): Processor {
   return async () => {
@@ -232,8 +241,10 @@ export function registerWorkers(
   automationsQueue: Queue<AutomationQueueJob>,
   messageSendQueue: Queue<MessageSendJob>,
 ): Worker[] {
+  const workerDefaults = { connection, ...BULLMQ_WORKER_OPTIONS };
+
   const webhookIngestWorker = new Worker(QUEUE_NAMES.WEBHOOK_INGEST, createProcessWebhookIngest(automationsQueue), {
-    connection,
+    ...workerDefaults,
     // Only this queue's jobs use WEBHOOK_INGEST_BACKOFF_TYPE (set in
     // WEBHOOK_INGEST_JOB_OPTIONS by the webhook receiver), so the strategy
     // can apply the schedule unconditionally.
@@ -243,34 +254,23 @@ export function registerWorkers(
   });
 
   const syncJobsWorker = new Worker(QUEUE_NAMES.SYNC_JOBS, createProcessSyncJob(syncJobsQueue), {
-    connection,
+    ...workerDefaults,
     concurrency: IO_BOUND_CONCURRENCY,
   });
 
   const automationsWorker = new Worker(
     QUEUE_NAMES.AUTOMATIONS,
     createProcessAutomationJob(automationsQueue, messageSendQueue),
-    { connection, concurrency: IO_BOUND_CONCURRENCY },
+    { ...workerDefaults, concurrency: IO_BOUND_CONCURRENCY },
   );
 
   const messageSendWorker = new Worker(QUEUE_NAMES.MESSAGE_SEND, createProcessMessageSend(), {
-    connection,
+    ...workerDefaults,
     concurrency: IO_BOUND_CONCURRENCY,
   });
 
-  const courierTrackingPollWorker = new Worker(
-    QUEUE_NAMES.COURIER_TRACKING_POLL,
-    createProcessCourierTrackingPoll(),
-    { connection },
-  );
-
-  const workers = [
-    webhookIngestWorker,
-    syncJobsWorker,
-    automationsWorker,
-    messageSendWorker,
-    courierTrackingPollWorker,
-  ];
+  // Four workers only — courier tracking is handled by sync-jobs (see above).
+  const workers = [webhookIngestWorker, syncJobsWorker, automationsWorker, messageSendWorker];
 
   for (const worker of workers) {
     worker.on("ready", () => {
@@ -299,3 +299,6 @@ export function registerWorkers(
 
   return workers;
 }
+
+/** @internal Exported for unit tests that drive the courier poll processor directly. */
+export { createProcessCourierTrackingPoll };

@@ -21,8 +21,8 @@ import {
 const MODE_LABELS = WORKER_MODE_LABELS;
 
 const MODE_DESCRIPTIONS: Record<WorkerMode, string> = {
-  auto: "Starts the ECS worker and keeps it running. Automations and syncs run in real time.",
-  manual: "Stops the worker until you click Sync Now. After work finishes, it stops again (~2 min idle).",
+  auto: "Keeps the worker running 24/7. Prefer Manual on Upstash free tier — idle BullMQ polling burns Redis commands fast.",
+  manual: "Stops the worker until Sync Now. After work finishes it stops again (~2 min idle). Best for Upstash free quota.",
   off: "Stops the ECS worker. Jobs stay queued in Redis until you choose Auto or Sync Now.",
 };
 

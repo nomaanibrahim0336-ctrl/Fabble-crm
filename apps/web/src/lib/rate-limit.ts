@@ -6,8 +6,13 @@
  * burst (malicious or a misbehaving upstream) could hit the DB/queue
  * unbounded. Reuses the same Redis instance as the BullMQ queues (`REDIS_URL`).
  *
- * Fixed-window via INCR + PEXPIRE NX: cheap, no Lua needed, slightly bursty
- * at window boundaries — acceptable for this use case.
+ * Fixed-window via INCR + PEXPIRE: cheap, slightly bursty at window
+ * boundaries — acceptable for this use case.
+ *
+ * Command thrift (Upstash free-tier quota): we used to PTTL on *every*
+ * request after the first, doubling Redis spend on hot webhooks. Now TTL is
+ * only read when self-healing a missing expiry (count === 2) or when the
+ * caller is actually over the limit.
  *
  * Fails open (allows the request, logs the error) if Redis is unreachable:
  * an availability blip on the rate limiter must not become a dropped
@@ -103,20 +108,23 @@ export async function checkRateLimit(
   if (!redis) return { allowed: true };
 
   const key = `ratelimit:${scope}:${ip}`;
+  const windowMs = windowSeconds * 1000;
   try {
     const count = await redis.incr(key);
     if (count === 1) {
-      await redis.pexpire(key, windowSeconds * 1000);
-    } else {
-      // Self-heal a key that lost its TTL (e.g. the process crashed between
-      // the INCR and PEXPIRE above on a prior request) — otherwise that
-      // key/IP would be throttled indefinitely instead of just for one window.
+      await redis.pexpire(key, windowMs);
+    } else if (count === 2) {
+      // Self-heal once early in the window if the prior INCR lost its TTL
+      // (process crash between INCR and PEXPIRE). Avoids a PTTL on every hit.
       const ttlMs = await redis.pttl(key);
-      if (ttlMs === -1) await redis.pexpire(key, windowSeconds * 1000);
+      if (ttlMs === -1) await redis.pexpire(key, windowMs);
     }
     if (count > limit) {
       const ttlMs = await redis.pttl(key);
-      return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((ttlMs > 0 ? ttlMs : windowSeconds * 1000) / 1000)) };
+      return {
+        allowed: false,
+        retryAfterSeconds: Math.max(1, Math.ceil((ttlMs > 0 ? ttlMs : windowMs) / 1000)),
+      };
     }
     return { allowed: true };
   } catch (error) {

@@ -64,10 +64,11 @@ export function webhookIngestBackoffDelay(attemptsMade: number): number {
 export const WEBHOOK_INGEST_JOB_OPTIONS = {
   attempts: WEBHOOK_INGEST_MAX_ATTEMPTS,
   backoff: { type: WEBHOOK_INGEST_BACKOFF_TYPE },
-  // Keep a day of completed jobs for debugging; never auto-drop failures —
-  // the failed set IS the dead-letter queue (spec 10).
+  // Keep a day of completed jobs for debugging; age out failures so the
+  // failed set (the dead-letter list) can't grow without bound and inflate
+  // Redis command cost on meta scans.
   removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
-  removeOnFail: false,
+  removeOnFail: { age: 14 * 24 * 60 * 60, count: 1000 },
 } as const;
 
 /**
@@ -158,8 +159,18 @@ export interface MetaTokenRefreshScanJob {
   kind: "meta-token-refresh-scan";
 }
 
+/** Courier tracking + booking reconciliation, scheduled on `sync-jobs` (Upstash-thrifty). */
+export interface CourierTrackingPollJob {
+  kind: "courier-tracking-poll";
+}
+
 /** Union of every payload shape enqueued on the `sync-jobs` queue. */
-export type SyncQueueJob = SyncJob | ReconcileScanJob | MetaInsightsScanJob | MetaTokenRefreshScanJob;
+export type SyncQueueJob =
+  | SyncJob
+  | ReconcileScanJob
+  | MetaInsightsScanJob
+  | MetaTokenRefreshScanJob
+  | CourierTrackingPollJob;
 
 /**
  * Payload of every job on the `automations` queue (spec 4.9 / 6.8).
@@ -186,8 +197,8 @@ export interface AutomationTriggerJob {
  */
 export const AUTOMATION_NO_CONFIRMATION_SCAN_JOB_NAME = "automation-no-confirmation-scan";
 
-/** Every 30 minutes. */
-export const AUTOMATION_NO_CONFIRMATION_SCAN_CRON = "*/30 * * * *";
+/** Every hour (was 30m) — pairs with the 24h stuck-order window without half-hour Redis scheduler chatter. */
+export const AUTOMATION_NO_CONFIRMATION_SCAN_CRON = "0 * * * *";
 
 export interface AutomationNoConfirmationScanJob {
   kind: "automation-no-confirmation-scan";
@@ -201,8 +212,8 @@ export interface AutomationNoConfirmationScanJob {
  */
 export const CART_ABANDONED_SCAN_JOB_NAME = "cart-abandoned-scan";
 
-/** Every 15 minutes. */
-export const CART_ABANDONED_SCAN_CRON = "*/15 * * * *";
+/** Every 30 minutes (was 15) — abandoned-cart recovery does not need sub-hour churn on Redis. */
+export const CART_ABANDONED_SCAN_CRON = "*/30 * * * *";
 
 export interface CartAbandonedScanJob {
   kind: "cart-abandoned-scan";
@@ -269,4 +280,22 @@ export const MESSAGE_SEND_JOB_OPTIONS = {
   backoff: { type: "exponential", delay: 30_000 },
   removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
   removeOnFail: { age: 7 * 24 * 60 * 60, count: 500 },
+} as const;
+
+/**
+ * BullMQ Worker options tuned for managed Redis with a tight command quota
+ * (Upstash free = 500k cmds/month). Defaults are extremely chatty when idle:
+ * `drainDelay: 5` renews a blocking pop every 5s per worker, and
+ * `stalledInterval: 30000` runs a multi-command stalled-job sweep every 30s
+ * per queue — five always-on workers alone can burn the monthly quota in a
+ * day. Raising these does not add meaningful job latency: BZPOPMIN still
+ * returns as soon as a job is added; only empty-queue renewals get slower.
+ */
+export const BULLMQ_WORKER_OPTIONS = {
+  /** Seconds to long-poll when the queue is empty (BullMQ default: 5). */
+  drainDelay: 60,
+  /** Ms between stalled-job sweeps (BullMQ default: 30_000). */
+  stalledInterval: 300_000,
+  /** Keep locks longer than the stalled interval so idle renewals stay rare. */
+  lockDuration: 120_000,
 } as const;

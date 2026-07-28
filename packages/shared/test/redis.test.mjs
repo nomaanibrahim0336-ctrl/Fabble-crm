@@ -47,3 +47,10 @@ test("reconnectOnError only triggers on READONLY errors", () => {
   assert.equal(options.reconnectOnError(new Error("READONLY You can't write")), true);
   assert.equal(options.reconnectOnError(new Error("ECONNRESET")), false);
 });
+
+test("BULLMQ_WORKER_OPTIONS keep Upstash idle polling coarse", async () => {
+  const { BULLMQ_WORKER_OPTIONS } = await import("../dist/jobs.js");
+  assert.ok(BULLMQ_WORKER_OPTIONS.drainDelay >= 30);
+  assert.ok(BULLMQ_WORKER_OPTIONS.stalledInterval >= 60_000);
+  assert.ok(BULLMQ_WORKER_OPTIONS.lockDuration >= 60_000);
+});

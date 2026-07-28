@@ -83,7 +83,10 @@ export async function runCourierTrackingPoll(supabase: SupabaseClient): Promise<
 
   const [leopards, postex] = await Promise.all([getConnectedLeopardsClient(supabase), getConnectedPostExClient(supabase)]);
 
-  const results: Record<string, { scanned: number; changed: number; updated: number } | { error: string }> = {};
+  const results: Record<
+    string,
+    { scanned: number; changed: number; updated: number; imported: number } | { error: string }
+  > = {};
 
   if (leopards) {
     try {

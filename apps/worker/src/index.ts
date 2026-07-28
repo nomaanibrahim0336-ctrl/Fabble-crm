@@ -111,17 +111,22 @@ async function main(): Promise<void> {
   );
   console.log(`Scheduled daily WhatsApp summary (${DAILY_SUMMARY_CRON})`);
 
-  // Spec 5.5: every 3h, poll Leopards for the latest status of every
+  // Spec 5.5: every 3h, poll couriers for the latest status of every
   // non-terminal shipment -- the active-polling fallback for a missed or
-  // failed Push API webhook. `queues.courierTrackingPoll` already exists;
-  // this was previously never scheduled, so the queue's worker (also
-  // previously a no-op stub, now a real processor) sat idle forever.
-  await queues.courierTrackingPoll.upsertJobScheduler(
+  // failed Push API webhook. Scheduled on `sync-jobs` (not a dedicated
+  // queue) so we do not keep a 5th always-on BullMQ Worker burning Upstash
+  // commands while idle.
+  try {
+    await queues.courierTrackingPoll.removeJobScheduler(COURIER_TRACKING_POLL_JOB_NAME);
+  } catch {
+    // Scheduler may already be gone on fresh installs.
+  }
+  await queues.syncJobs.upsertJobScheduler(
     COURIER_TRACKING_POLL_JOB_NAME,
     { pattern: COURIER_TRACKING_POLL_CRON },
-    { name: COURIER_TRACKING_POLL_JOB_NAME, data: {} },
+    { name: COURIER_TRACKING_POLL_JOB_NAME, data: { kind: "courier-tracking-poll" } },
   );
-  console.log(`Scheduled courier tracking poll (${COURIER_TRACKING_POLL_CRON})`);
+  console.log(`Scheduled courier tracking poll on sync-jobs (${COURIER_TRACKING_POLL_CRON})`);
 
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`Received ${signal}, shutting down...`);
