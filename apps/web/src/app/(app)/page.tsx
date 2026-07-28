@@ -11,7 +11,9 @@ import { can } from "@fabble/shared";
 import { Badge } from "@/components/ui/badge";
 import { CartoonIcon, type CartoonIconName } from "@/components/ui/cartoon-icon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { DashboardBrandHeader } from "@/components/dashboard/dashboard-brand-header";
 import { getCurrentProfile } from "@/lib/auth";
+import { getBranding } from "@/lib/branding";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
@@ -133,6 +135,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       : `Day-by-day · ${trendPeriodHint.toLowerCase()}`;
 
   const supabase = createClient();
+  const branding = await getBranding();
   const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
 
   const [
@@ -601,6 +604,13 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
 
   return (
     <div className="space-y-5">
+      <DashboardBrandHeader
+        appName={branding.appName}
+        tagline={branding.tagline}
+        logoUrl={branding.logoUrl}
+        logoSizePx={branding.dashboardLogoSizePx}
+      />
+
       <DashboardInsightsStrip insights={insights} />
 
       <div className="dashboard-command-hero dash-item flex flex-wrap items-end justify-between gap-4 pb-1">

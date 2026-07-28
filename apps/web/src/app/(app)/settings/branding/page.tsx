@@ -34,6 +34,7 @@ export default async function BrandingSettingsPage() {
         initialLogoUrl={branding.logoUrl}
         initialBackgroundImageUrl={branding.backgroundImageUrl}
         initialBackgroundOpacity={branding.backgroundOpacity}
+        initialDashboardLogoSizePx={branding.dashboardLogoSizePx}
       />
     </div>
   );

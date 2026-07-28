@@ -13,6 +13,8 @@ export interface Branding {
   backgroundImageUrl: string | null;
   /** Fade strength for the background image, 0-100 (% opacity). */
   backgroundOpacity: number;
+  /** Logo height (px) on the dashboard brand header. */
+  dashboardLogoSizePx: number;
 }
 
 export const DEFAULT_BRANDING: Branding = {
@@ -21,6 +23,7 @@ export const DEFAULT_BRANDING: Branding = {
   logoUrl: null,
   backgroundImageUrl: null,
   backgroundOpacity: 12,
+  dashboardLogoSizePx: 64,
 };
 
 /**
@@ -33,7 +36,9 @@ export async function getBranding(): Promise<Branding> {
     const supabase = createClient();
     const { data } = await supabase
       .from("app_settings")
-      .select("app_name, app_tagline, logo_url, background_image_url, background_opacity")
+      .select(
+        "app_name, app_tagline, logo_url, background_image_url, background_opacity, dashboard_logo_size_px",
+      )
       .eq("id", true)
       .maybeSingle<{
         app_name: string;
@@ -41,6 +46,7 @@ export async function getBranding(): Promise<Branding> {
         logo_url: string | null;
         background_image_url: string | null;
         background_opacity: number | null;
+        dashboard_logo_size_px: number | null;
       }>();
 
     if (!data) return DEFAULT_BRANDING;
@@ -50,6 +56,7 @@ export async function getBranding(): Promise<Branding> {
       logoUrl: data.logo_url || null,
       backgroundImageUrl: data.background_image_url || null,
       backgroundOpacity: data.background_opacity ?? DEFAULT_BRANDING.backgroundOpacity,
+      dashboardLogoSizePx: data.dashboard_logo_size_px ?? DEFAULT_BRANDING.dashboardLogoSizePx,
     };
   } catch {
     return DEFAULT_BRANDING;

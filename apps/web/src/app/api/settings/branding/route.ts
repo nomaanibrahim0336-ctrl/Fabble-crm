@@ -10,6 +10,7 @@ const bodySchema = z.object({
   app_name: z.string().trim().min(1, "Name is required.").max(60, "Name is too long (max 60 chars)."),
   app_tagline: z.string().trim().max(120, "Tagline is too long (max 120 chars).").optional(),
   background_opacity: z.number().int().min(0).max(100).optional(),
+  dashboard_logo_size_px: z.number().int().min(32).max(160).optional(),
 });
 
 /**
@@ -48,6 +49,9 @@ export async function PATCH(request: Request) {
   if (parsed.data.background_opacity !== undefined) {
     update.background_opacity = parsed.data.background_opacity;
   }
+  if (parsed.data.dashboard_logo_size_px !== undefined) {
+    update.dashboard_logo_size_px = parsed.data.dashboard_logo_size_px;
+  }
 
   const { error } = await supabase.from("app_settings").update(update).eq("id", true);
 
@@ -58,5 +62,6 @@ export async function PATCH(request: Request) {
     app_name: parsed.data.app_name,
     app_tagline: parsed.data.app_tagline || "Ecommerce Operations Hub",
     background_opacity: parsed.data.background_opacity,
+    dashboard_logo_size_px: parsed.data.dashboard_logo_size_px,
   });
 }

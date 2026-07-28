@@ -1608,6 +1608,10 @@ alter table public.app_settings
   add column if not exists background_opacity smallint not null default 12
     constraint app_settings_background_opacity_range check (background_opacity between 0 and 100);
 
+alter table public.app_settings
+  add column if not exists dashboard_logo_size_px smallint not null default 64
+    constraint app_settings_dashboard_logo_size_range check (dashboard_logo_size_px between 32 and 160);
+
 -- ---- 20250101002400_orders_soft_delete.sql ----
 -- =============================================================================
 -- Migration 24: Soft-delete column for orders

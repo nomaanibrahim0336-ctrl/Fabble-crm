@@ -22,6 +22,7 @@ interface BrandingFormProps {
   initialLogoUrl: string | null;
   initialBackgroundImageUrl: string | null;
   initialBackgroundOpacity: number;
+  initialDashboardLogoSizePx: number;
 }
 
 export function BrandingForm({
@@ -30,6 +31,7 @@ export function BrandingForm({
   initialLogoUrl,
   initialBackgroundImageUrl,
   initialBackgroundOpacity,
+  initialDashboardLogoSizePx,
 }: BrandingFormProps) {
   const router = useRouter();
   const [name, setName] = React.useState(initialName);
@@ -37,8 +39,10 @@ export function BrandingForm({
   const [logoUrl, setLogoUrl] = React.useState(initialLogoUrl);
   const [backgroundImageUrl, setBackgroundImageUrl] = React.useState(initialBackgroundImageUrl);
   const [backgroundOpacity, setBackgroundOpacity] = React.useState(initialBackgroundOpacity);
+  const [dashboardLogoSizePx, setDashboardLogoSizePx] = React.useState(initialDashboardLogoSizePx);
   const [savingText, setSavingText] = React.useState(false);
   const [savingOpacity, setSavingOpacity] = React.useState(false);
+  const [savingLogoSize, setSavingLogoSize] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
   const [bgUploading, setBgUploading] = React.useState(false);
   const [message, setMessage] = React.useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -131,6 +135,39 @@ export function BrandingForm({
   }
 
   const opacitySaveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const logoSizeSaveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function onLogoSizeChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const value = Number(event.target.value);
+    setDashboardLogoSizePx(value);
+    if (logoSizeSaveTimer.current) clearTimeout(logoSizeSaveTimer.current);
+    logoSizeSaveTimer.current = setTimeout(() => void saveLogoSize(value), 400);
+  }
+
+  async function saveLogoSize(value: number) {
+    setSavingLogoSize(true);
+    try {
+      const res = await fetch("/api/settings/branding", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          app_name: name,
+          app_tagline: tagline,
+          dashboard_logo_size_px: value,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error?.message ?? "Could not save logo size.");
+      router.refresh();
+    } catch (err) {
+      setMessage({
+        type: "err",
+        text: err instanceof Error ? err.message : "Could not save logo size.",
+      });
+    } finally {
+      setSavingLogoSize(false);
+    }
+  }
 
   function onOpacityChange(event: React.ChangeEvent<HTMLInputElement>) {
     const value = Number(event.target.value);
@@ -189,10 +226,11 @@ export function BrandingForm({
         <CardHeader>
           <CardTitle className="text-base">Logo</CardTitle>
           <CardDescription>
-            Shown in the sidebar and on the login screen. PNG, JPG, WEBP or GIF, up to 1&nbsp;MB.
+            Shown in the sidebar, login screen, and centered at the top of the dashboard with your
+            tagline. PNG, JPG, WEBP or GIF, up to 1&nbsp;MB.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-5">
           <div className="flex items-center gap-4">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted">
               {logoUrl ? (
@@ -227,6 +265,51 @@ export function BrandingForm({
                   Remove
                 </Button>
               ) : null}
+            </div>
+          </div>
+          <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Dashboard preview
+            </p>
+            <div className="flex flex-col items-center py-2 text-center">
+              {logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={logoUrl}
+                  alt=""
+                  className="max-w-full object-contain"
+                  style={{ height: dashboardLogoSizePx, width: "auto" }}
+                />
+              ) : (
+                <p className="text-sm font-semibold text-foreground">{name || "Workspace name"}</p>
+              )}
+              <p className="mt-2 max-w-md text-sm text-muted-foreground">
+                {tagline.trim() || "Your custom tagline appears here"}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="dashboard_logo_size_px">Logo size on dashboard</Label>
+                <span className="text-sm text-muted-foreground">
+                  {dashboardLogoSizePx}px {savingLogoSize ? "· saving…" : ""}
+                </span>
+              </div>
+              <input
+                id="dashboard_logo_size_px"
+                data-testid="branding-dashboard-logo-size"
+                type="range"
+                min={32}
+                max={160}
+                step={4}
+                value={dashboardLogoSizePx}
+                onChange={onLogoSizeChange}
+                disabled={!logoUrl}
+                className="w-full"
+              />
+              <p className="text-xs text-muted-foreground">
+                Drag to make the dashboard logo smaller or larger. Upload a logo first to enable this
+                control.
+              </p>
             </div>
           </div>
         </CardContent>
@@ -308,7 +391,8 @@ export function BrandingForm({
         <CardHeader>
           <CardTitle className="text-base">Name &amp; tagline</CardTitle>
           <CardDescription>
-            The workspace name appears in the sidebar, the login screen and the browser tab.
+            The workspace name appears in the sidebar, the login screen and the browser tab. The
+            tagline is shown centered below your logo on the dashboard.
           </CardDescription>
         </CardHeader>
         <CardContent>

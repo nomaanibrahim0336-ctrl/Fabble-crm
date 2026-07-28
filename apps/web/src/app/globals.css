@@ -864,9 +864,16 @@ a:hover .action-caret {
     pointer-events: none;
   }
 }
-.dashboard-featured-tile {
-  transition: transform 0.2s ease;
+.dashboard-brand-header {
+  position: relative;
+  isolation: isolate;
 }
+
+.dark[data-theme-variant="obsidian"] .dashboard-brand-header {
+  border-bottom: 1px solid hsl(var(--border-subtle));
+  padding-bottom: 1rem;
+}
+
 .dashboard-featured-tile > a,
 .dashboard-featured-tile > .stat-card,
 .dashboard-featured-tile .stat-card {
