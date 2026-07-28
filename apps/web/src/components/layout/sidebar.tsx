@@ -4,19 +4,20 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard,
-  ShoppingCart,
-  Users,
-  Boxes,
-  Inbox,
-  Megaphone,
-  Truck,
-  Workflow,
-  Settings,
-  LogOut,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+  ArrowsClockwiseIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
+  ChatCircleDotsIcon,
+  CubeIcon,
+  GearSixIcon,
+  MegaphoneSimpleIcon,
+  ShoppingCartSimpleIcon,
+  SignOutIcon,
+  SquaresFourIcon,
+  TruckIcon,
+  UsersThreeIcon,
+  type Icon as PhosphorIcon,
+} from "@phosphor-icons/react";
 import { can, type Capability, type Role } from "@fabble/shared";
 
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,7 @@ import { cn } from "@/lib/utils";
 interface NavItem {
   href: string;
   label: string;
-  icon: typeof LayoutDashboard;
+  icon: PhosphorIcon;
   /** When set, the entry is hidden from roles lacking this capability (UI = enforcement layer 3). */
   capability?: Capability;
 }
@@ -40,24 +41,24 @@ const NAV_SECTIONS: NavSection[] = [
   {
     label: "Workspace",
     items: [
-      { href: "/", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/orders", label: "Orders", icon: ShoppingCart },
-      { href: "/customers", label: "Customers", icon: Users },
-      { href: "/inventory", label: "Inventory", icon: Boxes },
+      { href: "/", label: "Dashboard", icon: SquaresFourIcon },
+      { href: "/orders", label: "Orders", icon: ShoppingCartSimpleIcon },
+      { href: "/customers", label: "Customers", icon: UsersThreeIcon },
+      { href: "/inventory", label: "Inventory", icon: CubeIcon },
     ],
   },
   {
     label: "Engagement",
     items: [
-      { href: "/inbox", label: "Inbox", icon: Inbox },
-      { href: "/ads", label: "Meta Ads", icon: Megaphone },
+      { href: "/inbox", label: "Inbox", icon: ChatCircleDotsIcon },
+      { href: "/ads", label: "Meta Ads", icon: MegaphoneSimpleIcon },
     ],
   },
   {
     label: "Operations",
     items: [
-      { href: "/courier", label: "Courier", icon: Truck },
-      { href: "/automations", label: "Automations", icon: Workflow },
+      { href: "/courier", label: "Courier", icon: TruckIcon },
+      { href: "/automations", label: "Automations", icon: ArrowsClockwiseIcon },
     ],
   },
 ];
@@ -65,7 +66,7 @@ const NAV_SECTIONS: NavSection[] = [
 const SETTINGS_ITEM: NavItem = {
   href: "/settings",
   label: "Settings",
-  icon: Settings,
+  icon: GearSixIcon,
   capability: "integrations.manage",
 };
 
@@ -177,7 +178,16 @@ export function Sidebar({
                       )}
                     >
                       <span className="sidebar-nav-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
-                        <Icon className="h-[17px] w-[17px]" />
+                        <Icon
+                          size={18}
+                          weight={isActive ? "duotone" : "regular"}
+                          className={cn(
+                            "sidebar-nav-glyph",
+                            label === "Courier" && "sidebar-icon-courier",
+                            label === "Inbox" && "sidebar-icon-message",
+                            label === "Automations" && "sidebar-icon-automation",
+                          )}
+                        />
                       </span>
                       {!collapsed ? <span className="truncate">{label}</span> : null}
                     </Link>
@@ -201,7 +211,7 @@ export function Sidebar({
             )}
           >
             <span className="sidebar-nav-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
-              <Settings className="h-[17px] w-[17px]" />
+              <GearSixIcon size={18} weight={pathname.startsWith(SETTINGS_ITEM.href) ? "duotone" : "regular"} />
             </span>
             {!collapsed ? SETTINGS_ITEM.label : null}
           </Link>
@@ -227,7 +237,7 @@ export function Sidebar({
           onClick={handleLogout}
           title="Log out"
         >
-          <LogOut className="h-4 w-4" />
+          <SignOutIcon size={17} weight="bold" />
           {!collapsed && "Log out"}
         </Button>
       </div>
@@ -240,7 +250,7 @@ export function Sidebar({
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           className="sidebar-collapse-toggle absolute -right-3.5 top-4 z-10 flex h-7 w-7 items-center justify-center rounded-full border text-white shadow-lg transition-all hover:scale-105"
         >
-          {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
+          {collapsed ? <CaretRightIcon size={14} weight="bold" /> : <CaretLeftIcon size={14} weight="bold" />}
         </button>
       ) : null}
     </aside>
