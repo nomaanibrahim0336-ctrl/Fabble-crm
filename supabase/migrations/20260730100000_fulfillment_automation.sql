@@ -60,10 +60,21 @@ create table public.order_fulfillment_state (
     'verification', 'packing_authorization', 'courier_booking',
     'dispatch', 'delivery_tracking', 'failed_delivery_resolution', 'completed'
   )),
+  -- `frozen` vs `blocked` is a deliberate split. `frozen` means a toggle (the
+  -- master switch or this stage's own switch) is currently off, so the sweep
+  -- resumes the row automatically the moment it is switched back on.
+  -- `blocked` means the automation hit something it cannot resolve on its own
+  -- (a missing template, an incomplete shipping address, a courier rejection)
+  -- and needs a human -- the sweep must never auto-retry it, or a permanently
+  -- bad address would re-hit the courier API on every pass forever.
   stage_status text not null check (stage_status in (
     'awaiting_reply', 'on_hold_reconsideration', 'confirmed',
-    'not_interested', 'in_progress', 'completed', 'frozen'
+    'not_interested', 'in_progress', 'completed', 'frozen', 'blocked'
   )),
+  -- What the row was doing at the moment a toggle froze it, so resuming can
+  -- restore that exact wait instead of re-entering the stage and re-sending a
+  -- customer-facing message the customer already received.
+  frozen_from_status text,
   awaiting_since timestamptz,
   reminder_24h_sent_at timestamptz,
   reminder_48h_sent_at timestamptz,
@@ -79,9 +90,14 @@ create index order_fulfillment_state_customer_awaiting_idx
   on public.order_fulfillment_state (customer_id, awaiting_since desc)
   where stage_status in ('awaiting_reply', 'on_hold_reconsideration');
 
+-- Predicate mirrors the sweep's own filter in
+-- handlers/fulfillment-automation/state.ts (loadActiveFulfillmentStates)
+-- exactly. `blocked`/`completed`/`not_interested` rows are deliberately
+-- excluded: they need a human or are terminal, so the sweep never loads them
+-- and they must not bloat this index.
 create index order_fulfillment_state_sweep_idx
   on public.order_fulfillment_state (stage_status, awaiting_since)
-  where stage_status in ('awaiting_reply', 'on_hold_reconsideration');
+  where stage_status in ('awaiting_reply', 'on_hold_reconsideration', 'in_progress', 'frozen');
 
 create index order_fulfillment_state_stage_idx
   on public.order_fulfillment_state (stage, stage_status);

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { FulfillmentEventType, FulfillmentStage, FulfillmentStageStatus, OrderFulfillmentState } from "@fabble/shared";
+import { FULFILLMENT_SWEEPABLE_STATUSES, type FulfillmentEventType, type FulfillmentStage, type FulfillmentStageStatus, type OrderFulfillmentState } from "@fabble/shared";
 
 /** Minimal order + customer + latest-shipment data the engine needs at every step. */
 export interface FulfillmentOrderContext {
@@ -127,6 +127,7 @@ export async function createFulfillmentState(
 export interface FulfillmentStateUpdate {
   stage?: FulfillmentStage;
   stage_status?: FulfillmentStageStatus;
+  frozen_from_status?: FulfillmentStageStatus | null;
   awaiting_since?: string | null;
   reminder_24h_sent_at?: string | null;
   reminder_48h_sent_at?: string | null;
@@ -165,7 +166,10 @@ export async function loadActiveFulfillmentStates(supabase: SupabaseClient): Pro
   const { data, error } = await supabase
     .from("order_fulfillment_state")
     .select("*")
-    .in("stage_status", ["awaiting_reply", "on_hold_reconsideration", "in_progress", "frozen"])
+    // Mirrors the partial index predicate in the migration. `blocked` is
+    // deliberately excluded so the sweep never auto-retries a
+    // permanently-unbookable order or a row with a missing template.
+    .in("stage_status", FULFILLMENT_SWEEPABLE_STATUSES as unknown as string[])
     .order("awaiting_since", { ascending: true, nullsFirst: true })
     .limit(SWEEP_BATCH_LIMIT)
     .returns<OrderFulfillmentState[]>();

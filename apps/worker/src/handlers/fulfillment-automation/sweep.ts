@@ -10,7 +10,7 @@ import {
 } from "@fabble/shared";
 
 import { loadFulfillmentSettings, stageEnabled } from "./config";
-import { enterDeliveryTracking, enterStage, freezeAtStage, type EngineDeps } from "./engine";
+import { enterStage, freezeAtStage, resumeFrozen, type EngineDeps } from "./engine";
 import { sendFulfillmentTemplate } from "./messaging";
 import { loadActiveFulfillmentStates, loadOrderContext, logFulfillmentEvent, updateFulfillmentState } from "./state";
 
@@ -42,19 +42,24 @@ function askTemplateFor(settings: { template_verification: string | null; templa
 
 /**
  * The Order Fulfillment Automation's single periodic sweep pass. Runs every
- * {@link FULFILLMENT_AUTOMATION_SWEEP_CRON}. Three jobs in one pass so the
+ * {@link FULFILLMENT_AUTOMATION_SWEEP_CRON}. All jobs in one pass so the
  * workflow needs no dedicated always-on Worker:
  *
  *  1. Master switch off -> freeze every active row in place (true kill
- *     switch: in-flight orders pause too, not just new ones).
+ *     switch: in-flight orders pause too, not just new ones), remembering
+ *     what wait each row was in so the resume path doesn't re-ask.
  *  2. `awaiting_reply` rows: send the 24h reminder, then the 48h reminder
  *     (re-sending the same ask), then go permanently silent.
  *  3. `on_hold_reconsideration` rows: 24h after the silent first "NO", send
  *     the one reconsideration message.
- *  4. `frozen` rows: resume (re-enter their stage) the moment their stage's
- *     toggle is switched back on.
+ *  4. `frozen` rows: resume the moment their stage's toggle is back on,
+ *     restoring exactly the wait they were in rather than re-entering the
+ *     stage (which would re-send the ask the customer already got).
  *  5. `in_progress` delivery-tracking rows: poll the order's latest shipment
  *     status and react (out-for-delivery / delivered / failed-attempt).
+ *  6. `blocked` rows: excluded by the sweep query (see
+ *     loadActiveFulfillmentStates) so the sweep never auto-retries a
+ *     permanently-unbookable order or a missing template.
  */
 export async function runFulfillmentAutomationSweep(supabase: SupabaseClient, messageSendQueue: Queue<MessageSendJob>): Promise<void> {
   const settings = await loadFulfillmentSettings(supabase);
@@ -71,17 +76,13 @@ export async function runFulfillmentAutomationSweep(supabase: SupabaseClient, me
 
   for (const row of rows) {
     try {
-      if (!settings.enabled) {
+      // Master switch or this stage's toggle is off -> freeze the row in
+      // place, remembering the exact wait it was in so resume doesn't re-ask.
+      if (!settings.enabled || !stageEnabled(settings, row.stage)) {
         if (row.stage_status !== "frozen") {
-          await freezeAtStage(deps, row.order_id, row, row.stage);
-          frozen++;
-        }
-        continue;
-      }
-
-      if (!stageEnabled(settings, row.stage)) {
-        if (row.stage_status !== "frozen") {
-          await freezeAtStage(deps, row.order_id, row, row.stage);
+          const restore: "awaiting_reply" | "on_hold_reconsideration" | null =
+            row.stage_status === "awaiting_reply" || row.stage_status === "on_hold_reconsideration" ? row.stage_status : null;
+          await freezeAtStage(deps, row.order_id, row, row.stage, restore);
           frozen++;
         }
         continue;
@@ -90,18 +91,14 @@ export async function runFulfillmentAutomationSweep(supabase: SupabaseClient, me
       if (row.stage_status === "frozen") {
         const context = await loadOrderContext(supabase, row.order_id);
         if (!context) continue;
-        if (row.stage === "delivery_tracking") {
-          await enterDeliveryTracking(deps, context, row);
-        } else {
-          await enterStage(deps, context, row, row.stage);
-        }
+        await resumeFrozen(deps, context, row);
         resumed++;
         continue;
       }
 
       if (row.stage_status === "awaiting_reply") {
-        await sweepAwaitingReply(deps, row, now);
-        reminded++;
+        const acted = await sweepAwaitingReply(deps, row, now);
+        if (acted) reminded++;
         continue;
       }
 
@@ -129,32 +126,56 @@ export async function runFulfillmentAutomationSweep(supabase: SupabaseClient, me
   log("info", "worker.fulfillment-automation", "sweep complete", { scanned: rows.length, frozen, resumed, reminded, reconsidered, tracked });
 }
 
-async function sweepAwaitingReply(deps: EngineDeps, row: OrderFulfillmentState, now: number): Promise<void> {
-  if (!deps.settings.reminders_enabled) return;
-  if (!row.awaiting_since) return;
+/**
+ * Sends a template best-effort and returns whether the send succeeded. A
+ * failed template send must not throw out of the sweep and abort the rest of
+ * the batch, and it must not silently leave the row eligible to re-send on
+ * the next tick — the caller stamps the "sent_at" column regardless of
+ * success so the sweep never sends the same reminder twice.
+ */
+async function trySendTemplate(deps: EngineDeps, context: import("./state").FulfillmentOrderContext, stage: string, template: string): Promise<boolean> {
+  try {
+    await sendFulfillmentTemplate(deps.supabase, deps.messageSendQueue, context, template);
+    return true;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log("error", "worker.fulfillment-automation", "sweep send failed", { orderId: context.order_id, stage, template, error: message });
+    await logFulfillmentEvent(deps.supabase, context.order_id, stage as never, "message_send_failed", { template, error: message });
+    return false;
+  }
+}
+
+async function sweepAwaitingReply(deps: EngineDeps, row: OrderFulfillmentState, now: number): Promise<boolean> {
+  if (!deps.settings.reminders_enabled) return false;
+  if (!row.awaiting_since) return false;
   const elapsed = now - new Date(row.awaiting_since).getTime();
 
   if (elapsed >= FULFILLMENT_REMINDER_48H_MS && !row.reminder_48h_sent_at) {
     const template = askTemplateFor(deps.settings, row.stage);
-    if (!template) return;
+    if (!template) return false;
     const context = await loadOrderContext(deps.supabase, row.order_id);
-    if (!context) return;
-    await sendFulfillmentTemplate(deps.supabase, deps.messageSendQueue, context, template);
+    if (!context) return false;
+    const ok = await trySendTemplate(deps, context, row.stage, template);
+    // Stamp regardless: at 48h a send failure means we've missed the window,
+    // and re-attempting on every subsequent sweep would neither succeed (the
+    // Graph API failure is likely persistent) nor be the customer's intended
+    // experience of "exactly two reminders."
     await updateFulfillmentState(deps.supabase, row.id, { reminder_48h_sent_at: new Date().toISOString() });
-    await logFulfillmentEvent(deps.supabase, row.order_id, row.stage, "reminder_sent", { hours: 48 });
-    return;
+    if (ok) await logFulfillmentEvent(deps.supabase, row.order_id, row.stage, "reminder_sent", { hours: 48 });
+    return true;
   }
 
   if (elapsed >= FULFILLMENT_REMINDER_24H_MS && !row.reminder_24h_sent_at) {
     const template = askTemplateFor(deps.settings, row.stage);
-    if (!template) return;
+    if (!template) return false;
     const context = await loadOrderContext(deps.supabase, row.order_id);
-    if (!context) return;
-    await sendFulfillmentTemplate(deps.supabase, deps.messageSendQueue, context, template);
+    if (!context) return false;
+    const ok = await trySendTemplate(deps, context, row.stage, template);
     await updateFulfillmentState(deps.supabase, row.id, { reminder_24h_sent_at: new Date().toISOString() });
-    await logFulfillmentEvent(deps.supabase, row.order_id, row.stage, "reminder_sent", { hours: 24 });
+    if (ok) await logFulfillmentEvent(deps.supabase, row.order_id, row.stage, "reminder_sent", { hours: 24 });
+    return true;
   }
-  // Both reminders already sent (or not yet due) -> permanent silent hold, no further action.
+  return false;
 }
 
 async function sweepReconsideration(deps: EngineDeps, row: OrderFulfillmentState, now: number): Promise<boolean> {
@@ -169,9 +190,11 @@ async function sweepReconsideration(deps: EngineDeps, row: OrderFulfillmentState
   const context = await loadOrderContext(deps.supabase, row.order_id);
   if (!context) return false;
 
-  await sendFulfillmentTemplate(deps.supabase, deps.messageSendQueue, context, template);
+  const ok = await trySendTemplate(deps, context, row.stage, template);
+  // Same reasoning as reminders above: stamp on failure so we never re-send
+  // "the ONE reconsideration message" (per spec).
   await updateFulfillmentState(deps.supabase, row.id, { reconsideration_sent_at: new Date().toISOString() });
-  await logFulfillmentEvent(deps.supabase, row.order_id, row.stage, "reconsideration_sent");
+  if (ok) await logFulfillmentEvent(deps.supabase, row.order_id, row.stage, "reconsideration_sent");
   return true;
 }
 
@@ -185,8 +208,10 @@ async function sweepDeliveryTracking(deps: EngineDeps, row: OrderFulfillmentStat
 
   if (context.shipment_status === "out_for_delivery") {
     if (deps.settings.template_out_for_delivery) {
-      await sendFulfillmentTemplate(deps.supabase, deps.messageSendQueue, context, deps.settings.template_out_for_delivery);
+      await trySendTemplate(deps, context, "delivery_tracking", deps.settings.template_out_for_delivery);
     }
+    // Stamp last_shipment_status regardless of send outcome so a Graph API
+    // failure doesn't cause a duplicate notification on the next sweep.
     await updateFulfillmentState(deps.supabase, row.id, { last_shipment_status: context.shipment_status });
     await logFulfillmentEvent(deps.supabase, row.order_id, "delivery_tracking", DELIVERY_MESSAGE_EVENT.out_for_delivery);
     return true;
@@ -194,11 +219,12 @@ async function sweepDeliveryTracking(deps: EngineDeps, row: OrderFulfillmentStat
 
   if (context.shipment_status === "delivered") {
     if (deps.settings.template_delivered) {
-      await sendFulfillmentTemplate(deps.supabase, deps.messageSendQueue, context, deps.settings.template_delivered);
+      await trySendTemplate(deps, context, "delivery_tracking", deps.settings.template_delivered);
     }
     await updateFulfillmentState(deps.supabase, row.id, {
       stage: "completed",
       stage_status: "completed",
+      frozen_from_status: null,
       last_shipment_status: context.shipment_status,
     });
     await logFulfillmentEvent(deps.supabase, row.order_id, "delivery_tracking", DELIVERY_MESSAGE_EVENT.delivered);

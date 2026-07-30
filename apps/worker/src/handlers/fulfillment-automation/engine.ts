@@ -7,6 +7,7 @@ import {
   NOT_INTERESTED_SHOPIFY_TAG,
   type FulfillmentAutomationSettings,
   type FulfillmentStage,
+  type FulfillmentStageStatus,
   type MessageSendJob,
   type OrderFulfillmentState,
   type OrderStatus,
@@ -38,17 +39,36 @@ function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** Advances `orders.status` if the target is a legal forward transition; silently no-ops otherwise (the fulfillment stage is still the source of truth for this workflow). */
-async function advanceOrderStatus(supabase: SupabaseClient, orderId: string, from: string, to: OrderStatus): Promise<void> {
-  if (!canTransitionOrderStatus(from as OrderStatus, to)) return;
-  const { error } = await supabase.from("orders").update({ status: to }).eq("id", orderId);
+/**
+ * Advances `orders.status` if the target is a legal forward transition from
+ * the order's real current status. Returns whether the transition was
+ * applied — callers use `false` to detect that the order has drifted (e.g.
+ * been cancelled) and must not continue the workflow on it.
+ *
+ * `from` MUST be the order's actual current status, never an assumed one: the
+ * write is guarded by `.eq("status", from)` as well as by the transition
+ * table, so a stale or hardcoded `from` can neither smuggle an illegal
+ * transition past the guard nor clobber a status something else just changed.
+ */
+async function advanceOrderStatus(supabase: SupabaseClient, orderId: string, from: string, to: OrderStatus): Promise<boolean> {
+  if (from === to) return true;
+  if (!canTransitionOrderStatus(from as OrderStatus, to)) return false;
+  const { data, error } = await supabase
+    .from("orders")
+    .update({ status: to })
+    .eq("id", orderId)
+    .eq("status", from)
+    .select("id")
+    .maybeSingle();
   if (error) throw new Error(error.message);
+  if (!data) return false; // Someone else moved the order first — leave their status alone.
   await supabase.from("order_timeline").insert({
     order_id: orderId,
     event: "status_changed",
     detail: { from, to, source: "fulfillment_automation" },
     actor: "fulfillment_automation",
   });
+  return true;
 }
 
 /**
@@ -85,8 +105,15 @@ export async function startVerification(deps: EngineDeps, orderId: string): Prom
   if (!state) return; // Another delivery already started this order's workflow.
 
   await logFulfillmentEvent(deps.supabase, orderId, "verification", "stage_entered");
-  await sendFulfillmentTemplate(deps.supabase, deps.messageSendQueue, context, deps.settings.template_verification);
-  await logFulfillmentEvent(deps.supabase, orderId, "verification", "message_sent", { template: deps.settings.template_verification });
+  // See enterAskStage: on send failure the row must not be left claiming the
+  // customer was asked, since the BullMQ retry returns early on the existing
+  // state row and can never re-send.
+  if (!(await trySend(deps, context, "verification", deps.settings.template_verification))) {
+    await blockAtStage(deps, orderId, state, "verification", {
+      reason: "message_send_failed",
+      template: deps.settings.template_verification,
+    });
+  }
 }
 
 /** Enters a stage that starts with an outbound message and waits for a reply (verification / packing / failed-delivery ask). */
@@ -98,28 +125,110 @@ async function enterAskStage(
   template: string | null,
 ): Promise<void> {
   if (!template) {
-    log("error", "worker.fulfillment-automation", "template not configured for stage, freezing", { orderId: context.order_id, stage });
-    await updateFulfillmentState(deps.supabase, state.id, { stage, stage_status: "frozen" });
-    await logFulfillmentEvent(deps.supabase, context.order_id, stage, "stage_frozen_by_toggle", { reason: "template_not_configured" });
+    log("error", "worker.fulfillment-automation", "template not configured for stage, blocking", { orderId: context.order_id, stage });
+    await blockAtStage(deps, context.order_id, state, stage, { reason: "template_not_configured" });
     return;
   }
   await updateFulfillmentState(deps.supabase, state.id, {
     stage,
     stage_status: "awaiting_reply",
+    frozen_from_status: null,
     awaiting_since: new Date().toISOString(),
     reminder_24h_sent_at: null,
     reminder_48h_sent_at: null,
     reconsideration_sent_at: null,
   });
   await logFulfillmentEvent(deps.supabase, context.order_id, stage, "stage_entered");
-  await sendFulfillmentTemplate(deps.supabase, deps.messageSendQueue, context, template);
-  await logFulfillmentEvent(deps.supabase, context.order_id, stage, "message_sent", { template });
+  // The state row is written before the send so a crash mid-send can never
+  // lose the fact that this stage was entered. If the send itself fails the
+  // row would otherwise sit in `awaiting_reply` waiting on a question the
+  // customer never received -- and the BullMQ retry cannot fix that, because
+  // the retry sees the row already exists and returns early. Block instead,
+  // so it surfaces on the activity feed rather than silently stalling.
+  if (!(await trySend(deps, context, stage, template))) {
+    await blockAtStage(deps, context.order_id, state, stage, { reason: "message_send_failed", template });
+  }
 }
 
-/** Freezes `state` at `stage` because that stage's own toggle (or the master switch) is off — the "freeze in place" behavior. */
-async function freezeAtStage(deps: EngineDeps, orderId: string, state: OrderFulfillmentState, stage: FulfillmentStage): Promise<void> {
-  await updateFulfillmentState(deps.supabase, state.id, { stage, stage_status: "frozen" });
-  await logFulfillmentEvent(deps.supabase, orderId, stage, "stage_frozen_by_toggle");
+/**
+ * Sends a stage's template, returning false (rather than throwing) when the
+ * send fails, so callers can mark the row `blocked` instead of leaving it in a
+ * state that claims a customer was asked something they never received.
+ */
+async function trySend(deps: EngineDeps, context: FulfillmentOrderContext, stage: FulfillmentStage, template: string): Promise<boolean> {
+  try {
+    await sendFulfillmentTemplate(deps.supabase, deps.messageSendQueue, context, template);
+    await logFulfillmentEvent(deps.supabase, context.order_id, stage, "message_sent", { template });
+    return true;
+  } catch (err) {
+    const message = errMsg(err);
+    log("error", "worker.fulfillment-automation", "failed to send stage template", { orderId: context.order_id, stage, template, error: message });
+    await logFulfillmentEvent(deps.supabase, context.order_id, stage, "message_send_failed", { template, error: message });
+    return false;
+  }
+}
+
+/**
+ * Freezes `state` at `stage` because a toggle (this stage's own switch, or the
+ * master switch) is off — the "freeze in place" behavior. Resumable: the sweep
+ * picks frozen rows back up as soon as the toggle goes back on.
+ *
+ * `restoreTo` is what the row should go back to on resume. Pass the row's
+ * current `stage_status` when freezing a stage already under way (so resuming
+ * restores that exact wait without re-sending the message the customer
+ * already got), or `null` when freezing a stage that was never entered (so
+ * resuming enters it properly and sends its opening message for the first
+ * time).
+ */
+async function freezeAtStage(
+  deps: EngineDeps,
+  orderId: string,
+  state: OrderFulfillmentState,
+  stage: FulfillmentStage,
+  restoreTo: FulfillmentStageStatus | null = null,
+): Promise<void> {
+  if (state.stage_status === "frozen") return; // Already frozen — don't clobber the remembered restore point.
+  await updateFulfillmentState(deps.supabase, state.id, { stage, stage_status: "frozen", frozen_from_status: restoreTo });
+  await logFulfillmentEvent(deps.supabase, orderId, stage, "stage_frozen_by_toggle", { restore_to: restoreTo });
+}
+
+/**
+ * Marks `state` as needing human attention. Unlike {@link freezeAtStage} the
+ * sweep never auto-resumes a blocked row: these are failures the automation
+ * cannot fix by retrying (no template configured, incomplete shipping
+ * address, courier rejected the booking), and retrying them on a 15-minute
+ * loop would re-hit the courier API — or re-fail identically — forever.
+ */
+async function blockAtStage(
+  deps: EngineDeps,
+  orderId: string,
+  state: OrderFulfillmentState,
+  stage: FulfillmentStage,
+  detail: Record<string, unknown>,
+): Promise<void> {
+  await updateFulfillmentState(deps.supabase, state.id, { stage, stage_status: "blocked", frozen_from_status: null });
+  await logFulfillmentEvent(deps.supabase, orderId, stage, "stage_blocked", detail);
+}
+
+/**
+ * Resumes a row the sweep found `frozen` once its toggle is back on.
+ *
+ * A stage whose customer-facing message already went out before the freeze is
+ * restored to exactly the wait it was in (`awaiting_reply` /
+ * `on_hold_reconsideration`) rather than re-entered — re-entering would re-send
+ * that message and reset the 24h/48h reminder clock, so every toggle off/on
+ * cycle would blast a duplicate ask at every in-flight customer.
+ */
+async function resumeFrozen(deps: EngineDeps, context: FulfillmentOrderContext, state: OrderFulfillmentState): Promise<void> {
+  const restore = state.frozen_from_status;
+  if (restore === "awaiting_reply" || restore === "on_hold_reconsideration") {
+    await updateFulfillmentState(deps.supabase, state.id, { stage_status: restore, frozen_from_status: null });
+    await logFulfillmentEvent(deps.supabase, context.order_id, state.stage, "stage_resumed", { restored: restore });
+    return;
+  }
+  // Never entered (or was a non-waiting stage) — enter it properly now.
+  await logFulfillmentEvent(deps.supabase, context.order_id, state.stage, "stage_resumed", { restored: null });
+  await enterStage(deps, context, { ...state, stage_status: "in_progress", frozen_from_status: null }, state.stage);
 }
 
 /** Routes into the next stage, freezing instead if that stage is currently disabled. */
@@ -136,15 +245,19 @@ async function enterStage(deps: EngineDeps, context: FulfillmentOrderContext, st
       await advanceOrderStatus(deps.supabase, context.order_id, context.status, "confirmed");
       return enterAskStage(deps, context, state, "packing_authorization", deps.settings.template_packing_auth);
     case "courier_booking":
-      await advanceOrderStatus(deps.supabase, context.order_id, "confirmed", "packed");
+      // `context.status` — never a hardcoded assumption. Passing a literal
+      // "confirmed" here made the transition guard check confirmed->packed
+      // (always legal) instead of the order's real status->packed, so an order
+      // sitting in any status at all got force-written to `packed`.
+      await advanceOrderStatus(deps.supabase, context.order_id, context.status, "packed");
       return enterCourierBooking(deps, context, state);
     case "failed_delivery_resolution":
       return enterAskStage(deps, context, state, "failed_delivery_resolution", deps.settings.template_failed_delivery);
     case "dispatch":
+      return enterDispatch(deps, context, state);
     case "delivery_tracking":
+      return enterDeliveryTracking(deps, context, state);
     case "completed":
-      // Not entered through this generic path — see enterDispatch/the sweep's
-      // delivery-tracking poll, which handle their own transitions directly.
       return;
   }
 }
@@ -155,10 +268,10 @@ async function enterCourierBooking(deps: EngineDeps, context: FulfillmentOrderCo
 
   if (!context.shipping_name || !context.shipping_phone || !context.shipping_address || !context.shipping_city) {
     log("error", "worker.fulfillment-automation", "order missing shipping address, cannot auto-book", { orderId: context.order_id });
-    await freezeAtStage(deps, context.order_id, state, "courier_booking");
     await logFulfillmentEvent(deps.supabase, context.order_id, "courier_booking", "courier_booking_failed", {
       reason: "incomplete_shipping_address",
     });
+    await blockAtStage(deps, context.order_id, state, "courier_booking", { reason: "incomplete_shipping_address" });
     return;
   }
 
@@ -179,7 +292,34 @@ async function enterCourierBooking(deps: EngineDeps, context: FulfillmentOrderCo
     .maybeSingle();
   if (claimError) throw new Error(claimError.message);
   if (!claimed) {
-    log("info", "worker.fulfillment-automation", "order already booked/claimed elsewhere, skipping auto-book", { orderId: context.order_id });
+    // Lost the claim. Returning here used to leave the state row still
+    // reading `packing_authorization` / `awaiting_reply`, so the sweep kept
+    // sending packing reminders to a customer who had already confirmed.
+    // Resolve the row instead: if a shipment exists the order was booked by
+    // someone else (a manual booking) and this workflow should simply follow
+    // it into delivery tracking; if not, the order was not in `packed` and
+    // needs a human.
+    const latest = await loadOrderContext(deps.supabase, context.order_id);
+    if (latest?.shipment_status) {
+      log("info", "worker.fulfillment-automation", "order booked elsewhere, following into delivery tracking", {
+        orderId: context.order_id,
+      });
+      await logFulfillmentEvent(deps.supabase, context.order_id, "courier_booking", "courier_booked", {
+        source: "external",
+        cn_number: latest.cn_number,
+        courier: latest.courier,
+      });
+      await enterDeliveryTracking(deps, latest, state);
+      return;
+    }
+    log("error", "worker.fulfillment-automation", "could not claim order for auto-booking", {
+      orderId: context.order_id,
+      status: latest?.status ?? null,
+    });
+    await blockAtStage(deps, context.order_id, state, "courier_booking", {
+      reason: "order_not_in_packed_status",
+      status: latest?.status ?? null,
+    });
     return;
   }
 
@@ -238,8 +378,11 @@ async function enterCourierBooking(deps: EngineDeps, context: FulfillmentOrderCo
     await deps.supabase.from("orders").update({ status: "packed" }).eq("id", context.order_id).eq("status", "booked");
     const message = err instanceof CourierUnavailableError || err instanceof UnknownCityError ? err.message : errMsg(err);
     log("error", "worker.fulfillment-automation", "auto courier booking failed", { orderId: context.order_id, courier, error: message });
-    await freezeAtStage(deps, context.order_id, state, "courier_booking");
     await logFulfillmentEvent(deps.supabase, context.order_id, "courier_booking", "courier_booking_failed", { courier, error: message });
+    // `blocked`, not `frozen`: a frozen row is auto-resumed by the next sweep,
+    // which for a permanently-unbookable order (unknown city, bad address)
+    // would re-hit the courier API every 15 minutes forever.
+    await blockAtStage(deps, context.order_id, state, "courier_booking", { reason: "courier_booking_failed", courier, error: message });
   }
 }
 
@@ -250,11 +393,18 @@ async function enterDispatch(deps: EngineDeps, context: FulfillmentOrderContext,
     return;
   }
 
-  await updateFulfillmentState(deps.supabase, state.id, { stage: "dispatch", stage_status: "in_progress", awaiting_since: null });
+  await updateFulfillmentState(deps.supabase, state.id, {
+    stage: "dispatch",
+    stage_status: "in_progress",
+    frozen_from_status: null,
+    awaiting_since: null,
+  });
   await logFulfillmentEvent(deps.supabase, context.order_id, "dispatch", "stage_entered");
 
-  if (deps.settings.template_dispatch) {
-    await sendFulfillmentTemplate(deps.supabase, deps.messageSendQueue, context, deps.settings.template_dispatch);
+  // A failed dispatch notification must not strand the order: the courier is
+  // already booked and the parcel is moving, so tracking continues either way
+  // (the failure is logged by trySend for the activity feed).
+  if (deps.settings.template_dispatch && (await trySend(deps, context, "dispatch", deps.settings.template_dispatch))) {
     await logFulfillmentEvent(deps.supabase, context.order_id, "dispatch", "dispatched", { template: deps.settings.template_dispatch });
   }
 
@@ -270,6 +420,7 @@ async function enterDeliveryTracking(deps: EngineDeps, context: FulfillmentOrder
   await updateFulfillmentState(deps.supabase, state.id, {
     stage: "delivery_tracking",
     stage_status: "in_progress",
+    frozen_from_status: null,
     awaiting_since: null,
     last_shipment_status: context.shipment_status,
   });
@@ -289,16 +440,31 @@ async function goToReconsideration(deps: EngineDeps, orderId: string, state: Ord
   await updateFulfillmentState(deps.supabase, state.id, {
     stage,
     stage_status: "on_hold_reconsideration",
+    frozen_from_status: null,
     awaiting_since: new Date().toISOString(),
     reconsideration_sent_at: null,
   });
   await logFulfillmentEvent(deps.supabase, orderId, stage, "on_hold", { reason: "first_no_reply" });
 }
 
-/** Terminal rejection: marks Not Interested, tags the Shopify order (no cancellation), and stops all further automation for this order. */
+/**
+ * Terminal rejection: marks Not Interested, tags the Shopify order (no
+ * cancellation), sends the optional "Not Interested" acknowledgement template
+ * if one is configured, and stops all further automation for this order.
+ */
 async function markNotInterested(deps: EngineDeps, context: FulfillmentOrderContext, state: OrderFulfillmentState, stage: FulfillmentStage): Promise<void> {
-  await updateFulfillmentState(deps.supabase, state.id, { stage, stage_status: "not_interested", awaiting_since: null });
+  await updateFulfillmentState(deps.supabase, state.id, {
+    stage,
+    stage_status: "not_interested",
+    frozen_from_status: null,
+    awaiting_since: null,
+  });
   await logFulfillmentEvent(deps.supabase, context.order_id, stage, "not_interested");
+  if (deps.settings.template_not_interested) {
+    // Best-effort acknowledgement — failure here must not undo the terminal
+    // status write above (the customer's REJECT is a decision, not a message).
+    await trySend(deps, context, stage, deps.settings.template_not_interested);
+  }
   if (context.shopify_order_id) {
     await addShopifyOrderTag(deps.supabase, context.shopify_order_id, NOT_INTERESTED_SHOPIFY_TAG);
   }
@@ -325,8 +491,10 @@ export async function handleFulfillmentButtonReply(deps: EngineDeps, customerId:
 
   if (!stageEnabled(deps.settings, state.stage)) {
     // Stage was disabled between the ask and this reply — freeze rather than
-    // acting on a reply for automation that's currently turned off.
-    await freezeAtStage(deps, state.order_id, state, state.stage);
+    // acting on a reply for automation that's currently turned off. The ask
+    // for this stage already went out, so remember the wait we were in: on
+    // resume the row returns to it instead of re-asking the customer.
+    await freezeAtStage(deps, state.order_id, state, state.stage, state.stage_status);
     return;
   }
 
@@ -350,19 +518,42 @@ export async function handleFulfillmentButtonReply(deps: EngineDeps, customerId:
 /** First-ask "YES"/"CONFIRM" — advances the workflow forward from whichever stage asked. */
 async function handleAffirmative(deps: EngineDeps, context: FulfillmentOrderContext, state: OrderFulfillmentState): Promise<void> {
   switch (state.stage) {
-    case "verification":
-      await advanceOrderStatus(deps.supabase, context.order_id, context.status, "confirmed");
+    case "verification": {
+      // If the order drifted (was cancelled between context load and this
+      // reply, or an out-of-band actor already advanced it past `new`), the
+      // status transition is refused and the workflow must not silently
+      // claim "verified" or move on to packing — that would send a customer a
+      // packing-authorization ask for an order the store had cancelled.
+      const advanced = await advanceOrderStatus(deps.supabase, context.order_id, context.status, "confirmed");
+      if (!advanced) {
+        await blockAtStage(deps, context.order_id, state, "verification", {
+          reason: "order_status_drift",
+          expected_from: context.status,
+          target: "confirmed",
+        });
+        return;
+      }
       await logFulfillmentEvent(deps.supabase, context.order_id, "verification", "verified");
       return enterStage(deps, { ...context, status: "confirmed" }, state, "packing_authorization");
+    }
     case "packing_authorization":
       return enterStage(deps, context, state, "courier_booking");
     case "failed_delivery_resolution":
-      await sendFulfillmentText(
-        deps.supabase,
-        deps.messageSendQueue,
-        context,
-        "Thank you. The courier will attempt delivery again on the next working day.",
-      );
+      // Best-effort acknowledgement; failing to send this must not undo the
+      // customer's decision to keep the order (the courier retries either way).
+      try {
+        await sendFulfillmentText(
+          deps.supabase,
+          deps.messageSendQueue,
+          context,
+          "Thank you. The courier will attempt delivery again on the next working day.",
+        );
+      } catch (err) {
+        log("error", "worker.fulfillment-automation", "failed to send failed-delivery ack", {
+          orderId: context.order_id,
+          error: errMsg(err),
+        });
+      }
       return enterDeliveryTracking(deps, context, state);
     default:
       return;
@@ -374,4 +565,4 @@ async function handleReconsiderationConfirm(deps: EngineDeps, context: Fulfillme
   return handleAffirmative(deps, context, state);
 }
 
-export { enterStage, enterDeliveryTracking, freezeAtStage };
+export { enterStage, enterDeliveryTracking, freezeAtStage, blockAtStage, resumeFrozen };

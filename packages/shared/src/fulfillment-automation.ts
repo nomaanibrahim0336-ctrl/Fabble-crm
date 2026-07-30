@@ -29,6 +29,15 @@ export const FULFILLMENT_STAGE_LABELS: Record<FulfillmentStage, string> = {
   completed: "Completed",
 };
 
+/**
+ * `frozen` vs `blocked` is a deliberate split:
+ *  - `frozen` — a toggle (master switch or this stage's own switch) is off.
+ *    The sweep resumes the row automatically once it is switched back on.
+ *  - `blocked` — the automation hit something it cannot resolve itself (a
+ *    missing template, an incomplete shipping address, a courier rejection).
+ *    The sweep must never auto-retry these, or a permanently bad address would
+ *    re-hit the courier API on every pass forever.
+ */
 export const FULFILLMENT_STAGE_STATUSES = [
   "awaiting_reply",
   "on_hold_reconsideration",
@@ -37,9 +46,18 @@ export const FULFILLMENT_STAGE_STATUSES = [
   "in_progress",
   "completed",
   "frozen",
+  "blocked",
 ] as const;
 
 export type FulfillmentStageStatus = (typeof FULFILLMENT_STAGE_STATUSES)[number];
+
+/** Statuses the periodic sweep loads and may act on. Mirrors the partial index predicate in the migration. */
+export const FULFILLMENT_SWEEPABLE_STATUSES: readonly FulfillmentStageStatus[] = [
+  "awaiting_reply",
+  "on_hold_reconsideration",
+  "in_progress",
+  "frozen",
+];
 
 /**
  * Every button reply the WhatsApp templates for this workflow may use.
@@ -121,6 +139,8 @@ export interface OrderFulfillmentState {
   customer_id: string | null;
   stage: FulfillmentStage;
   stage_status: FulfillmentStageStatus;
+  /** What the row was doing when a toggle froze it, so resuming restores that wait rather than re-asking. */
+  frozen_from_status: FulfillmentStageStatus | null;
   awaiting_since: string | null;
   reminder_24h_sent_at: string | null;
   reminder_48h_sent_at: string | null;
@@ -148,6 +168,9 @@ export const FULFILLMENT_EVENT_TYPES = [
   "delivered",
   "failed_attempt",
   "stage_frozen_by_toggle",
+  "stage_resumed",
+  "stage_blocked",
+  "message_send_failed",
   "completed",
 ] as const;
 
@@ -169,6 +192,9 @@ export const FULFILLMENT_EVENT_LABELS: Record<FulfillmentEventType, string> = {
   delivered: "Delivered",
   failed_attempt: "Delivery attempt failed",
   stage_frozen_by_toggle: "Frozen (stage disabled)",
+  stage_resumed: "Resumed",
+  stage_blocked: "Blocked — needs attention",
+  message_send_failed: "Message failed to send",
   completed: "Completed",
 };
 

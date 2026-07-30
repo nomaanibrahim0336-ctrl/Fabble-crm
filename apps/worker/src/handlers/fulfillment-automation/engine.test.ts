@@ -62,6 +62,7 @@ const openVerificationState = {
   customer_id: "customer-1",
   stage: "verification",
   stage_status: "awaiting_reply",
+  frozen_from_status: null,
   awaiting_since: new Date().toISOString(),
   reminder_24h_sent_at: null,
   reminder_48h_sent_at: null,
@@ -109,7 +110,13 @@ describe("handleFulfillmentButtonReply", () => {
       ],
       orders: [
         builder({ data: orderRow, error: null }), // loadOrderContext
-        builder({ data: null, error: null }), // advanceOrderStatus new -> confirmed
+        // advanceOrderStatus new -> confirmed is now guarded by
+        // `.eq("status", from).select("id").maybeSingle()`, so we must return
+        // a non-null row here to indicate the guarded UPDATE actually
+        // affected the order (i.e. the status hadn't drifted). A null response
+        // here means "someone else moved it first" and drops us into the
+        // block-order-drift branch instead.
+        builder({ data: { id: "order-1" }, error: null }),
       ],
       shipments: [builder({ data: null, error: null })], // loadOrderContext's latest-shipment lookup
       order_timeline: [builder({ data: null, error: null })], // advanceOrderStatus's timeline row
@@ -183,7 +190,7 @@ describe("handleFulfillmentButtonReply", () => {
     expect((queue as { add: ReturnType<typeof vi.fn> }).add).not.toHaveBeenCalled();
   });
 
-  it("freezes the row instead of acting when the stage was disabled between the ask and this reply", async () => {
+  it("freezes the row (remembering awaiting_reply as the restore point) when the stage was disabled between the ask and this reply, so resume does not re-send the ask", async () => {
     const frozenUpdate = builder({ data: null, error: null });
     const supabase = makeSupabase({
       order_fulfillment_state: [
@@ -203,7 +210,52 @@ describe("handleFulfillmentButtonReply", () => {
 
     await handleFulfillmentButtonReply(deps, "customer-1", "FULFILLMENT_YES");
 
-    expect(frozenUpdate.update).toHaveBeenCalledWith(expect.objectContaining({ stage_status: "frozen" }));
+    // Regression pin: without `frozen_from_status`, the sweep's resume path
+    // used to call enterStage() on a frozen row, re-sending the verification
+    // ask every time an ops toggle was turned off/on. It must be stored so
+    // resume can restore the exact wait (`awaiting_reply`) instead of
+    // re-entering the stage.
+    expect(frozenUpdate.update).toHaveBeenCalledWith(
+      expect.objectContaining({ stage_status: "frozen", frozen_from_status: "awaiting_reply" }),
+    );
+    expect((queue as { add: ReturnType<typeof vi.fn> }).add).not.toHaveBeenCalled();
+  });
+
+  it("blocks (instead of silently advancing) when a YES arrives for an order whose status has drifted — e.g. already cancelled elsewhere", async () => {
+    // Regression pin: two combined defects.
+    // 1) advanceOrderStatus used to `.update({status})` without an
+    //    `.eq("status", from)` guard, so any race that changed the order's
+    //    status between context load and status write would be silently
+    //    clobbered by the workflow's expected next status.
+    // 2) Even after guarding the write, the caller still logged "verified"
+    //    and entered Packing Authorization on the drifted order, sending
+    //    the customer a packing-authorization ask for an order the store
+    //    had cancelled.
+    const cancelledOrder = { ...orderRow, status: "cancelled" };
+    const blockUpdate = builder({ data: null, error: null }); // blockAtStage's updateFulfillmentState
+    const supabase = makeSupabase({
+      order_fulfillment_state: [
+        builder({ data: openVerificationState, error: null }),
+        builder({ data: null, error: null }), // last_inbound_payload
+        blockUpdate,
+      ],
+      orders: [
+        builder({ data: cancelledOrder, error: null }), // loadOrderContext
+      ],
+      shipments: [builder({ data: null, error: null })],
+      order_fulfillment_events: [
+        builder({ data: null, error: null }), // button_reply
+        builder({ data: null, error: null }), // stage_blocked
+      ],
+    });
+    const queue = makeQueue();
+    const deps: EngineDeps = { supabase, messageSendQueue: queue, settings: makeSettings() };
+
+    await handleFulfillmentButtonReply(deps, "customer-1", "FULFILLMENT_YES");
+
+    expect(blockUpdate.update).toHaveBeenCalledWith(expect.objectContaining({ stage_status: "blocked" }));
+    // Critically: no messageSendQueue.add call — the customer must NOT receive
+    // a packing-authorization ask for a cancelled order.
     expect((queue as { add: ReturnType<typeof vi.fn> }).add).not.toHaveBeenCalled();
   });
 });
