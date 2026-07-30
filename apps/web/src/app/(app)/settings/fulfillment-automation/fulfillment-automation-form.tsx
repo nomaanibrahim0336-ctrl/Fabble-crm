@@ -32,11 +32,28 @@ const TEMPLATE_FIELDS: { key: keyof FulfillmentAutomationSettings; label: string
   { key: "template_failed_delivery_reconsideration", label: "Failed-delivery reconsideration" },
 ];
 
-async function fetchSettings(): Promise<FulfillmentAutomationSettings | null> {
-  const res = await fetch("/api/settings/fulfillment-automation", { cache: "no-store" });
-  if (!res.ok) return null;
-  const data = (await res.json()) as { settings: FulfillmentAutomationSettings };
-  return data.settings;
+interface LoadResult {
+  settings: FulfillmentAutomationSettings | null;
+  migrationRequired: boolean;
+  networkError: boolean;
+}
+
+async function fetchSettings(): Promise<LoadResult> {
+  try {
+    const res = await fetch("/api/settings/fulfillment-automation", { cache: "no-store" });
+    if (!res.ok) return { settings: null, migrationRequired: false, networkError: true };
+    const data = (await res.json()) as {
+      settings: FulfillmentAutomationSettings | null;
+      migration_required?: boolean;
+    };
+    return {
+      settings: data.settings,
+      migrationRequired: data.migration_required === true,
+      networkError: false,
+    };
+  } catch {
+    return { settings: null, migrationRequired: false, networkError: true };
+  }
 }
 
 async function patchSettings(update: Partial<FulfillmentAutomationSettings>): Promise<{ settings?: FulfillmentAutomationSettings; error?: string }> {
@@ -50,30 +67,49 @@ async function patchSettings(update: Partial<FulfillmentAutomationSettings>): Pr
   return { settings: data.settings };
 }
 
+/** Three-state discriminated load status so the render can distinguish "still loading" from "loaded but nothing to show". */
+type LoadState =
+  | { kind: "loading" }
+  | { kind: "ready"; settings: FulfillmentAutomationSettings }
+  | { kind: "migration_required" }
+  | { kind: "network_error" };
+
 export function FulfillmentAutomationForm() {
-  const [settings, setSettings] = useState<FulfillmentAutomationSettings | null>(null);
+  const [loadState, setLoadState] = useState<LoadState>({ kind: "loading" });
   const [form, setForm] = useState<Partial<FulfillmentAutomationSettings>>({});
   const [feedback, setFeedback] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const load = useCallback(async () => {
-    const data = await fetchSettings();
-    if (data) {
-      setSettings(data);
-      setForm(data);
+    const result = await fetchSettings();
+    // Regression pin: this used to be `if (data) setSettings(data)`, so a null
+    // response left `settings` at its initial null and the render stuck on
+    // "Loading…" forever — exactly the state visible in the screenshot when
+    // the migration is not applied.
+    if (result.networkError) {
+      setLoadState({ kind: "network_error" });
+      return;
     }
+    if (result.migrationRequired || !result.settings) {
+      setLoadState({ kind: "migration_required" });
+      return;
+    }
+    setLoadState({ kind: "ready", settings: result.settings });
+    setForm(result.settings);
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  const settings = loadState.kind === "ready" ? loadState.settings : null;
+
   function toggle(column: keyof FulfillmentAutomationSettings, next: boolean) {
     startTransition(async () => {
       setFeedback(null);
       const result = await patchSettings({ [column]: next } as Partial<FulfillmentAutomationSettings>);
       if (result.settings) {
-        setSettings(result.settings);
+        setLoadState({ kind: "ready", settings: result.settings });
         setForm(result.settings);
       } else {
         setFeedback({ tone: "err", text: result.error ?? "Could not update." });
@@ -91,7 +127,7 @@ export function FulfillmentAutomationForm() {
         ...Object.fromEntries(TEMPLATE_FIELDS.map(({ key }) => [key, form[key] ?? null])),
       });
       if (result.settings) {
-        setSettings(result.settings);
+        setLoadState({ kind: "ready", settings: result.settings });
         setForm(result.settings);
         setFeedback({ tone: "ok", text: "Saved." });
       } else {
@@ -100,9 +136,35 @@ export function FulfillmentAutomationForm() {
     });
   }
 
-  if (!settings) {
+  if (loadState.kind === "loading") {
     return <p className="text-sm text-muted-foreground">Loading…</p>;
   }
+
+  if (loadState.kind === "network_error") {
+    return (
+      <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
+        <p className="font-medium text-destructive">Could not load configuration.</p>
+        <p className="mt-1 text-muted-foreground">Refresh the page or check your network connection and try again.</p>
+      </div>
+    );
+  }
+
+  if (loadState.kind === "migration_required") {
+    return (
+      <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">
+        <p className="font-medium text-amber-700 dark:text-amber-400">Database migration required</p>
+        <p className="mt-1 text-muted-foreground">
+          The <code className="rounded bg-muted px-1 py-0.5">fulfillment_automation_settings</code> table has not
+          been created in this workspace yet. Apply the migration{" "}
+          <code className="rounded bg-muted px-1 py-0.5">20260730100000_fulfillment_automation.sql</code> to your
+          Supabase project (via <code>supabase db push</code> or the SQL editor), then refresh this page. Until then,
+          new orders continue to flow through the existing manual process untouched.
+        </p>
+      </div>
+    );
+  }
+
+  if (!settings) return null;
 
   const masterOn = settings.enabled;
 

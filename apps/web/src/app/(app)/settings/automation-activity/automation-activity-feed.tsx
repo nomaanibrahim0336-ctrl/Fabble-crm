@@ -51,19 +51,28 @@ function formatTime(iso: string): string {
 export function AutomationActivityFeed() {
   const [items, setItems] = useState<ActivityFeedItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [migrationWarning, setMigrationWarning] = useState<boolean>(false);
 
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/automation-activity", { cache: "no-store" });
       if (!res.ok) {
         setError("Could not load activity.");
+        // Regression: the previous implementation only ever `return`ed here
+        // without ever setting `items`, so the render fell into `!items -> Loading…`
+        // while the error banner rendered above it — the "Could not load
+        // activity. Loading…" state visible in the screenshot. Set items to
+        // an empty array so the empty-state renders instead.
+        setItems([]);
         return;
       }
-      const data = (await res.json()) as { items: ActivityFeedItem[] };
+      const data = (await res.json()) as { items: ActivityFeedItem[]; fulfillment_missing?: boolean };
       setItems(data.items);
+      setMigrationWarning(data.fulfillment_missing === true);
       setError(null);
     } catch {
       setError("Could not load activity — network error.");
+      setItems([]);
     }
   }, []);
 
@@ -83,8 +92,14 @@ export function AutomationActivityFeed() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
-        {!items ? (
+        {error ? <p className="mb-3 text-sm text-destructive">{error}</p> : null}
+        {migrationWarning ? (
+          <p className="mb-3 text-sm text-amber-600 dark:text-amber-400">
+            Order Fulfillment Automation events are not yet visible — the database migration for that feature has
+            not been applied to this workspace yet. Existing generic-automation rules are still shown below.
+          </p>
+        ) : null}
+        {items === null ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : items.length === 0 ? (
           <p className="text-sm text-muted-foreground">No automation activity yet.</p>

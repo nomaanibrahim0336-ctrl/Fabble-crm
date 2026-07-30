@@ -47,6 +47,9 @@ export interface ActivityFeedItem {
  * than a Supabase Realtime subscription — simpler, and good enough for an
  * ops dashboard glanced at during business hours.
  */
+/** Postgres "relation does not exist". Distinguished so a missing fulfillment table degrades to partial results instead of a 500. */
+const RELATION_DOES_NOT_EXIST = "42P01";
+
 export async function GET() {
   const check = await requireRole("view");
   if (!check.ok) return check.response;
@@ -67,8 +70,18 @@ export async function GET() {
       .limit(FEED_LIMIT)
       .returns<FulfillmentEventRow[]>(),
   ]);
+
+  // Real DB errors on the generic-runs source still 500 (that table has
+  // existed for many releases; a failure there is a real regression).
   if (runsResult.error) return apiError(500, "DB_ERROR", runsResult.error.message);
-  if (eventsResult.error) return apiError(500, "DB_ERROR", eventsResult.error.message);
+  // Fulfillment table missing means the migration for that feature has not
+  // been applied to this database yet. Degrade to "no fulfillment events" so
+  // the generic-engine half of the feed still renders, rather than blanking
+  // out the whole activity tab.
+  const fulfillmentMissing = eventsResult.error?.code === RELATION_DOES_NOT_EXIST;
+  if (eventsResult.error && !fulfillmentMissing) {
+    return apiError(500, "DB_ERROR", eventsResult.error.message);
+  }
 
   const runs = runsResult.data ?? [];
   const events = eventsResult.data ?? [];
@@ -118,5 +131,5 @@ export async function GET() {
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     .slice(0, FEED_LIMIT);
 
-  return NextResponse.json({ items: merged });
+  return NextResponse.json({ items: merged, fulfillment_missing: fulfillmentMissing });
 }

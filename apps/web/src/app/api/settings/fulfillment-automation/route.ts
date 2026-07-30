@@ -7,6 +7,9 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
+/** Postgres "relation does not exist" — the migration for this feature has not been applied to the target database yet. */
+const RELATION_DOES_NOT_EXIST = "42P01";
+
 /**
  * GET /api/settings/fulfillment-automation — current config for the Order
  * Fulfillment Automation admin page: the master switch, one on/off toggle
@@ -14,6 +17,10 @@ export const dynamic = "force-dynamic";
  * which `wa_templates` name is wired to each step. Readable by any active
  * user (mirrors `fulfillment_automation_settings_select_active`); only
  * owner/manager can change it via PATCH below.
+ *
+ * Returns a structured `migration_required: true` response when the table
+ * itself does not exist yet, so the admin UI can render a helpful message
+ * instead of hanging on "Loading..." forever.
  */
 export async function GET() {
   const check = await requireRole("view");
@@ -25,10 +32,20 @@ export async function GET() {
     .select("*")
     .eq("id", true)
     .maybeSingle<FulfillmentAutomationSettings>();
-  if (error) return apiError(500, "DB_ERROR", error.message);
-  if (!data) return apiError(404, "NOT_FOUND", "Fulfillment automation settings row is missing.");
+  if (error) {
+    if (error.code === RELATION_DOES_NOT_EXIST) {
+      return NextResponse.json({ settings: null, migration_required: true }, { status: 200 });
+    }
+    return apiError(500, "DB_ERROR", error.message);
+  }
+  if (!data) {
+    // Table exists but singleton row was never seeded. This should not happen
+    // in normal operation (the migration seeds it), but a re-created database
+    // could reach this state. Return the same shape as `migration_required`.
+    return NextResponse.json({ settings: null, migration_required: true }, { status: 200 });
+  }
 
-  return NextResponse.json({ settings: data });
+  return NextResponse.json({ settings: data, migration_required: false });
 }
 
 const bodySchema = z.object({
