@@ -94,9 +94,12 @@ create index order_fulfillment_state_customer_awaiting_idx
 -- handlers/fulfillment-automation/state.ts (loadActiveFulfillmentStates)
 -- exactly. `blocked`/`completed`/`not_interested` rows are deliberately
 -- excluded: they need a human or are terminal, so the sweep never loads them
--- and they must not bloat this index.
+-- and they must not bloat this index. Ordered by `updated_at` (not
+-- `awaiting_since`) to match the sweep's sort — longest-untouched rows come
+-- first, so a freshly-frozen row sinks to the back and never starves the
+-- unprocessed rows when a burst exceeds SWEEP_BATCH_LIMIT.
 create index order_fulfillment_state_sweep_idx
-  on public.order_fulfillment_state (stage_status, awaiting_since)
+  on public.order_fulfillment_state (stage_status, updated_at)
   where stage_status in ('awaiting_reply', 'on_hold_reconsideration', 'in_progress', 'frozen');
 
 create index order_fulfillment_state_stage_idx

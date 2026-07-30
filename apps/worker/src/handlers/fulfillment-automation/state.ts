@@ -170,7 +170,14 @@ export async function loadActiveFulfillmentStates(supabase: SupabaseClient): Pro
     // deliberately excluded so the sweep never auto-retries a
     // permanently-unbookable order or a row with a missing template.
     .in("stage_status", FULFILLMENT_SWEEPABLE_STATUSES as unknown as string[])
-    .order("awaiting_since", { ascending: true, nullsFirst: true })
+    // Order by `updated_at` ASC, NOT `awaiting_since`. Longest-untouched
+    // rows come first — which means a freshly-frozen row (updated_at = now)
+    // sinks to the back of the queue and never crowds out actionable rows.
+    // Ordering by `awaiting_since` starved unprocessed rows whenever a burst
+    // exceeded SWEEP_BATCH_LIMIT: the sweep loaded the same 500 frozen no-ops
+    // pass after pass, since their stale `awaiting_since` still put them
+    // first, while the 501st+ unhandled row was never reached.
+    .order("updated_at", { ascending: true, nullsFirst: true })
     .limit(SWEEP_BATCH_LIMIT)
     .returns<OrderFulfillmentState[]>();
   if (error) throw new Error(error.message);
