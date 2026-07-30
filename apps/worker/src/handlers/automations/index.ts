@@ -15,6 +15,7 @@ import {
 import { runAutomationAction } from "./actions";
 import { loadAutomationContext } from "./context";
 import { getServiceClient } from "../../supabase";
+import { runFulfillmentAutomationStart, runFulfillmentAutomationSweepJob } from "../fulfillment-automation";
 import { errMsg, getConnectedWhatsAppClient, getWhatsAppSummaryRecipient } from "../whatsapp/util";
 
 interface AutomationRuleRow {
@@ -58,6 +59,17 @@ export function createProcessAutomationJob(
 
     if ((data as { kind?: string }).kind === "daily-summary") {
       await sendDailySummary(getServiceClient());
+      return;
+    }
+
+    if ((data as { kind?: string }).kind === "fulfillment-automation-start") {
+      const { orderId } = data as { orderId: string };
+      await runFulfillmentAutomationStart(getServiceClient(), messageSendQueue, orderId);
+      return;
+    }
+
+    if ((data as { kind?: string }).kind === "fulfillment-automation-sweep") {
+      await runFulfillmentAutomationSweepJob(getServiceClient(), messageSendQueue);
       return;
     }
 

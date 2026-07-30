@@ -10,7 +10,11 @@ const createClientMock = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => createClientMock() }));
 
 const enqueueAutomationTrigger = vi.fn();
-vi.mock("@/lib/queue", () => ({ enqueueAutomationTrigger: (...a: unknown[]) => enqueueAutomationTrigger(...a) }));
+const enqueueFulfillmentAutomationStart = vi.fn();
+vi.mock("@/lib/queue", () => ({
+  enqueueAutomationTrigger: (...a: unknown[]) => enqueueAutomationTrigger(...a),
+  enqueueFulfillmentAutomationStart: (...a: unknown[]) => enqueueFulfillmentAutomationStart(...a),
+}));
 
 const upsertCustomerByIdentity = vi.fn();
 vi.mock("@fabble/shared", async () => {
@@ -96,6 +100,7 @@ describe("POST /api/orders", () => {
     requireRoleMock.mockReset();
     createClientMock.mockReset();
     enqueueAutomationTrigger.mockReset();
+    enqueueFulfillmentAutomationStart.mockReset();
     upsertCustomerByIdentity.mockReset();
   });
 

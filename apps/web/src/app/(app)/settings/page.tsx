@@ -6,7 +6,9 @@ import {
   Cable,
   MessageSquareText,
   Palette,
+  Truck,
   Users,
+  Zap,
 } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -49,6 +51,20 @@ const SETTINGS = [
     description: "Create reusable replies for faster inbox handling.",
     icon: Building2,
     accent: "text-rose-600 bg-rose-500/10 dark:text-rose-400",
+  },
+  {
+    href: "/settings/fulfillment-automation",
+    title: "Order Fulfillment Automation",
+    description: "WhatsApp-button-gated verification, packing, courier booking and delivery tracking — automatic or manual, per stage.",
+    icon: Truck,
+    accent: "text-sky-600 bg-sky-500/10 dark:text-sky-400",
+  },
+  {
+    href: "/settings/automation-activity",
+    title: "Automation Activity",
+    description: "Live feed of every automation run across the workspace.",
+    icon: Zap,
+    accent: "text-orange-600 bg-orange-500/10 dark:text-orange-400",
   },
   {
     href: "/settings/system-health",

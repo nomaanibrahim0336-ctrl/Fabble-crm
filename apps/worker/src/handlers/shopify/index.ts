@@ -1,6 +1,11 @@
 import type { Queue } from "bullmq";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { AUTOMATION_JOB_OPTIONS, type AutomationQueueJob, type AutomationTriggerJob } from "@fabble/shared";
+import {
+  AUTOMATION_JOB_OPTIONS,
+  type AutomationQueueJob,
+  type AutomationTriggerJob,
+  type FulfillmentAutomationStartJob,
+} from "@fabble/shared";
 
 import { upsertCustomerFromShopify } from "./customers";
 import { applyInventoryLevelFromShopify } from "./inventory";
@@ -63,6 +68,19 @@ export async function dispatchShopifyTopic(
               error: timelineError instanceof Error ? timelineError.message : String(timelineError),
             });
           }
+        }
+
+        try {
+          const fulfillmentJob: FulfillmentAutomationStartJob = { kind: "fulfillment-automation-start", orderId };
+          await automationsQueue.add("fulfillment-automation-start", fulfillmentJob, {
+            ...AUTOMATION_JOB_OPTIONS,
+            jobId: `fulfillment-automation-start|${orderId}`,
+          });
+        } catch (error) {
+          log("error", "failed to enqueue fulfillment-automation-start", {
+            orderId,
+            error: error instanceof Error ? error.message : String(error),
+          });
         }
       }
       return;

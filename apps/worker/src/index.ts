@@ -12,6 +12,8 @@ import {
   COURIER_TRACKING_POLL_JOB_NAME,
   DAILY_SUMMARY_CRON,
   DAILY_SUMMARY_JOB_NAME,
+  FULFILLMENT_AUTOMATION_SWEEP_CRON,
+  FULFILLMENT_AUTOMATION_SWEEP_JOB_NAME,
   log,
   META_INSIGHTS_SYNC_CRON,
   META_INSIGHTS_SYNC_JOB_NAME,
@@ -139,6 +141,16 @@ async function main(): Promise<void> {
     { name: STRANDED_WEBHOOK_SWEEP_JOB_NAME, data: { kind: "stranded-webhook-sweep" } },
   );
   console.log(`Scheduled stranded webhook sweep (${STRANDED_WEBHOOK_SWEEP_CRON})`);
+
+  // Order Fulfillment Automation's reminder/reconsideration/delivery-tracking
+  // sweep — a no-op pass whenever the master switch is off or nothing is
+  // in-flight (see handlers/fulfillment-automation/sweep.ts).
+  await queues.automations.upsertJobScheduler(
+    FULFILLMENT_AUTOMATION_SWEEP_JOB_NAME,
+    { pattern: FULFILLMENT_AUTOMATION_SWEEP_CRON },
+    { name: FULFILLMENT_AUTOMATION_SWEEP_JOB_NAME, data: { kind: "fulfillment-automation-sweep" } },
+  );
+  console.log(`Scheduled fulfillment automation sweep (${FULFILLMENT_AUTOMATION_SWEEP_CRON})`);
 
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`Received ${signal}, shutting down...`);

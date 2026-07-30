@@ -55,6 +55,7 @@ interface WebhookEventRow {
  */
 function createProcessWebhookIngest(
   automationsQueue: Queue<AutomationQueueJob>,
+  messageSendQueue: Queue<MessageSendJob>,
 ): Processor<WebhookIngestJob> {
   return async (job) => {
     const traceId = createTraceId();
@@ -85,7 +86,7 @@ function createProcessWebhookIngest(
       .eq("id", event.id);
 
     try {
-      await dispatchWebhookEvent(event.provider, event.topic ?? "", event.payload, supabase, automationsQueue);
+      await dispatchWebhookEvent(event.provider, event.topic ?? "", event.payload, supabase, automationsQueue, messageSendQueue);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       log("error", "worker.webhook-ingest", "failed", { traceId, webhookEventId: event.id, provider: event.provider, error: message });
@@ -254,7 +255,7 @@ export function registerWorkers(
 ): Worker[] {
   const workerDefaults = { connection, ...BULLMQ_WORKER_OPTIONS };
 
-  const webhookIngestWorker = new Worker(QUEUE_NAMES.WEBHOOK_INGEST, createProcessWebhookIngest(automationsQueue), {
+  const webhookIngestWorker = new Worker(QUEUE_NAMES.WEBHOOK_INGEST, createProcessWebhookIngest(automationsQueue, messageSendQueue), {
     ...workerDefaults,
     // Only this queue's jobs use WEBHOOK_INGEST_BACKOFF_TYPE (set in
     // WEBHOOK_INGEST_JOB_OPTIONS by the webhook receiver), so the strategy

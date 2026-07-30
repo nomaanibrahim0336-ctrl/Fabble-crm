@@ -2,6 +2,7 @@ export * from "./automations";
 export * from "./constants";
 export * from "./crypto";
 export * from "./customers";
+export * from "./fulfillment-automation";
 export * from "./http";
 export * from "./identity";
 export * from "./integrations";

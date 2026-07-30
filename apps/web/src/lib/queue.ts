@@ -26,7 +26,9 @@ import {
   QUEUE_NAMES,
   SYNC_JOB_OPTIONS,
   WEBHOOK_INGEST_JOB_OPTIONS,
+  type AutomationQueueJob,
   type AutomationTriggerJob,
+  type FulfillmentAutomationStartJob,
   type SyncJob,
   type WebhookIngestJob,
 } from "@fabble/shared";
@@ -37,7 +39,7 @@ interface QueueGlobal {
   __fabbleQueueConnection?: IORedis;
   __fabbleWebhookIngestQueue?: Queue<WebhookIngestJob>;
   __fabbleSyncJobsQueue?: Queue<SyncJob>;
-  __fabbleAutomationsQueue?: Queue<AutomationTriggerJob>;
+  __fabbleAutomationsQueue?: Queue<AutomationQueueJob>;
 }
 
 const globalRef = globalThis as unknown as QueueGlobal;
@@ -91,10 +93,10 @@ export function getSyncJobsQueue(): Queue<SyncJob> {
   return globalRef.__fabbleSyncJobsQueue;
 }
 
-/** Lazily-created, invocation-spanning producer for `automations` (spec 4.9 / 6.8). */
-export function getAutomationsQueue(): Queue<AutomationTriggerJob> {
+/** Lazily-created, invocation-spanning producer for `automations` (spec 4.9 / 6.8 and the Order Fulfillment Automation). */
+export function getAutomationsQueue(): Queue<AutomationQueueJob> {
   if (!globalRef.__fabbleAutomationsQueue) {
-    globalRef.__fabbleAutomationsQueue = new Queue<AutomationTriggerJob>(QUEUE_NAMES.AUTOMATIONS, {
+    globalRef.__fabbleAutomationsQueue = new Queue<AutomationQueueJob>(QUEUE_NAMES.AUTOMATIONS, {
       connection: getConnection(),
     });
   }
@@ -149,6 +151,27 @@ export async function enqueueAutomationTrigger(job: AutomationTriggerJob): Promi
   } catch (error) {
     log("error", "queue.automations", "failed to enqueue automation trigger", {
       trigger: job.trigger,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/**
+ * Starts the Order Fulfillment Automation's Verification stage for a
+ * freshly created order — a no-op on the worker side if the master switch or
+ * Verification stage is off. Same swallow-and-log failure handling as
+ * {@link enqueueAutomationTrigger}: a Redis hiccup must never fail the order
+ * write that triggered this.
+ */
+export async function enqueueFulfillmentAutomationStart(orderId: string): Promise<void> {
+  try {
+    const jobId = `fulfillment-automation-start|${orderId}`;
+    const job: FulfillmentAutomationStartJob = { kind: "fulfillment-automation-start", orderId };
+    await getAutomationsQueue().add("fulfillment-automation-start", job, { ...AUTOMATION_JOB_OPTIONS, jobId });
+    wakeAfterEnqueue("automations");
+  } catch (error) {
+    log("error", "queue.automations", "failed to enqueue fulfillment automation start", {
+      orderId,
       error: error instanceof Error ? error.message : String(error),
     });
   }

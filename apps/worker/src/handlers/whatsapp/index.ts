@@ -1,7 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Queue } from "bullmq";
 import { z } from "zod";
-import { upsertCustomerByIdentity } from "@fabble/shared";
+import { isFulfillmentButtonPayload, upsertCustomerByIdentity, type MessageSendJob } from "@fabble/shared";
 
+import { handleFulfillmentButtonReplyEvent } from "../fulfillment-automation";
 import { errMsg, extensionFromMime, getConnectedWhatsAppClient, log } from "./util";
 
 // ---------------------------------------------------------------------------
@@ -27,11 +29,11 @@ const whatsAppMessageSchema = z
     audio: mediaObjectSchema.optional(),
     document: mediaObjectSchema.optional(),
     sticker: mediaObjectSchema.optional(),
-    button: z.object({ text: z.string().optional() }).passthrough().optional(),
+    button: z.object({ text: z.string().optional(), payload: z.string().optional() }).passthrough().optional(),
     interactive: z
       .object({
-        button_reply: z.object({ title: z.string().optional() }).passthrough().optional(),
-        list_reply: z.object({ title: z.string().optional() }).passthrough().optional(),
+        button_reply: z.object({ id: z.string().optional(), title: z.string().optional() }).passthrough().optional(),
+        list_reply: z.object({ id: z.string().optional(), title: z.string().optional() }).passthrough().optional(),
       })
       .passthrough()
       .optional(),
@@ -90,6 +92,7 @@ export async function dispatchWhatsAppTopic(
   topic: string,
   payload: unknown,
   supabase: SupabaseClient,
+  messageSendQueue?: Queue<MessageSendJob>,
 ): Promise<void> {
   const parsed = whatsAppWebhookPayloadSchema.safeParse(payload);
   if (!parsed.success) {
@@ -111,7 +114,7 @@ export async function dispatchWhatsAppTopic(
       const value = change.value ?? {};
       switch (change.field) {
         case "messages":
-          await processMessagesChange(value, supabase);
+          await processMessagesChange(value, supabase, messageSendQueue);
           break;
         case "message_template_status_update":
           await processTemplateStatusUpdate(value, supabase);
@@ -124,7 +127,11 @@ export async function dispatchWhatsAppTopic(
 }
 
 /** Inbound messages + delivery-status receipts for our outbound messages (spec 5.3, 6.5). */
-async function processMessagesChange(value: WhatsAppChangeValue, supabase: SupabaseClient): Promise<void> {
+async function processMessagesChange(
+  value: WhatsAppChangeValue,
+  supabase: SupabaseClient,
+  messageSendQueue: Queue<MessageSendJob> | undefined,
+): Promise<void> {
   const contactNameByWaId = new Map<string, string>();
   for (const contact of value.contacts ?? []) {
     if (contact.wa_id && contact.profile?.name) {
@@ -133,7 +140,7 @@ async function processMessagesChange(value: WhatsAppChangeValue, supabase: Supab
   }
 
   for (const message of value.messages ?? []) {
-    await processInboundMessage(message, contactNameByWaId.get(message.from ?? ""), supabase);
+    await processInboundMessage(message, contactNameByWaId.get(message.from ?? ""), supabase, messageSendQueue);
   }
 
   for (const status of value.statuses ?? []) {
@@ -146,6 +153,7 @@ async function processInboundMessage(
   message: WhatsAppMessage,
   contactName: string | undefined,
   supabase: SupabaseClient,
+  messageSendQueue: Queue<MessageSendJob> | undefined,
 ): Promise<void> {
   const waId = message.from;
   const externalMessageId = message.id;
@@ -175,6 +183,13 @@ async function processInboundMessage(
   const sentAt = message.timestamp ? new Date(Number(message.timestamp) * 1000).toISOString() : new Date().toISOString();
   const { type } = message;
   let body: string | null = null;
+  // The quick-reply button's fixed payload/id — not the human-readable title
+  // above — is what the Order Fulfillment Automation correlates a reply
+  // against (see FULFILLMENT_BUTTON_PAYLOADS in packages/shared). A template
+  // quick-reply button arrives as `type: "button"` with `button.payload`; a
+  // free-standing interactive message arrives as `type: "interactive"` with
+  // `interactive.button_reply.id`.
+  let buttonPayload: string | null = null;
 
   if (type === "text") {
     body = message.text?.body ?? null;
@@ -182,8 +197,10 @@ async function processInboundMessage(
     body = message[type as MediaType]?.caption ?? null;
   } else if (type === "button") {
     body = message.button?.text ?? null;
+    buttonPayload = message.button?.payload ?? null;
   } else if (type === "interactive") {
     body = message.interactive?.button_reply?.title ?? message.interactive?.list_reply?.title ?? null;
+    buttonPayload = message.interactive?.button_reply?.id ?? null;
   } else if (type === "location") {
     const loc = message.location;
     body = loc ? (loc.name ?? loc.address ?? `${loc.latitude},${loc.longitude}`) : null;
@@ -227,6 +244,10 @@ async function processInboundMessage(
     // ignoreDuplicates:true already makes a retry safe.
     log("error", "failed to insert inbound whatsapp message", { error: error.message });
     throw new Error(error.message);
+  }
+
+  if (buttonPayload && isFulfillmentButtonPayload(buttonPayload) && messageSendQueue) {
+    await handleFulfillmentButtonReplyEvent(supabase, messageSendQueue, customerId, buttonPayload);
   }
 }
 

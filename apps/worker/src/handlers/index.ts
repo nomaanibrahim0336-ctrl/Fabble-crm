@@ -1,6 +1,6 @@
 import type { Queue } from "bullmq";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { log, type AutomationQueueJob } from "@fabble/shared";
+import { log, type AutomationQueueJob, type MessageSendJob } from "@fabble/shared";
 
 import { dispatchLeopardsTopic } from "./leopards";
 import { dispatchPostExTopic } from "./postex";
@@ -19,13 +19,14 @@ export async function dispatchWebhookEvent(
   payload: unknown,
   supabase: SupabaseClient,
   automationsQueue?: Queue<AutomationQueueJob>,
+  messageSendQueue?: Queue<MessageSendJob>,
 ): Promise<void> {
   switch (provider) {
     case "shopify":
       await dispatchShopifyTopic(topic, payload, supabase, automationsQueue);
       return;
     case "whatsapp":
-      await dispatchWhatsAppTopic(topic, payload, supabase);
+      await dispatchWhatsAppTopic(topic, payload, supabase, messageSendQueue);
       return;
     case "leopards":
       await dispatchLeopardsTopic(topic, payload, supabase);

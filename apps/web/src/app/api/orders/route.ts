@@ -15,7 +15,7 @@ import {
 
 import { apiError, requireRole } from "@/lib/api-auth";
 import { applyOrderFilters } from "@/lib/query-filters";
-import { enqueueAutomationTrigger } from "@/lib/queue";
+import { enqueueAutomationTrigger, enqueueFulfillmentAutomationStart } from "@/lib/queue";
 import { createClient } from "@/lib/supabase/server";
 
 /** Channels staff can pick when logging a manual DM/call order (spec 6.2). */
@@ -260,6 +260,7 @@ export async function POST(request: Request) {
   });
 
   await enqueueAutomationTrigger({ trigger: "order.created", entityId: order.id });
+  await enqueueFulfillmentAutomationStart(order.id);
 
   return NextResponse.json({ order }, { status: 201 });
 }

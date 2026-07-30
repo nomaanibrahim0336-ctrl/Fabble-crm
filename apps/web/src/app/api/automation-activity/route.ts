@@ -1,0 +1,122 @@
+import { NextResponse } from "next/server";
+
+import { apiError, requireRole } from "@/lib/api-auth";
+import { createClient } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
+
+/** Rows per source query — the merged, sorted feed is capped at this total. */
+const FEED_LIMIT = 100;
+
+interface AutomationRunRow {
+  id: string;
+  rule_id: string;
+  entity_id: string;
+  status: string;
+  detail: Record<string, unknown> | null;
+  created_at: string;
+  automation_rules: { name: string; trigger: string } | { name: string; trigger: string }[] | null;
+}
+
+interface FulfillmentEventRow {
+  id: string;
+  order_id: string;
+  stage: string;
+  event_type: string;
+  detail: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface ActivityFeedItem {
+  id: string;
+  source: "generic" | "fulfillment";
+  created_at: string;
+  /** Rule name (generic) or stage label (fulfillment). */
+  label: string;
+  /** Event/status word — "success"/"failed"/"skipped" (generic) or the event_type (fulfillment). */
+  outcome: string;
+  order_number: string | null;
+  detail: Record<string, unknown> | null;
+}
+
+/**
+ * GET /api/automation-activity — the unified "Automation Activity" feed
+ * (Settings tab): merges `automation_runs` (the generic rule-builder engine)
+ * and `order_fulfillment_events` (the Order Fulfillment Automation), newest
+ * first. The admin page polls this every ~20s for a near-live view rather
+ * than a Supabase Realtime subscription — simpler, and good enough for an
+ * ops dashboard glanced at during business hours.
+ */
+export async function GET() {
+  const check = await requireRole("view");
+  if (!check.ok) return check.response;
+
+  const supabase = createClient();
+
+  const [runsResult, eventsResult] = await Promise.all([
+    supabase
+      .from("automation_runs")
+      .select("id, rule_id, entity_id, status, detail, created_at, automation_rules(name, trigger)")
+      .order("created_at", { ascending: false })
+      .limit(FEED_LIMIT)
+      .returns<AutomationRunRow[]>(),
+    supabase
+      .from("order_fulfillment_events")
+      .select("id, order_id, stage, event_type, detail, created_at")
+      .order("created_at", { ascending: false })
+      .limit(FEED_LIMIT)
+      .returns<FulfillmentEventRow[]>(),
+  ]);
+  if (runsResult.error) return apiError(500, "DB_ERROR", runsResult.error.message);
+  if (eventsResult.error) return apiError(500, "DB_ERROR", eventsResult.error.message);
+
+  const runs = runsResult.data ?? [];
+  const events = eventsResult.data ?? [];
+
+  // Both `automation_runs.entity_id` (only sometimes an order — cart.abandoned
+  // fires on a checkout) and `order_fulfillment_events.order_id` are resolved
+  // to a human-readable order_number in one batched lookup rather than N+1
+  // per-row queries.
+  const candidateIds = Array.from(new Set([...runs.map((r) => r.entity_id), ...events.map((e) => e.order_id)]));
+  const orderNumberById = new Map<string, string>();
+  if (candidateIds.length > 0) {
+    const { data: orders, error: ordersError } = await supabase
+      .from("orders")
+      .select("id, order_number")
+      .in("id", candidateIds)
+      .returns<{ id: string; order_number: string | null }[]>();
+    if (ordersError) return apiError(500, "DB_ERROR", ordersError.message);
+    for (const order of orders ?? []) {
+      if (order.order_number) orderNumberById.set(order.id, order.order_number);
+    }
+  }
+
+  const runItems: ActivityFeedItem[] = runs.map((run) => {
+    const rule = Array.isArray(run.automation_rules) ? (run.automation_rules[0] ?? null) : run.automation_rules;
+    return {
+      id: `generic:${run.id}`,
+      source: "generic",
+      created_at: run.created_at,
+      label: rule ? `${rule.name} (${rule.trigger})` : "Automation rule",
+      outcome: run.status,
+      order_number: orderNumberById.get(run.entity_id) ?? null,
+      detail: run.detail,
+    };
+  });
+
+  const eventItems: ActivityFeedItem[] = events.map((event) => ({
+    id: `fulfillment:${event.id}`,
+    source: "fulfillment",
+    created_at: event.created_at,
+    label: event.stage,
+    outcome: event.event_type,
+    order_number: orderNumberById.get(event.order_id) ?? null,
+    detail: event.detail,
+  }));
+
+  const merged = [...runItems, ...eventItems]
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, FEED_LIMIT);
+
+  return NextResponse.json({ items: merged });
+}

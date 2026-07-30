@@ -257,12 +257,43 @@ export interface StrandedWebhookSweepJob {
   kind: "stranded-webhook-sweep";
 }
 
+/**
+ * One-shot job (fired right after an order is created): starts the Order
+ * Fulfillment Automation's Verification stage for `orderId`, if the master
+ * switch and Verification stage toggle are both on. A no-op (logged) if
+ * either is off, or if a fulfillment-state row already exists for this order
+ * (idempotent — Shopify may redeliver `orders/create`).
+ */
+export interface FulfillmentAutomationStartJob {
+  kind: "fulfillment-automation-start";
+  orderId: string;
+}
+
+/**
+ * Repeatable job: the Order Fulfillment Automation's single sweep pass —
+ * sends due 24h/48h reminders and 24h-after-reply reconsideration messages,
+ * and polls in-flight shipments for stage-relevant status changes (dispatch
+ * confirmation, out-for-delivery, delivered, failed attempt). Skips any row
+ * whose stage is currently toggled off (freeze-in-place) or if the master
+ * switch itself is off.
+ */
+export const FULFILLMENT_AUTOMATION_SWEEP_JOB_NAME = "fulfillment-automation-sweep";
+
+/** Every 15 minutes — frequent enough that delivery-status updates feel timely without being a new always-on Worker. */
+export const FULFILLMENT_AUTOMATION_SWEEP_CRON = "*/15 * * * *";
+
+export interface FulfillmentAutomationSweepJob {
+  kind: "fulfillment-automation-sweep";
+}
+
 /** Union of every payload shape enqueued on the `automations` queue. */
 export type AutomationQueueJob =
   | AutomationTriggerJob
   | AutomationNoConfirmationScanJob
   | CartAbandonedScanJob
-  | DailySummaryJob;
+  | DailySummaryJob
+  | FulfillmentAutomationStartJob
+  | FulfillmentAutomationSweepJob;
 
 /** Default job options for `automations` — short retry, no dead-letter needed. */
 export const AUTOMATION_JOB_OPTIONS = {
