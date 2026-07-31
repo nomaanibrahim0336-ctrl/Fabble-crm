@@ -10,6 +10,8 @@ on:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    outputs:
+      qa-configured: ${{ steps.qa-config.outputs.configured }}
     steps:
       - uses: actions/checkout@v4
 
@@ -41,6 +43,19 @@ jobs:
         run: npm audit --audit-level=high
         continue-on-error: true
 
+      # The `secrets` context is not available in a job-level `if:`, so the
+      # qa-suite gate is resolved here (where it is) and passed on as an output.
+      - name: Resolve whether the QA suite is configured
+        id: qa-config
+        env:
+          QA_BASE_URL: ${{ vars.QA_BASE_URL || secrets.QA_BASE_URL }}
+        run: |
+          if [ -n "${QA_BASE_URL:-}" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
   qa-suite:
     needs: ci
     runs-on: ubuntu-latest
@@ -51,7 +66,7 @@ jobs:
     # see tests/.env.example) as repository secrets once a preview/staging
     # deployment exists; until then this job intentionally no-ops rather
     # than fail CI on infrastructure this workflow doesn't provision.
-    if: ${{ vars.QA_BASE_URL != '' || secrets.QA_BASE_URL != '' }}
+    if: ${{ needs.ci.outputs.qa-configured == 'true' }}
     env:
       BASE_URL: ${{ vars.QA_BASE_URL || secrets.QA_BASE_URL }}
       TEST_USER_EMAIL: ${{ secrets.QA_TEST_USER_EMAIL }}
