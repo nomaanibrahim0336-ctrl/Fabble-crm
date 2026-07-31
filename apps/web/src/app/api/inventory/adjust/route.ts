@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     return apiError(400, "INVALID_BODY", "Request body must be JSON.");
   }
 
-  const { variant_id, location_id, delta, reason } = body;
+  const { variant_id, location_id, delta, reason, unit_cost } = body;
   if (typeof variant_id !== "string" || typeof location_id !== "string") {
     return apiError(400, "INVALID_BODY", "'variant_id' and 'location_id' are required.");
   }
@@ -50,6 +50,22 @@ export async function POST(request: Request) {
     );
   }
 
+  // A 'purchase' is a stock-in that drives the weighted-average cost: it must
+  // be a positive delta and carry a non-negative unit cost. Other reasons must
+  // not carry a unit cost (only purchases move the average).
+  let purchaseUnitCost: number | null = null;
+  if (reason === "purchase") {
+    if (delta <= 0) {
+      return apiError(400, "INVALID_BODY", "A purchase must add stock ('delta' must be positive).");
+    }
+    if (typeof unit_cost !== "number" || !Number.isFinite(unit_cost) || unit_cost < 0) {
+      return apiError(400, "INVALID_BODY", "A purchase requires a non-negative 'unit_cost'.");
+    }
+    purchaseUnitCost = unit_cost;
+  } else if (unit_cost !== undefined && unit_cost !== null) {
+    return apiError(400, "INVALID_BODY", "'unit_cost' is only accepted when reason is 'purchase'.");
+  }
+
   const supabase = createClient();
   const { data: level, error } = await supabase
     .rpc("adjust_inventory_level", {
@@ -59,6 +75,7 @@ export async function POST(request: Request) {
       p_reason: reason,
       p_reference_type: "manual",
       p_reference_id: null,
+      p_unit_cost: purchaseUnitCost,
     })
     .single<InventoryLevelRow>();
 

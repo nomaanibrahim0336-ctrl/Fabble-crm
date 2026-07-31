@@ -136,6 +136,39 @@ select pg_temp.expect('Mar COGS', public.pl_cogs('2026-03-01','2026-03-31'), 0);
 select pg_temp.expect('Mar order count', public.pl_order_count('2026-03-01','2026-03-31'), 0);
 
 \echo ''
+\echo '=== TEST 8: Returned order with NO refund_amount (production return path) ==='
+-- The app flips status to returned without necessarily setting refund_amount.
+-- Net revenue for such an order MUST still be 0 (goods came back), and gross
+-- sales still records the subtotal. Isolated in April so Feb totals stand.
+insert into public.orders (id, status, subtotal, discount, created_at)
+values ('00000000-0000-0000-0000-0000000000a4','returned',300,0,'2026-04-05');
+insert into public.order_items (order_id, variant_id, quantity, unit_price)
+values ('00000000-0000-0000-0000-0000000000a4','00000000-0000-0000-0000-000000000002',3,80);
+select pg_temp.expect('Apr net_revenue (returned, refund unset)',
+  (select net_revenue from public.pl_net_revenue('2026-04-01','2026-04-30')), 0);
+select pg_temp.expect('Apr gross_sales (subtotal still recorded)',
+  (select gross_sales from public.pl_net_revenue('2026-04-01','2026-04-30')), 300);
+select pg_temp.expect('Apr COGS (returned excluded)',
+  public.pl_cogs('2026-04-01','2026-04-30'), 0);
+
+\echo ''
+\echo '=== TEST 9: WAC via production adjust_inventory_level(purchase) path ==='
+-- Same trigger, driven through the atomic inventory-adjust RPC the UI uses.
+insert into public.variants (id, product_id, sku, price, cost)
+values ('00000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-0000000000a1','P009',60,20);
+-- Opening 10 @ 20, then 10 @ 30 -> avg 25.00, on-hand 20.
+select public.adjust_inventory_level('00000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-00000000000f',10,'purchase','manual',null,20.00);
+select public.adjust_inventory_level('00000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-00000000000f',10,'purchase','manual',null,30.00);
+select pg_temp.expect('T9 avg_cost via adjust path',
+  (select avg_cost from public.variants where id='00000000-0000-0000-0000-000000000009'), 25.00);
+select pg_temp.expect('T9 on-hand via adjust path',
+  (select available from public.inventory_levels where variant_id='00000000-0000-0000-0000-000000000009'), 20);
+-- A non-purchase movement with a unit cost must NOT move the average.
+select public.adjust_inventory_level('00000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-00000000000f',5,'correction');
+select pg_temp.expect('T9 avg_cost unchanged by correction',
+  (select avg_cost from public.variants where id='00000000-0000-0000-0000-000000000009'), 25.00);
+
+\echo ''
 \echo '████████████████████████████████████████████████'
 \echo '  ALL ASSERTIONS PASSED — suite is green'
 \echo '████████████████████████████████████████████████'

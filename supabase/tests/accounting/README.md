@@ -30,6 +30,8 @@ Last run: **24/24 assertions green.**
 | 5 | Marketing / overheads | Marketing total \$450; fixed overheads \$6,600 |
 | 6 | Month boundary | Jan 31 order excluded, Feb 1 order included in the February report |
 | 7 | Empty month | All figures 0, no division-by-zero on margins |
+| 8 | Return, refund unset | A `returned` order with `refund_amount=0` (the real production return path) still nets to \$0 revenue; subtotal stays in gross sales; excluded from COGS |
+| 9 | WAC via production path | `adjust_inventory_level(reason='purchase', unit_cost)` moves `avg_cost` (10@20 + 10@30 → 25.00); a non-purchase `correction` movement does not |
 
 ### February P&L rollup verified
 
@@ -61,6 +63,15 @@ Order count            2
 5. **No return/restock path** (Function F) — added `process_return()` which sets
    the refund, flips status, and restocks each line at its original cost without
    disturbing WAC.
+6. **`pl_net_revenue` counted returned orders as full revenue** unless
+   `refund_amount` was set — but the production return path flips status without
+   setting it. Returned/refunded orders now contribute \$0 by status, while
+   partial refunds on still-delivered orders net correctly via `refund_amount`.
+7. **WAC had no production input** — the inventory-adjust RPC carried no unit
+   cost and the reasons list had no `purchase`. Added a `purchase` reason and
+   threaded `unit_cost` through `adjust_inventory_level` (the existing atomic,
+   race-safe path) and the `/api/inventory/adjust` route + inventory UI, so
+   recording a stock-in purchase builds `avg_cost` → WAC-based COGS in the P&L.
 
 Verified out of scope (spec Section 2) and intentionally absent: balance sheet,
 cash flow, AR aging, multi-currency, bank reconciliation, VAT filing, FIFO/LIFO,

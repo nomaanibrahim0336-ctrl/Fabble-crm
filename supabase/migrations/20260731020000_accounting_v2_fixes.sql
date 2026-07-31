@@ -158,10 +158,18 @@ $$;
 
 -- ─── 5. Corrected P&L functions ──────────────────────────────────────────────
 
--- Step 1: Net Revenue = Σ(subtotal − discount − refund_amount).
--- Included: every order except cancelled / failed_attempt / soft-deleted.
--- Returned & refunded orders stay in but net out via refund_amount, so PARTIAL
--- refunds are handled correctly. Tax collected is never added.
+-- Step 1: Net Revenue.
+--   gross_sales      = Σ subtotal      (all counted orders, incl. returned)
+--   total_discounts  = Σ discount
+--   total_refunds    = Σ refund_amount
+--   net_revenue      = Σ per-order net, where:
+--       - returned / refunded orders contribute 0 (goods came back). This is
+--         robust to the production return path, which flips status without
+--         necessarily setting refund_amount — relying on refund_amount alone
+--         would let a returned order count as full revenue.
+--       - all other orders contribute subtotal − discount − refund_amount, so
+--         a PARTIAL refund on a still-delivered order is netted correctly.
+-- Excluded entirely: cancelled / failed_attempt / soft-deleted. Tax never added.
 create or replace function public.pl_net_revenue(p_from date, p_to date)
 returns table (
   gross_sales      numeric,
@@ -173,7 +181,10 @@ returns table (
     coalesce(sum(subtotal), 0),
     coalesce(sum(discount), 0),
     coalesce(sum(refund_amount), 0),
-    coalesce(sum(coalesce(subtotal,0) - coalesce(discount,0) - coalesce(refund_amount,0)), 0)
+    coalesce(sum(
+      case when status in ('returned', 'refunded') then 0
+           else coalesce(subtotal,0) - coalesce(discount,0) - coalesce(refund_amount,0)
+      end), 0)
   from public.orders
   where status not in ('cancelled', 'failed_attempt')
     and deleted_at is null
@@ -218,3 +229,55 @@ returns numeric language sql stable security definer as $$
     and o.created_at::date >= p_from
     and o.created_at::date <= p_to;
 $$;
+
+-- ─── 6. Thread unit_cost through the existing atomic inventory-adjust path ────
+-- So a stock-in recorded as reason='purchase' with a unit cost feeds the WAC
+-- trigger via the same race-safe, RLS-checked function the inventory UI already
+-- uses — no parallel purchase path. The old 6-arg signature is dropped in
+-- favour of a 7-arg version whose p_unit_cost defaults to null (all existing
+-- callers pass named args and keep working).
+drop function if exists public.adjust_inventory_level(uuid, uuid, int, text, text, uuid);
+
+create or replace function public.adjust_inventory_level(
+  p_variant_id uuid,
+  p_location_id uuid,
+  p_delta int,
+  p_reason text,
+  p_reference_type text default 'manual',
+  p_reference_id uuid default null,
+  p_unit_cost numeric default null
+)
+returns public.inventory_levels
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_level public.inventory_levels;
+begin
+  if not public.has_role(array['owner', 'manager']) then
+    raise exception 'insufficient_privilege' using errcode = '42501';
+  end if;
+
+  insert into public.inventory_levels (variant_id, location_id, available, committed)
+  values (p_variant_id, p_location_id, 0, 0)
+  on conflict (variant_id, location_id) do nothing;
+
+  update public.inventory_levels
+  set available = available + p_delta
+  where variant_id = p_variant_id and location_id = p_location_id
+  returning * into v_level;
+
+  insert into public.inventory_movements
+    (variant_id, location_id, delta, reason, reference_type, reference_id, unit_cost, user_id)
+  values
+    (p_variant_id, p_location_id, p_delta, p_reason, p_reference_type, p_reference_id, p_unit_cost, auth.uid());
+
+  return v_level;
+end;
+$$;
+
+comment on function public.adjust_inventory_level(uuid, uuid, int, text, text, uuid, numeric) is
+  'Atomically adjusts inventory_levels.available by delta and records the inventory_movements audit row (spec 6.4). For reason=purchase, p_unit_cost drives the weighted-average-cost trigger. owner/manager only.';
+
+grant execute on function public.adjust_inventory_level(uuid, uuid, int, text, text, uuid, numeric) to authenticated;

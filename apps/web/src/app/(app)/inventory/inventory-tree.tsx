@@ -165,6 +165,7 @@ export function InventoryTree({
   const [locationId, setLocationId] = React.useState("");
   const [delta, setDelta] = React.useState("");
   const [reason, setReason] = React.useState<InventoryMovementReason>("correction");
+  const [unitCost, setUnitCost] = React.useState("");
 
   const [pending, setPending] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -323,6 +324,7 @@ export function InventoryTree({
     setLocationId(locations.find((l) => l.is_default)?.id ?? locations[0]?.id ?? "");
     setDelta("");
     setReason("correction");
+    setUnitCost("");
     setFormError(null);
   }
 
@@ -338,6 +340,18 @@ export function InventoryTree({
       setFormError("Select a location.");
       return;
     }
+    let unitCostValue: number | undefined;
+    if (reason === "purchase") {
+      if (deltaValue <= 0) {
+        setFormError("A purchase adds stock — enter a positive quantity.");
+        return;
+      }
+      unitCostValue = Number(unitCost);
+      if (!Number.isFinite(unitCostValue) || unitCostValue < 0 || unitCost.trim() === "") {
+        setFormError("Enter the per-unit purchase cost (drives weighted-average cost).");
+        return;
+      }
+    }
     setPending(true);
     setFormError(null);
     const result = await postJson("/api/inventory/adjust", "POST", {
@@ -345,6 +359,7 @@ export function InventoryTree({
       location_id: locationId,
       delta: deltaValue,
       reason,
+      ...(unitCostValue !== undefined ? { unit_cost: unitCostValue } : {}),
     });
     setPending(false);
     if (!result.ok) {
@@ -792,6 +807,24 @@ export function InventoryTree({
                   ))}
                 </Select>
               </div>
+              {reason === "purchase" && (
+                <div className="space-y-2">
+                  <Label htmlFor="adjust-unit-cost">Purchase cost per unit (PKR)</Label>
+                  <Input
+                    id="adjust-unit-cost"
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={unitCost}
+                    onChange={(e) => setUnitCost(e.target.value)}
+                    placeholder="e.g. 18.00"
+                    required
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Updates this variant&apos;s weighted-average cost, which drives COGS in the P&amp;L.
+                  </p>
+                </div>
+              )}
               {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setAdjustTarget(null)} disabled={pending}>
