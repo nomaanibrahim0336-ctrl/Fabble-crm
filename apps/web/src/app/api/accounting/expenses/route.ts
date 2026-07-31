@@ -31,14 +31,13 @@ export async function GET(request: Request) {
     .select("*")
     .order("expense_date", { ascending: false })
     .order("created_at", { ascending: false })
-    .limit(limit)
-    .returns<Expense[]>();
+    .limit(limit);
 
   if (from) query = query.gte("expense_date", from);
   if (to) query = query.lte("expense_date", to);
   if (category) query = query.eq("category", category);
 
-  const { data, error } = await query;
+  const { data, error } = await query.returns<Expense[]>();
   if (error) {
     if (error.code === RELATION_DOES_NOT_EXIST) {
       return NextResponse.json({ expenses: [], migration_required: true });

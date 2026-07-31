@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { EXPENSE_CATEGORY_LABELS, type ProfitLossSummary } from "@fabble/shared";
+import { EXPENSE_CATEGORY_LABELS, MARKETING_CHANNEL_LABELS, type ProfitLossSummary } from "@fabble/shared";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 function currentMonthRange(): { from: string; to: string } {
   const now = new Date();
@@ -17,10 +17,26 @@ function fmt(n: number): string {
   return "PKR " + n.toLocaleString("en-PK", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 }
 
-function StatCard({ label, value, highlight }: { label: string; value: number; highlight?: "pos" | "neg" | "neutral" }) {
+function pct(n: number): string {
+  return n.toFixed(1) + "%";
+}
+
+function StatCard({
+  label,
+  value,
+  sub,
+  highlight,
+}: {
+  label: string;
+  value: number;
+  sub?: string;
+  highlight?: "pos" | "neg" | "neutral";
+}) {
   const color =
     highlight === "pos"
-      ? value >= 0 ? "text-green-600 dark:text-green-400" : "text-destructive"
+      ? value >= 0
+        ? "text-green-600 dark:text-green-400"
+        : "text-destructive"
       : highlight === "neg"
       ? "text-destructive"
       : "text-foreground";
@@ -29,8 +45,37 @@ function StatCard({ label, value, highlight }: { label: string; value: number; h
       <CardContent className="pt-5">
         <p className="text-xs text-muted-foreground">{label}</p>
         <p className={`mt-1 text-xl font-semibold tabular-nums ${color}`}>{fmt(value)}</p>
+        {sub ? <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p> : null}
       </CardContent>
     </Card>
+  );
+}
+
+type WaterfallRow = { label: string; value: number; indent?: boolean; separator?: boolean; bold?: boolean };
+
+function WaterfallTable({ rows }: { rows: WaterfallRow[] }) {
+  return (
+    <div className="space-y-1 text-sm">
+      {rows.map(({ label, value, indent, bold, separator }, i) => (
+        <div
+          key={i}
+          className={`flex items-center justify-between gap-2 py-1 ${separator ? "border-t border-border" : ""}`}
+        >
+          <span
+            className={`${indent ? "pl-4" : ""} ${bold ? "font-semibold text-foreground" : "text-muted-foreground"}`}
+          >
+            {label}
+          </span>
+          <span
+            className={`tabular-nums ${bold ? "font-semibold" : "font-medium"} ${
+              bold ? (value >= 0 ? "text-green-600 dark:text-green-400" : "text-destructive") : ""
+            }`}
+          >
+            {value < 0 ? `(${fmt(Math.abs(value))})` : fmt(value)}
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -64,6 +109,7 @@ export function PlSummary() {
 
   return (
     <div className="space-y-4">
+      {/* Date range */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2">
           <label className="text-sm font-medium text-muted-foreground" htmlFor="pl-from">From</label>
@@ -93,68 +139,96 @@ export function PlSummary() {
         <p className="text-sm text-muted-foreground">Loading summary…</p>
       ) : summary ? (
         <>
+          {/* Key metrics */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="Revenue (COD collected)" value={summary.revenue} />
-            <StatCard label="Cost of Goods (COGS)" value={summary.cogs} highlight="neg" />
-            <StatCard label="Gross Profit" value={summary.gross_profit} highlight="pos" />
-            <StatCard label="Net Profit" value={summary.net_profit} highlight="pos" />
+            <StatCard label="Net Revenue" value={summary.net_revenue} />
+            <StatCard label="Gross Profit" value={summary.gross_profit} sub={pct(summary.gross_margin_pct) + " margin"} highlight="pos" />
+            <StatCard label="Net Profit / Loss" value={summary.net_profit} sub={pct(summary.net_margin_pct) + " margin"} highlight="pos" />
+            <StatCard label="Avg Order Value" value={summary.average_order_value} sub={`${summary.order_count} orders`} highlight="neutral" />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* Full P&L waterfall */}
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm">Expenses by category</CardTitle>
-                <CardDescription className="text-xs">
-                  Total: {fmt(summary.total_expenses)} · {summary.order_count} delivered orders
-                </CardDescription>
+                <CardTitle className="text-sm">Profit & Loss Statement</CardTitle>
               </CardHeader>
               <CardContent>
-                {summary.expenses.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No expenses recorded for this period.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {summary.expenses.map((e) => (
-                      <div key={e.category} className="flex items-center justify-between gap-2 text-sm">
-                        <span className="text-muted-foreground">{EXPENSE_CATEGORY_LABELS[e.category]}</span>
-                        <span className="font-medium tabular-nums">{fmt(e.total)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <WaterfallTable
+                  rows={[
+                    { label: "Gross Sales", value: summary.gross_sales },
+                    { label: "− Discounts", value: -summary.total_discounts, indent: true },
+                    { label: "− Refunds", value: -summary.total_refunds, indent: true },
+                    { label: "Net Revenue", value: summary.net_revenue, bold: true, separator: true },
+                    { label: "− Cost of Goods (COGS)", value: -summary.cogs, indent: true },
+                    { label: "Gross Profit", value: summary.gross_profit, bold: true, separator: true },
+                    { label: "− Marketing Spend", value: -summary.total_marketing, indent: true },
+                    { label: "− Outbound Logistics", value: -summary.outbound_logistics, indent: true },
+                    { label: "− PPS / Payment Fees", value: -summary.pps_fees, indent: true },
+                    { label: "− Failed Delivery Costs", value: -summary.failed_delivery, indent: true },
+                    { label: "− Sales Commissions", value: -summary.commissions, indent: true },
+                    { label: "− Fixed Overheads", value: -summary.total_fixed_overheads, indent: true },
+                    { label: "Operating Profit", value: summary.operating_profit, bold: true, separator: true },
+                    { label: "− Tax Expense", value: -summary.tax_expense, indent: true },
+                    { label: "Net Profit / Loss", value: summary.net_profit, bold: true, separator: true },
+                  ]}
+                />
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm">Period breakdown</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2 text-sm">
-                  {[
-                    { label: "Revenue", value: summary.revenue },
-                    { label: "− Cost of Goods", value: -summary.cogs },
-                    { label: "= Gross Profit", value: summary.gross_profit },
-                    { label: "− Total Expenses", value: -summary.total_expenses },
-                    { label: "= Net Profit / Loss", value: summary.net_profit },
-                  ].map(({ label, value }) => (
-                    <div key={label} className="flex items-center justify-between gap-2">
-                      <span className={label.startsWith("=") ? "font-semibold text-foreground" : "text-muted-foreground"}>
-                        {label}
-                      </span>
-                      <span
-                        className={`tabular-nums font-medium ${
-                          label.startsWith("=")
-                            ? value >= 0 ? "text-green-600 dark:text-green-400" : "text-destructive"
-                            : value < 0 ? "text-destructive" : ""
-                        }`}
-                      >
-                        {fmt(Math.abs(value))}
-                      </span>
+            <div className="space-y-4">
+              {/* Marketing by channel */}
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm">Marketing by Channel</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {summary.marketing_by_channel.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No marketing spend this period.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {summary.marketing_by_channel.map((r) => (
+                        <div key={r.channel} className="flex items-center justify-between gap-2 text-sm">
+                          <span className="text-muted-foreground">
+                            {MARKETING_CHANNEL_LABELS[r.channel]}
+                          </span>
+                          <span className="font-medium tabular-nums">{fmt(r.total)}</span>
+                        </div>
+                      ))}
+                      <div className="flex items-center justify-between gap-2 border-t border-border pt-2 text-sm font-semibold">
+                        <span>Total</span>
+                        <span className="tabular-nums">{fmt(summary.total_marketing)}</span>
+                      </div>
                     </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Fixed overheads by category */}
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm">Fixed Overheads by Category</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {summary.fixed_overheads.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No overhead expenses this period.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {summary.fixed_overheads.map((r) => (
+                        <div key={r.category} className="flex items-center justify-between gap-2 text-sm">
+                          <span className="text-muted-foreground">{EXPENSE_CATEGORY_LABELS[r.category]}</span>
+                          <span className="font-medium tabular-nums">{fmt(r.total)}</span>
+                        </div>
+                      ))}
+                      <div className="flex items-center justify-between gap-2 border-t border-border pt-2 text-sm font-semibold">
+                        <span>Total</span>
+                        <span className="tabular-nums">{fmt(summary.total_fixed_overheads)}</span>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </div>
         </>
       ) : null}
