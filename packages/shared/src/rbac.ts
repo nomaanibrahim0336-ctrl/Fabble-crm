@@ -45,6 +45,8 @@ export const CAPABILITIES = [
    *  the same capability as viewing a single record on-screen let the
    *  lowest-trust role (`viewer`) bulk-download the entire customer list. */
   "data.export",
+  /** Create/edit/delete expense entries and view P&L. */
+  "accounting.edit",
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -65,6 +67,7 @@ const CAPABILITY_MATRIX: Record<Capability, readonly Role[]> = {
   "cod.settle": ["owner", "manager"],
   "team.manage": ["owner"],
   "data.export": ["owner", "manager"],
+  "accounting.edit": ["owner", "manager"],
 };
 
 /** True when `role` is allowed to perform `capability`. */

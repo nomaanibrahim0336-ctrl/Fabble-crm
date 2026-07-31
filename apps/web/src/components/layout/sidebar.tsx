@@ -9,6 +9,7 @@ import {
   CaretRightIcon,
   ChatCircleDotsIcon,
   CubeIcon,
+  CurrencyDollarIcon,
   GearSixIcon,
   MegaphoneSimpleIcon,
   ShoppingCartSimpleIcon,
@@ -59,6 +60,7 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/courier", label: "Courier", icon: TruckIcon },
       { href: "/automations", label: "Automations", icon: ArrowsClockwiseIcon },
+      { href: "/accounting", label: "Accounting", icon: CurrencyDollarIcon },
     ],
   },
 ];
