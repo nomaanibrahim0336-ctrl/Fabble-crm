@@ -27,15 +27,21 @@ import {
 } from "./dashboard-charts-lazy";
 import {
   buildDailySeries,
+  buildDeliveredNetRevenueSeries,
   buildFunnel,
+  buildPlacedChannelSeries,
   buildSpendRevenue,
   formatCurrency,
   generateInsights,
+  inclusiveDaySpan,
+  isMonthlyComparisonRange,
   resolveDateRange,
   resolvePreviousComparisonRange,
   resolveTrendGranularity,
-  isMonthlyComparisonRange,
-  inclusiveDaySpan,
+  summarizeDeliveredSales,
+  summarizePlacedChannelSales,
+  deliveredOrderNetRevenue,
+  normalizeNestedOrder,
 } from "./dashboard-data";
 import { DashboardInsightsStrip } from "./dashboard-insights";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
@@ -162,12 +168,14 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     getCurrentProfile(),
     supabase
       .from("orders")
-      .select("id, status, total, created_at")
+      .select("id, status, total, subtotal, discount, refund_amount, channel, created_at")
       .gte("created_at", fromISO)
       .lt("created_at", toISO),
     supabase
       .from("shipments")
-      .select("order_id, cod_amount, delivered_at, courier")
+      .select(
+        "order_id, cod_amount, delivered_at, courier, orders(status, subtotal, discount, refund_amount, channel)",
+      )
       .eq("status", "delivered")
       .gte("delivered_at", fromISO)
       .lt("delivered_at", toISO),
@@ -216,12 +224,14 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     supabase.from("shipments").select("courier, cod_amount").eq("status", "delivered").eq("cod_settled", false),
     supabase
       .from("orders")
-      .select("id, status, total, created_at")
+      .select("id, status, total, subtotal, discount, refund_amount, channel, created_at")
       .gte("created_at", prevFromISO)
       .lt("created_at", prevToISO),
     supabase
       .from("shipments")
-      .select("cod_amount, delivered_at")
+      .select(
+        "order_id, cod_amount, delivered_at, orders(status, subtotal, discount, refund_amount, channel)",
+      )
       .eq("status", "delivered")
       .gte("delivered_at", prevFromISO)
       .lt("delivered_at", prevToISO),
@@ -234,20 +244,27 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   ]);
 
   const orders = rangeOrders ?? [];
+  const prevOrdersArr = prevOrders ?? [];
   const totalOrders = orders.length;
   const deliveredCount = orders.filter((o) => o.status === "delivered").length;
   const returnedCount = orders.filter((o) => ["returning", "returned", "refunded"].includes(o.status)).length;
   const deliveredPct = totalOrders > 0 ? (deliveredCount / totalOrders) * 100 : 0;
   const returnPct = totalOrders > 0 ? (returnedCount / totalOrders) * 100 : 0;
 
-  const revenueDelivered = (deliveredShipments ?? []).reduce((sum, s) => sum + (s.cod_amount ?? 0), 0);
+  const deliveredShipmentRows = (deliveredShipments ?? []).map(normalizeNestedOrder);
+  const prevDeliveredShipmentRows = (prevDeliveredShipments ?? []).map(normalizeNestedOrder);
+
+  const deliveredSales = summarizeDeliveredSales(deliveredShipmentRows);
+  const prevDeliveredSales = summarizeDeliveredSales(prevDeliveredShipmentRows);
+  const shopifyPlaced = summarizePlacedChannelSales(orders, "shopify");
+  const prevShopifyPlaced = summarizePlacedChannelSales(prevOrdersArr, "shopify");
+
+  const revenueDelivered = deliveredSales.netRevenue;
   const adSpend = (adInsights ?? []).reduce((sum, row) => sum + (row.spend ?? 0), 0);
   const trueRoas = adSpend > 0 ? revenueDelivered / adSpend : null;
 
-  // Previous-period equivalents for the trend pills.
-  const prevOrdersArr = prevOrders ?? [];
   const prevTotalOrders = prevOrdersArr.length;
-  const prevRevenue = (prevDeliveredShipments ?? []).reduce((sum, s) => sum + (s.cod_amount ?? 0), 0);
+  const prevRevenue = prevDeliveredSales.netRevenue;
   const prevAdSpend = (prevAdInsights ?? []).reduce((sum, row) => sum + (row.spend ?? 0), 0);
   const prevTrueRoas = prevAdSpend > 0 ? prevRevenue / prevAdSpend : null;
 
@@ -258,17 +275,13 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     ...point,
     previousOrders: previousOrdersSeries[index]?.orders ?? 0,
   }));
-  const deliveredRevenueBase = buildDailySeries(
-    (deliveredShipments ?? [])
-      .filter((shipment) => shipment.delivered_at)
-      .map((shipment) => ({ created_at: shipment.delivered_at!, total: shipment.cod_amount })),
+  const deliveredRevenueBase = buildDeliveredNetRevenueSeries(
+    deliveredShipmentRows,
     granularity,
     resolvedRange,
   );
-  const previousRevenueSeries = buildDailySeries(
-    (prevDeliveredShipments ?? [])
-      .filter((shipment) => shipment.delivered_at)
-      .map((shipment) => ({ created_at: shipment.delivered_at!, total: shipment.cod_amount })),
+  const previousRevenueSeries = buildDeliveredNetRevenueSeries(
+    prevDeliveredShipmentRows,
     granularity,
     previousRange,
   );
@@ -277,7 +290,17 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     previousRevenue: previousRevenueSeries[index]?.revenue ?? 0,
   }));
   const funnel = buildFunnel(orders);
-  const spendRevenue = buildSpendRevenue(adInsights ?? [], deliveredShipments ?? [], resolvedRange, granularity);
+  const spendRevenue = buildSpendRevenue(
+    adInsights ?? [],
+    deliveredShipmentRows
+      .filter((s) => s.delivered_at && s.orders)
+      .map((s) => ({
+        delivered_at: s.delivered_at!,
+        revenue: deliveredOrderNetRevenue(s.orders!),
+      })),
+    resolvedRange,
+    granularity,
+  );
   const messageByDate = new Map<string, { inbound: number; outbound: number }>();
   for (const message of rangeMessages ?? []) {
     if (!message.sent_at) continue;
@@ -291,8 +314,8 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     date: point.date,
     ...(messageByDate.get(point.date) ?? { inbound: 0, outbound: 0 }),
   }));
-  const grossOrderValue = orders.reduce((sum, order) => sum + (order.total ?? 0), 0);
-  const averageOrderValue = totalOrders > 0 ? grossOrderValue / totalOrders : 0;
+
+  const shopifyPlacedSeries = buildPlacedChannelSeries(orders, "shopify", granularity, resolvedRange);
 
   const productById = new Map((products ?? []).map((p) => [p.id, p]));
   const variantById = new Map((variants ?? []).map((v) => [v.id, v]));
@@ -317,16 +340,39 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     unsettledByCourier.set(shipment.courier, (unsettledByCourier.get(shipment.courier) ?? 0) + (shipment.cod_amount ?? 0));
   }
 
+  const deliveredAverageOrderValue =
+    deliveredSales.orderCount > 0 ? revenueDelivered / deliveredSales.orderCount : 0;
+
   const kpis: Kpi[] = [
-    // Sales
+    // Sales — delivered = final cash; Shopify placed = reference
     {
-      label: "Revenue (delivered)",
+      label: "Net sales (delivered)",
       value: formatCurrency(revenueDelivered),
       icon: "money-bag",
       href: "/orders?status=delivered",
       accent: "sales",
+      scope: "Final sales",
       trend: computeTrend(revenueDelivered, prevRevenue, { goodWhenUp: true }),
       spark: deliveredRevenueSeries.map((point) => point.revenue),
+    },
+    {
+      label: "Delivered discounts",
+      value: formatCurrency(deliveredSales.discounts),
+      icon: "coins",
+      href: "/orders?status=delivered",
+      accent: "sales",
+      scope: "On delivered",
+      trend: computeTrend(deliveredSales.discounts, prevDeliveredSales.discounts, { goodWhenUp: false }),
+    },
+    {
+      label: "Shopify sales (placed)",
+      value: formatCurrency(shopifyPlaced.grossSubtotal),
+      icon: "chart",
+      href: "/orders?channel=shopify",
+      accent: "sales",
+      scope: "Shopify ref",
+      trend: computeTrend(shopifyPlaced.grossSubtotal, prevShopifyPlaced.grossSubtotal, { goodWhenUp: true }),
+      spark: shopifyPlacedSeries.map((point) => point.revenue),
     },
     {
       label: "Orders",
@@ -339,11 +385,14 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     },
     {
       label: "Average order value",
-      value: formatCurrency(averageOrderValue),
+      value: formatCurrency(deliveredAverageOrderValue),
       icon: "chart",
-      href: "/orders",
+      href: "/orders?status=delivered",
       accent: "sales",
-      spark: dailySeries.map((point) => (point.orders > 0 ? point.revenue / point.orders : 0)),
+      scope: "Delivered",
+      spark: deliveredRevenueSeries.map((point) =>
+        point.orders > 0 ? point.revenue / point.orders : 0,
+      ),
     },
     // Fulfilment
     {
@@ -417,12 +466,12 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   const performanceCards: PerformanceCardEntry[] = [
     {
       id: "delivered-revenue",
-      label: "Delivered revenue trend",
+      label: "Delivered net sales trend",
       description: chartTrendDescription,
       accent: "sales",
       mark: "Revenue",
       icon: "money-bag",
-      watermark: "COD",
+      watermark: "SALES",
       span: "normal",
       badge: (
         <Badge variant="secondary" className="text-[10px] font-semibold uppercase tracking-wide">
@@ -447,7 +496,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     {
       id: "marketing-efficiency",
       label: "Marketing efficiency",
-      description: "Campaign spend against delivered COD revenue",
+      description: "Campaign spend against delivered net sales",
       accent: "marketing",
       mark: "Ads",
       icon: "megaphone",

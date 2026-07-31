@@ -1,6 +1,6 @@
 export const KPI_HIDDEN_KEY = "fabble.dashboard.hiddenKpis";
 export const KPI_HERO_KEY = "fabble.dashboard.kpiHero";
-export const DEFAULT_KPI_HERO_ID = "Revenue (delivered)";
+export const DEFAULT_KPI_HERO_ID = "Net sales (delivered)";
 
 export const PERF_HIDDEN_KEY = "fabble.dashboard.hiddenPerformance";
 export const SPOTLIGHT_KEY = "fabble.dashboard.performanceSpotlight";

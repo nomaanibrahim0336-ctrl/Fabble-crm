@@ -3,10 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildDailySeries,
   buildSpendRevenue,
+  deliveredOrderNetRevenue,
   generateInsights,
   resolveDateRange,
   resolvePreviousComparisonRange,
   resolveTrendGranularity,
+  summarizeDeliveredSales,
+  summarizePlacedChannelSales,
 } from "./dashboard-data";
 
 describe("resolveDateRange", () => {
@@ -89,7 +92,7 @@ describe("dashboard series", () => {
   it("zero-fills spend and delivered revenue independently", () => {
     const series = buildSpendRevenue(
       [{ date: "2026-07-20", spend: 100 }],
-      [{ delivered_at: "2026-07-21T10:00:00.000Z", cod_amount: 900 }],
+      [{ delivered_at: "2026-07-21T10:00:00.000Z", revenue: 900 }],
       { fromDate: "2026-07-20", toDate: "2026-07-22" },
     );
     expect(series).toEqual([
@@ -97,6 +100,76 @@ describe("dashboard series", () => {
       { date: "2026-07-21", spend: 0, revenue: 900 },
       { date: "2026-07-22", spend: 0, revenue: 0 },
     ]);
+  });
+});
+
+describe("delivered sales KPIs", () => {
+  it("sums net revenue and discounts only for delivered cohort rows", () => {
+    const summary = summarizeDeliveredSales([
+      {
+        order_id: "a",
+        orders: { status: "delivered", subtotal: 1000, discount: 100, refund_amount: 0 },
+      },
+      {
+        order_id: "b",
+        orders: { status: "returned", subtotal: 500, discount: 50, refund_amount: 500 },
+      },
+    ]);
+    expect(summary).toEqual({
+      grossSubtotal: 1500,
+      discounts: 150,
+      refunds: 500,
+      netRevenue: 900,
+      orderCount: 1,
+    });
+  });
+
+  it("dedupes multiple shipment rows for the same order", () => {
+    const order = { status: "delivered", subtotal: 800, discount: 80, refund_amount: 0 };
+    const summary = summarizeDeliveredSales([
+      { order_id: "x", orders: order },
+      { order_id: "x", orders: order },
+    ]);
+    expect(summary.netRevenue).toBe(720);
+    expect(summary.orderCount).toBe(1);
+  });
+
+  it("treats returned and refunded orders as zero net revenue", () => {
+    expect(
+      deliveredOrderNetRevenue({
+        status: "returned",
+        subtotal: 1000,
+        discount: 0,
+        refund_amount: 0,
+      }),
+    ).toBe(0);
+    expect(
+      deliveredOrderNetRevenue({
+        status: "delivered",
+        subtotal: 1000,
+        discount: 100,
+        refund_amount: 200,
+      }),
+    ).toBe(700);
+  });
+});
+
+describe("placed channel sales KPIs", () => {
+  it("filters Shopify placed orders by channel and excludes cancelled", () => {
+    const summary = summarizePlacedChannelSales(
+      [
+        { status: "confirmed", subtotal: 2000, discount: 200, channel: "shopify" },
+        { status: "cancelled", subtotal: 500, discount: 0, channel: "shopify" },
+        { status: "confirmed", subtotal: 300, discount: 0, channel: "manual" },
+      ],
+      "shopify",
+    );
+    expect(summary).toEqual({
+      grossSubtotal: 2000,
+      discounts: 200,
+      netBeforeRefunds: 1800,
+      orderCount: 1,
+    });
   });
 });
 
