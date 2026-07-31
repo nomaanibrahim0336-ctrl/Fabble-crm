@@ -1,13 +1,10 @@
 import { can } from "@fabble/shared";
+import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { getCurrentProfile } from "@/lib/auth";
-import { redirect } from "next/navigation";
 
-import { PlSummary } from "./pl-summary";
-import { ExpensesTable } from "./expenses-table";
-import { MarketingSpendTable } from "./marketing-spend-table";
-import { FailedDeliveryTable } from "./failed-delivery-table";
+import { AccountingClient } from "./accounting-client";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Accounting" };
@@ -24,10 +21,7 @@ export default async function AccountingPage() {
         title="Accounting"
         description="Profit & Loss statement, expenses, marketing spend, and failed delivery costs."
       />
-      <PlSummary />
-      <ExpensesTable canEdit={canEdit} />
-      <MarketingSpendTable canEdit={canEdit} />
-      <FailedDeliveryTable canEdit={canEdit} />
+      <AccountingClient canEdit={canEdit} />
     </div>
   );
 }

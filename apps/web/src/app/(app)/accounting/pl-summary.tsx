@@ -79,7 +79,33 @@ function WaterfallTable({ rows }: { rows: WaterfallRow[] }) {
   );
 }
 
-export function PlSummary() {
+type DateRange = { from: string; to: string };
+
+function lastMonthRange(): DateRange {
+  const now = new Date();
+  const y = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
+  const m = now.getMonth() === 0 ? 12 : now.getMonth();
+  const last = new Date(y, m, 0).getDate();
+  return { from: `${y}-${String(m).padStart(2, "0")}-01`, to: `${y}-${String(m).padStart(2, "0")}-${String(last).padStart(2, "0")}` };
+}
+
+function last30DaysRange(): DateRange {
+  const to = new Date();
+  const from = new Date(to);
+  from.setDate(from.getDate() - 29);
+  return {
+    from: from.toISOString().slice(0, 10),
+    to: to.toISOString().slice(0, 10),
+  };
+}
+
+const DATE_PRESETS: { label: string; range: () => DateRange }[] = [
+  { label: "This month", range: currentMonthRange },
+  { label: "Last month", range: lastMonthRange },
+  { label: "Last 30 days", range: last30DaysRange },
+];
+
+export function PlSummary({ refreshKey = 0 }: { refreshKey?: number }) {
   const [range, setRange] = useState(currentMonthRange);
   const [summary, setSummary] = useState<ProfitLossSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -105,13 +131,23 @@ export function PlSummary() {
 
   useEffect(() => {
     void load(range.from, range.to);
-  }, [load, range]);
+  }, [load, range, refreshKey]);
 
   return (
     <div className="space-y-4">
-      {/* Date range */}
+      {/* Date range + presets */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2">
+        {DATE_PRESETS.map(({ label, range: makeRange }) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => setRange(makeRange())}
+            className="h-9 rounded-lg border border-border bg-card px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            {label}
+          </button>
+        ))}
+        <div className="ml-2 flex items-center gap-2">
           <label className="text-sm font-medium text-muted-foreground" htmlFor="pl-from">From</label>
           <input
             id="pl-from"

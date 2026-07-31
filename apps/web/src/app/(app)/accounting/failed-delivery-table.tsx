@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 interface Props {
   canEdit: boolean;
+  onMutated?: () => void;
 }
 
 interface FailedDeliveryCostWithOrder extends FailedDeliveryCost {
@@ -173,7 +174,7 @@ function FailedDeliveryDialog({
   );
 }
 
-export function FailedDeliveryTable({ canEdit }: Props) {
+export function FailedDeliveryTable({ canEdit, onMutated }: Props) {
   const router = useRouter();
   const [items, setItems] = useState<FailedDeliveryCostWithOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -204,6 +205,7 @@ export function FailedDeliveryTable({ canEdit }: Props) {
     setAdding(false);
     setEditing(null);
     void load();
+    onMutated?.();
     router.refresh();
   }
 
@@ -213,6 +215,7 @@ export function FailedDeliveryTable({ canEdit }: Props) {
       try {
         await fetch(`/api/accounting/failed-delivery/${id}`, { method: "DELETE" });
         void load();
+        onMutated?.();
         router.refresh();
       } finally {
         setDeletingId(null);

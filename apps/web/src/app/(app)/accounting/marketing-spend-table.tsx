@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 interface Props {
   canEdit: boolean;
+  onMutated?: () => void;
 }
 
 function fmt(n: number) {
@@ -164,7 +165,7 @@ function SpendDialog({
   );
 }
 
-export function MarketingSpendTable({ canEdit }: Props) {
+export function MarketingSpendTable({ canEdit, onMutated }: Props) {
   const router = useRouter();
   const [items, setItems] = useState<MarketingSpend[]>([]);
   const [loading, setLoading] = useState(true);
@@ -195,6 +196,7 @@ export function MarketingSpendTable({ canEdit }: Props) {
     setAdding(false);
     setEditing(null);
     void load();
+    onMutated?.();
     router.refresh();
   }
 
@@ -204,6 +206,7 @@ export function MarketingSpendTable({ canEdit }: Props) {
       try {
         await fetch(`/api/accounting/marketing-spend/${id}`, { method: "DELETE" });
         void load();
+        onMutated?.();
         router.refresh();
       } finally {
         setDeletingId(null);
