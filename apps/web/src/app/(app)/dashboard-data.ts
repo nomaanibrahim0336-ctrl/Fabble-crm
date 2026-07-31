@@ -277,10 +277,111 @@ export function buildFunnel(orders: { status: OrderStatus }[]): FunnelPoint[] {
   }));
 }
 
-/** Daily ad spend vs delivered revenue (from shipment COD amounts on `delivered_at`), spec 6.1. */
+/** Order financial slice for sales KPIs (matches accounting P&L fields). */
+export interface OrderSalesAmounts {
+  status: string;
+  subtotal: number | null;
+  discount: number | null;
+  refund_amount?: number | null;
+  channel?: string | null;
+}
+
+export interface DeliveredSalesSummary {
+  grossSubtotal: number;
+  discounts: number;
+  refunds: number;
+  netRevenue: number;
+  orderCount: number;
+}
+
+export interface PlacedChannelSalesSummary {
+  grossSubtotal: number;
+  discounts: number;
+  netBeforeRefunds: number;
+  orderCount: number;
+}
+
+/** Supabase may return a nested `orders` row as an object or a one-element array. */
+export function normalizeNestedOrder<T extends { orders: OrderSalesAmounts | OrderSalesAmounts[] | null }>(
+  row: T,
+): Omit<T, "orders"> & { orders: OrderSalesAmounts | null } {
+  const orders = Array.isArray(row.orders) ? (row.orders[0] ?? null) : row.orders;
+  return { ...row, orders };
+}
+
+const EXCLUDED_PLACED_STATUSES = new Set(["cancelled"]);
+
+/** Net recognizable revenue for one delivered order (returned/refunded => 0). */
+export function deliveredOrderNetRevenue(order: OrderSalesAmounts): number {
+  if (order.status === "returned" || order.status === "refunded") return 0;
+  if (order.status === "cancelled" || order.status === "failed_attempt") return 0;
+  const subtotal = order.subtotal ?? 0;
+  const discount = order.discount ?? 0;
+  const refund = order.refund_amount ?? 0;
+  return Math.max(0, subtotal - discount - refund);
+}
+
+/**
+ * Delivered-parcel sales for a period: gross subtotal, discounts, refunds, and
+ * net revenue — only orders that were delivered in the range.
+ */
+export function summarizeDeliveredSales(
+  rows: Array<{ order_id: string; orders: OrderSalesAmounts | null }>,
+): DeliveredSalesSummary {
+  const seen = new Set<string>();
+  let grossSubtotal = 0;
+  let discounts = 0;
+  let refunds = 0;
+  let netRevenue = 0;
+  let orderCount = 0;
+
+  for (const row of rows) {
+    const order = row.orders;
+    if (!order || seen.has(row.order_id)) continue;
+    seen.add(row.order_id);
+    if (order.status === "cancelled" || order.status === "failed_attempt") continue;
+
+    grossSubtotal += order.subtotal ?? 0;
+    discounts += order.discount ?? 0;
+    refunds += order.refund_amount ?? 0;
+    netRevenue += deliveredOrderNetRevenue(order);
+    if (order.status !== "returned" && order.status !== "refunded") {
+      orderCount += 1;
+    }
+  }
+
+  return { grossSubtotal, discounts, refunds, netRevenue, orderCount };
+}
+
+/** Shopify-style placed sales by order date (reference — payment may not be received yet). */
+export function summarizePlacedChannelSales(
+  orders: OrderSalesAmounts[],
+  channel: string,
+): PlacedChannelSalesSummary {
+  let grossSubtotal = 0;
+  let discounts = 0;
+  let orderCount = 0;
+
+  for (const order of orders) {
+    if (order.channel !== channel) continue;
+    if (EXCLUDED_PLACED_STATUSES.has(order.status)) continue;
+    grossSubtotal += order.subtotal ?? 0;
+    discounts += order.discount ?? 0;
+    orderCount += 1;
+  }
+
+  return {
+    grossSubtotal,
+    discounts,
+    netBeforeRefunds: Math.max(0, grossSubtotal - discounts),
+    orderCount,
+  };
+}
+
+/** Daily ad spend vs delivered net revenue on `delivered_at`. */
 export function buildSpendRevenue(
   spend: { date: string; spend: number | null }[],
-  delivered: { delivered_at: string; cod_amount: number | null }[],
+  delivered: { delivered_at: string; revenue: number | null }[],
   range?: Pick<DateRange, "fromDate" | "toDate">,
   granularity: DashboardGranularity = "day",
 ): SpendRevenuePoint[] {
@@ -295,7 +396,7 @@ export function buildSpendRevenue(
     if (!row.delivered_at) continue;
     const date = bucketKey(row.delivered_at, granularity);
     const entry = byDate.get(date) ?? { spend: 0, revenue: 0 };
-    entry.revenue += row.cod_amount ?? 0;
+    entry.revenue += row.revenue ?? 0;
     byDate.set(date, entry);
   }
   if (range) {
@@ -306,6 +407,38 @@ export function buildSpendRevenue(
   return Array.from(byDate.entries())
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, { spend: s, revenue }]) => ({ date, spend: s, revenue }));
+}
+
+/** Placed sales by order date for a channel (e.g. Shopify reference KPI sparkline). */
+export function buildPlacedChannelSeries(
+  orders: Array<OrderSalesAmounts & { created_at: string }>,
+  channel: string,
+  granularity: DashboardGranularity,
+  range: Pick<DateRange, "fromDate" | "toDate">,
+): DailySeriesPoint[] {
+  const rows = orders
+    .filter((o) => o.channel === channel && !EXCLUDED_PLACED_STATUSES.has(o.status))
+    .map((o) => ({ created_at: o.created_at, total: o.subtotal ?? 0 }));
+  return buildDailySeries(rows, granularity, range);
+}
+
+/** Sparkline / chart points for net delivered revenue by delivery date. */
+export function buildDeliveredNetRevenueSeries(
+  rows: Array<{ order_id: string; delivered_at: string | null; orders: OrderSalesAmounts | null }>,
+  granularity: DashboardGranularity,
+  range: Pick<DateRange, "fromDate" | "toDate">,
+): DailySeriesPoint[] {
+  const seen = new Set<string>();
+  const points: { created_at: string; total: number | null }[] = [];
+  for (const row of rows) {
+    if (!row.delivered_at || !row.orders || seen.has(row.order_id)) continue;
+    seen.add(row.order_id);
+    points.push({
+      created_at: row.delivered_at,
+      total: deliveredOrderNetRevenue(row.orders),
+    });
+  }
+  return buildDailySeries(points, granularity, range);
 }
 
 export function formatCurrency(value: number): string {
