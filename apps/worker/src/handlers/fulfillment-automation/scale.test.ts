@@ -331,9 +331,7 @@ async function runInBatches<T>(items: T[], concurrency: number, fn: (item: T) =>
   const workers: Promise<void>[] = [];
   for (let w = 0; w < concurrency; w++) {
     workers.push((async () => {
-      while (true) {
-        const i = cursor++;
-        if (i >= items.length) return;
+      for (let i = cursor++; i < items.length; i = cursor++) {
         // eslint-disable-next-line security/detect-object-injection
         await fn(items[i]!);
       }
