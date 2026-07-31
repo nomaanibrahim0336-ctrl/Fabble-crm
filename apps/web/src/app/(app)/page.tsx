@@ -45,7 +45,7 @@ import {
 } from "./dashboard-data";
 import { DashboardInsightsStrip } from "./dashboard-insights";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
-import { DASHBOARD_KPI_TILE_CARD_CLASS, DASHBOARD_TILE_CARD_CLASS } from "./dashboard-tile-grid";
+import { DASHBOARD_KPI_TILE_CARD_CLASS } from "./dashboard-tile-grid";
 import { DashboardTopFeaturedRow } from "./dashboard-top-featured-row";
 import {
   CustomizablePerformanceGrid,
