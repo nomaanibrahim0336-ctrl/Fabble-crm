@@ -25,13 +25,13 @@
 --      at all -- it still carried an explicit `anon=X` grant and an unpinned
 --      search_path.
 --
--- `authenticated` is revoked too. Signups self-provision a `viewer` profile via
--- handle_new_user(), so "authenticated" is not equivalent to "staff", and a
--- direct RPC call would sidestep the requireRole("view") gate on the API route.
--- The only legitimate caller is GET /api/accounting/summary, which is moved to
--- the service-role admin client in the same change -- matching how every other
--- accounting route (expenses, marketing-spend, failed-delivery) already talks
--- to the database.
+-- SCOPE: this migration revokes PUBLIC and anon only. It is safe to apply ahead
+-- of any deploy, because the currently released build reaches these functions
+-- with the user's session (the `authenticated` role), which keeps its grant
+-- here. Revoking `authenticated` as well is deploy-coupled and therefore split
+-- out into 20260731150000_accounting_rpc_revoke_authenticated_execute.sql,
+-- which must land together with the admin-client change to
+-- GET /api/accounting/summary.
 -- =============================================================================
 
 -- pl_order_delivered_at was missed by the earlier hardening pass entirely.
@@ -55,12 +55,13 @@ begin
     'pl_order_delivered_at(uuid)'
   ]
   loop
-    -- Revoking PUBLIC is the operative statement: anon and authenticated
-    -- inherit EXECUTE through it, so revoking them individually is not enough.
+    -- Revoking PUBLIC is the operative statement: anon inherits EXECUTE
+    -- through it, so revoking anon on its own is not enough.
     execute format('revoke execute on function public.%s from public', fn);
     execute format('revoke execute on function public.%s from anon', fn);
-    execute format('revoke execute on function public.%s from authenticated', fn);
     execute format('grant execute on function public.%s to service_role', fn);
+    -- Held until the admin-client deploy; see 20260731150000.
+    execute format('grant execute on function public.%s to authenticated', fn);
   end loop;
 end
 $$;
