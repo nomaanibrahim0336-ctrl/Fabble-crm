@@ -169,13 +169,15 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     supabase
       .from("orders")
       .select("id, status, total, subtotal, discount, refund_amount, channel, created_at")
+      .is("deleted_at", null)
       .gte("created_at", fromISO)
       .lt("created_at", toISO),
     supabase
       .from("shipments")
       .select(
-        "order_id, cod_amount, delivered_at, courier, orders(status, subtotal, discount, refund_amount, channel)",
+        "order_id, cod_amount, delivered_at, courier, orders!inner(status, subtotal, discount, refund_amount, channel)",
       )
+      .is("orders.deleted_at", null)
       .eq("status", "delivered")
       .gte("delivered_at", fromISO)
       .lt("delivered_at", toISO),
@@ -185,18 +187,28 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       .eq("level", "campaign")
       .gte("date", fromDate)
       .lte("date", toDate),
-    supabase.from("orders").select("id", { count: "exact", head: true }).in("status", PENDING_CONFIRMATION_STATUSES),
-    supabase.from("orders").select("id", { count: "exact", head: true }).in("status", IN_TRANSIT_STATUSES),
+    supabase
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .is("deleted_at", null)
+      .in("status", PENDING_CONFIRMATION_STATUSES),
+    supabase
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .is("deleted_at", null)
+      .in("status", IN_TRANSIT_STATUSES),
     supabase
       .from("orders")
       .select("id, order_number, shipping_name, created_at, status")
+      .is("deleted_at", null)
       .in("status", PENDING_CONFIRMATION_STATUSES)
       .lt("created_at", twelveHoursAgo)
       .order("created_at", { ascending: true })
       .limit(10),
     supabase
       .from("shipments")
-      .select("order_id, courier, cn_number, updated_at, orders(order_number, shipping_name, shipping_city)")
+      .select("order_id, courier, cn_number, updated_at, orders!inner(order_number, shipping_name, shipping_city)")
+      .is("orders.deleted_at", null)
       .eq("status", "failed_attempt")
       .order("updated_at", { ascending: false })
       .limit(10),
@@ -225,13 +237,15 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     supabase
       .from("orders")
       .select("id, status, total, subtotal, discount, refund_amount, channel, created_at")
+      .is("deleted_at", null)
       .gte("created_at", prevFromISO)
       .lt("created_at", prevToISO),
     supabase
       .from("shipments")
       .select(
-        "order_id, cod_amount, delivered_at, orders(status, subtotal, discount, refund_amount, channel)",
+        "order_id, cod_amount, delivered_at, orders!inner(status, subtotal, discount, refund_amount, channel)",
       )
+      .is("orders.deleted_at", null)
       .eq("status", "delivered")
       .gte("delivered_at", prevFromISO)
       .lt("delivered_at", prevToISO),

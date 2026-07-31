@@ -5,6 +5,7 @@ import {
   buildSpendRevenue,
   deliveredOrderNetRevenue,
   generateInsights,
+  normalizeNestedOrder,
   resolveDateRange,
   resolvePreviousComparisonRange,
   resolveTrendGranularity,
@@ -151,6 +152,24 @@ describe("delivered sales KPIs", () => {
         refund_amount: 200,
       }),
     ).toBe(700);
+  });
+});
+
+describe("normalizeNestedOrder", () => {
+  const order = { status: "delivered", subtotal: 100, discount: 0, refund_amount: 0 };
+
+  it("unwraps a one-element array embed into an object", () => {
+    expect(normalizeNestedOrder({ order_id: "a", orders: [order] }).orders).toEqual(order);
+  });
+
+  it("passes an object embed through and preserves sibling fields", () => {
+    const row = normalizeNestedOrder({ order_id: "a", delivered_at: "2026-07-21", orders: order });
+    expect(row).toEqual({ order_id: "a", delivered_at: "2026-07-21", orders: order });
+  });
+
+  it("maps an empty array and null embeds to null", () => {
+    expect(normalizeNestedOrder({ order_id: "a", orders: [] }).orders).toBeNull();
+    expect(normalizeNestedOrder({ order_id: "a", orders: null }).orders).toBeNull();
   });
 });
 
