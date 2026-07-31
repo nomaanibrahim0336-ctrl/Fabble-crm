@@ -15,6 +15,7 @@ const EVENT_LABELS: Record<string, string> = {
   note_added: "Note added",
   whatsapp_sent: "WhatsApp message sent",
   courier_update: "Courier update",
+  refund_recorded: "Refund recorded",
 };
 
 function formatDate(value: string): string {
@@ -33,6 +34,14 @@ function describe(event: TimelineEvent): string {
     }
     case "note_added":
       return typeof detail.note === "string" ? detail.note : "";
+    case "refund_recorded": {
+      const prev = typeof detail.previous_refund === "number" ? detail.previous_refund : null;
+      const next = typeof detail.new_refund === "number" ? detail.new_refund : null;
+      const reason = typeof detail.reason === "string" ? ` — ${detail.reason}` : "";
+      if (next === null) return "";
+      const change = prev !== null && prev !== next ? ` (was ${prev.toFixed(2)})` : "";
+      return `Total refunded set to ${next.toFixed(2)}${change}${reason}`;
+    }
     default:
       return Object.keys(detail).length > 0 ? JSON.stringify(detail) : "";
   }

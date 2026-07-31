@@ -99,6 +99,7 @@ export default async function OrderDetailPage({ params }: { params: { id: string
 
   const canWrite = can(auth.profile.role, "orders.write");
   const canDelete = can(auth.profile.role, "orders.delete");
+  const canRefund = can(auth.profile.role, "accounting.edit");
   const canSendWhatsApp = can(auth.profile.role, "inbox.send");
 
   return (
@@ -146,6 +147,14 @@ export default async function OrderDetailPage({ params }: { params: { id: string
                   <p className="text-muted-foreground">Total</p>
                   <p className="font-medium">{formatCurrency(order.total)}</p>
                 </div>
+                {Number(order.refund_amount ?? 0) > 0 && (
+                  <div>
+                    <p className="text-muted-foreground">Refunded</p>
+                    <p className="font-medium text-destructive">
+                      −{formatCurrency(order.refund_amount)}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="rounded-md border">
@@ -238,6 +247,10 @@ export default async function OrderDetailPage({ params }: { params: { id: string
                   status={order.status as OrderStatus}
                   shippingCity={order.shipping_city}
                   canDelete={canDelete}
+                  canRefund={canRefund}
+                  orderSubtotal={order.subtotal}
+                  orderDiscount={order.discount}
+                  currentRefund={order.refund_amount}
                 />
               </CardContent>
             </Card>

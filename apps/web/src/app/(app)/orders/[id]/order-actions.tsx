@@ -63,11 +63,19 @@ export function OrderActions({
   status,
   shippingCity,
   canDelete = false,
+  canRefund = false,
+  orderSubtotal = 0,
+  orderDiscount = 0,
+  currentRefund = 0,
 }: {
   orderId: string;
   status: OrderStatus;
   shippingCity: string | null;
   canDelete?: boolean;
+  canRefund?: boolean;
+  orderSubtotal?: number | null;
+  orderDiscount?: number | null;
+  currentRefund?: number | null;
 }) {
   const router = useRouter();
   const [error, setError] = React.useState<string | null>(null);
@@ -75,6 +83,14 @@ export function OrderActions({
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [reason, setReason] = React.useState("");
   const [cancelError, setCancelError] = React.useState<string | null>(null);
+  const [refundOpen, setRefundOpen] = React.useState(false);
+  const [refundAmount, setRefundAmount] = React.useState("");
+  const [refundReason, setRefundReason] = React.useState("");
+  const [refundError, setRefundError] = React.useState<string | null>(null);
+
+  const netValue = Number(orderSubtotal ?? 0) - Number(orderDiscount ?? 0);
+  const currentRefundValue = Number(currentRefund ?? 0);
+  const canRecordRefund = canRefund && status === "delivered";
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
   const [bookOpen, setBookOpen] = React.useState(false);
@@ -137,6 +153,32 @@ export function OrderActions({
     router.refresh();
   }
 
+  async function submitRefund(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const amount = Number(refundAmount);
+    if (refundAmount.trim() === "" || !Number.isFinite(amount) || amount < 0) {
+      setRefundError("Enter a non-negative refund amount.");
+      return;
+    }
+    if (amount > netValue) {
+      setRefundError(`Refund cannot exceed the order's net value (${netValue.toFixed(2)}).`);
+      return;
+    }
+    setRefundError(null);
+    setPending(true);
+    const result = await postJson(`/api/orders/${orderId}/refund`, {
+      refund_amount: amount,
+      reason: refundReason.trim() || undefined,
+    });
+    setPending(false);
+    if (!result.ok) {
+      setRefundError(result.error ?? "Something went wrong.");
+      return;
+    }
+    setRefundOpen(false);
+    router.refresh();
+  }
+
   async function submitBookCourier(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const weightValue = Number(weight);
@@ -183,7 +225,7 @@ export function OrderActions({
     router.push("/orders");
   }
 
-  if (!canConfirm && !canCancel && !canBookCourier && !canEdit && !canDelete) {
+  if (!canConfirm && !canCancel && !canBookCourier && !canEdit && !canDelete && !canRecordRefund) {
     return <p className="text-sm text-muted-foreground">No actions available for this status.</p>;
   }
 
@@ -241,6 +283,22 @@ export function OrderActions({
             }}
           >
             Cancel order
+          </Button>
+        )}
+        {canRecordRefund && (
+          <Button
+            data-testid="order-refund-button"
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              setRefundError(null);
+              setRefundAmount(currentRefundValue > 0 ? String(currentRefundValue) : "");
+              setRefundReason("");
+              setRefundOpen(true);
+            }}
+          >
+            Record refund
           </Button>
         )}
         {canDelete && (
@@ -322,6 +380,72 @@ export function OrderActions({
                 </Button>
                 <Button data-testid="order-cancel-confirm-button" type="submit" variant="destructive" disabled={pending}>
                   {pending ? "Cancelling…" : "Cancel order"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog open={refundOpen} onOpenChange={(open) => !pending && setRefundOpen(open)}>
+        {refundOpen && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Record refund</DialogTitle>
+              <DialogDescription>
+                Partial or full money-back on a delivered order where the customer keeps the goods. This reduces the
+                order&apos;s revenue in the P&amp;L; inventory and COGS are unaffected and the order stays delivered.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={submitRefund} className="space-y-4">
+              <div className="rounded-md border bg-muted/40 p-3 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Order net value</span>
+                  <span className="font-medium tabular-nums">{netValue.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Currently refunded</span>
+                  <span className="font-medium tabular-nums">{currentRefundValue.toFixed(2)}</span>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="refund-amount">Total refunded (PKR)</Label>
+                <Input
+                  id="refund-amount"
+                  type="number"
+                  min="0"
+                  max={netValue}
+                  step="0.01"
+                  value={refundAmount}
+                  onChange={(e) => setRefundAmount(e.target.value)}
+                  placeholder="e.g. 500.00"
+                  required
+                />
+                <p className="text-xs text-muted-foreground">
+                  This is the cumulative total refunded on the order — set it to the new total, not the additional
+                  amount. Capped at the net value ({netValue.toFixed(2)}).
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="refund-reason">Reason (optional)</Label>
+                <Textarea
+                  id="refund-reason"
+                  value={refundReason}
+                  onChange={(e) => setRefundReason(e.target.value)}
+                  placeholder="e.g. Damaged item, goodwill adjustment"
+                />
+              </div>
+              {refundError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {refundError}
+                </p>
+              )}
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setRefundOpen(false)} disabled={pending}>
+                  Close
+                </Button>
+                <Button data-testid="order-refund-confirm-button" type="submit" disabled={pending}>
+                  {pending ? "Saving…" : "Save refund"}
                 </Button>
               </DialogFooter>
             </form>

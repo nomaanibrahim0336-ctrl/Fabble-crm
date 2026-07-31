@@ -169,6 +169,24 @@ select pg_temp.expect('T9 avg_cost unchanged by correction',
   (select avg_cost from public.variants where id='00000000-0000-0000-0000-000000000009'), 25.00);
 
 \echo ''
+\echo '=== TEST 10: Partial refund on a delivered order (goods kept) ==='
+-- Delivered order stays delivered; refund reduces revenue but NOT COGS/stock.
+-- May, isolated. subtotal 1000, discount 0, refund 300 -> net revenue 700,
+-- and COGS still applies (10 units of P002 @ its stamped cost 30.00 = 300).
+insert into public.orders (id, status, subtotal, discount, refund_amount, created_at)
+values ('00000000-0000-0000-0000-0000000000b5','delivered',1000,0,300,'2026-05-10');
+insert into public.order_items (order_id, variant_id, quantity, unit_price)
+values ('00000000-0000-0000-0000-0000000000b5','00000000-0000-0000-0000-000000000002',10,100);
+select pg_temp.expect('May net_revenue (1000 - 0 - 300)',
+  (select net_revenue from public.pl_net_revenue('2026-05-01','2026-05-31')), 700);
+select pg_temp.expect('May total_refunds',
+  (select total_refunds from public.pl_net_revenue('2026-05-01','2026-05-31')), 300);
+select pg_temp.expect('May COGS still charged (goods kept)',
+  public.pl_cogs('2026-05-01','2026-05-31'), 300);
+select pg_temp.expect('May order counts as a sale',
+  public.pl_order_count('2026-05-01','2026-05-31'), 1);
+
+\echo ''
 \echo '████████████████████████████████████████████████'
 \echo '  ALL ASSERTIONS PASSED — suite is green'
 \echo '████████████████████████████████████████████████'
