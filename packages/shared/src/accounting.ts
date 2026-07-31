@@ -65,7 +65,7 @@ export interface FailedDeliveryCost {
 
 export interface ProfitLossSummary {
   period: { from: string; to: string };
-  // Step 1 — Revenue
+  // Step 1 — Revenue (recognized on delivery date, not order placement)
   gross_sales: number;
   total_discounts: number;
   total_refunds: number;

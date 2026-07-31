@@ -61,6 +61,8 @@ select pg_temp.expect('T1 on-hand P001',
 \echo 'TEST 2: Standard delivered order (COGS @ WAC, tax excluded)'
 insert into public.orders (id, status, subtotal, discount, tax_collected, delivery_charge_paid, pps_fee, sales_commission, created_at)
 values ('00000000-0000-0000-0000-0000000000d2','delivered',500,50,40,25,10,15,'2026-02-10');
+insert into public.shipments (order_id, status, delivered_at, courier, cod_amount)
+values ('00000000-0000-0000-0000-0000000000d2', 'delivered', '2026-02-10 14:00:00+00', 'leopards', 450);
 insert into public.order_items (order_id, variant_id, quantity, unit_price)
 values ('00000000-0000-0000-0000-0000000000d2','00000000-0000-0000-0000-000000000001',10,50);
 select pg_temp.expect('T2 stamped unit_cost',
@@ -79,6 +81,8 @@ values ('00000000-0000-0000-0000-0000000000d3',8,4);
 \echo 'TEST 4: Return & refund — restock, revenue nets to 0, no COGS'
 insert into public.orders (id, status, subtotal, discount, created_at)
 values ('00000000-0000-0000-0000-0000000000d4','delivered',200,20,'2026-02-15');
+insert into public.shipments (order_id, status, delivered_at, courier, cod_amount)
+values ('00000000-0000-0000-0000-0000000000d4', 'delivered', '2026-02-15 10:00:00+00', 'leopards', 180);
 insert into public.order_items (order_id, variant_id, quantity, unit_price)
 values ('00000000-0000-0000-0000-0000000000d4','00000000-0000-0000-0000-000000000003',5,40);
 select pg_temp.expect('T4 P003 stock pre-return',
@@ -102,8 +106,12 @@ insert into public.marketing_spend (spend_date, channel, amount) values
 \echo 'TEST 6: Month-boundary orders (leakage guard)'
 insert into public.orders (id, status, subtotal, discount, created_at)
 values ('00000000-0000-0000-0000-0000000000e1','delivered',999,0,'2026-01-31');
+insert into public.shipments (order_id, status, delivered_at, courier, cod_amount)
+values ('00000000-0000-0000-0000-0000000000e1', 'delivered', '2026-01-31 18:00:00+00', 'leopards', 999);
 insert into public.orders (id, status, subtotal, discount, created_at)
 values ('00000000-0000-0000-0000-0000000000e2','delivered',111,0,'2026-02-01');
+insert into public.shipments (order_id, status, delivered_at, courier, cod_amount)
+values ('00000000-0000-0000-0000-0000000000e2', 'delivered', '2026-02-01 09:00:00+00', 'leopards', 111);
 
 \echo ''
 \echo '=== FEBRUARY P&L aggregate assertions (2026-02-01 .. 2026-02-28) ==='
@@ -118,13 +126,13 @@ select pg_temp.expect('Feb gross_profit',
 
 select pg_temp.expect('Feb marketing total',
   (select coalesce(sum(total),0) from public.pl_marketing('2026-02-01','2026-02-28')), 450);
-select pg_temp.expect('Feb outbound logistics', public.pl_outbound_logistics('2026-02-01','2026-02-28'), 40);
-select pg_temp.expect('Feb PPS fees', public.pl_pps_fees('2026-02-01','2026-02-28'), 15);
+select pg_temp.expect('Feb outbound logistics', public.pl_outbound_logistics('2026-02-01','2026-02-28'), 25);
+select pg_temp.expect('Feb PPS fees', public.pl_pps_fees('2026-02-01','2026-02-28'), 10);
 select pg_temp.expect('Feb failed delivery', public.pl_failed_delivery('2026-02-01','2026-02-28'), 12);
 select pg_temp.expect('T3 forward+reverse separation (o003)',
   (select delivery_charge_paid from public.orders where id='00000000-0000-0000-0000-0000000000d3')
   + (select total_failed_loss from public.failed_delivery_costs where order_id='00000000-0000-0000-0000-0000000000d3'), 27);
-select pg_temp.expect('Feb commissions', public.pl_commissions('2026-02-01','2026-02-28'), 20);
+select pg_temp.expect('Feb commissions', public.pl_commissions('2026-02-01','2026-02-28'), 15);
 select pg_temp.expect('Feb fixed overheads',
   (select coalesce(sum(total),0) from public.pl_fixed_overheads('2026-02-01','2026-02-28')), 6600);
 select pg_temp.expect('Feb order count', public.pl_order_count('2026-02-01','2026-02-28'), 2);
@@ -142,6 +150,8 @@ select pg_temp.expect('Mar order count', public.pl_order_count('2026-03-01','202
 -- sales still records the subtotal. Isolated in April so Feb totals stand.
 insert into public.orders (id, status, subtotal, discount, created_at)
 values ('00000000-0000-0000-0000-0000000000a4','returned',300,0,'2026-04-05');
+insert into public.shipments (order_id, status, delivered_at, courier, cod_amount)
+values ('00000000-0000-0000-0000-0000000000a4', 'delivered', '2026-04-05 12:00:00+00', 'leopards', 300);
 insert into public.order_items (order_id, variant_id, quantity, unit_price)
 values ('00000000-0000-0000-0000-0000000000a4','00000000-0000-0000-0000-000000000002',3,80);
 select pg_temp.expect('Apr net_revenue (returned, refund unset)',
@@ -175,6 +185,8 @@ select pg_temp.expect('T9 avg_cost unchanged by correction',
 -- and COGS still applies (10 units of P002 @ its stamped cost 30.00 = 300).
 insert into public.orders (id, status, subtotal, discount, refund_amount, created_at)
 values ('00000000-0000-0000-0000-0000000000b5','delivered',1000,0,300,'2026-05-10');
+insert into public.shipments (order_id, status, delivered_at, courier, cod_amount)
+values ('00000000-0000-0000-0000-0000000000b5', 'delivered', '2026-05-10 16:00:00+00', 'leopards', 700);
 insert into public.order_items (order_id, variant_id, quantity, unit_price)
 values ('00000000-0000-0000-0000-0000000000b5','00000000-0000-0000-0000-000000000002',10,100);
 select pg_temp.expect('May net_revenue (1000 - 0 - 300)',

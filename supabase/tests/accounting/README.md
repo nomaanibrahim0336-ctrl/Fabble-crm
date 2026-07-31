@@ -17,7 +17,7 @@ aborts with a non-zero exit code. Postgres refuses to run as root, so when run
 as root the script drops privileges to an unprivileged user (`pgtest` by
 default; override with `PGRUN_USER`).
 
-Last run: **24/24 assertions green.**
+Last run: **24/24 assertions green** (after delivered-date revenue recognition).
 
 ## What each test asserts
 

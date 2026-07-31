@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 /**
  * GET /api/accounting/summary?from=YYYY-MM-DD&to=YYYY-MM-DD
  *
- * Full spec-compliant P&L: 6-step sequential calculation per the spec document.
+ * Full spec-compliant P&L: 6-step sequential calculation. Revenue and COGS are
+ * recognized on delivery date (when payment is received), not order placement.
  * All SQL functions are `security definer` so they bypass RLS and return
  * correct cross-table aggregates.
  */

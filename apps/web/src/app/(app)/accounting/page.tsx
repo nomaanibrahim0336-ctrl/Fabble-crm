@@ -19,7 +19,7 @@ export default async function AccountingPage() {
     <div className="space-y-8 p-6">
       <PageHeader
         title="Accounting"
-        description="Profit & Loss statement, expenses, marketing spend, and failed delivery costs."
+        description="Profit & Loss on delivered sales (when payment is received), plus expenses, marketing spend, and failed delivery costs."
       />
       <AccountingClient canEdit={canEdit} />
     </div>

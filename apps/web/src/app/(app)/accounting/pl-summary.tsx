@@ -177,7 +177,7 @@ export function PlSummary({ refreshKey = 0 }: { refreshKey?: number }) {
         <>
           {/* Key metrics */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="Net Revenue" value={summary.net_revenue} />
+            <StatCard label="Net Revenue (Delivered)" value={summary.net_revenue} />
             <StatCard label="Gross Profit" value={summary.gross_profit} sub={pct(summary.gross_margin_pct) + " margin"} highlight="pos" />
             <StatCard label="Net Profit / Loss" value={summary.net_profit} sub={pct(summary.net_margin_pct) + " margin"} highlight="pos" />
             <StatCard label="Avg Order Value" value={summary.average_order_value} sub={`${summary.order_count} orders`} highlight="neutral" />
@@ -188,14 +188,17 @@ export function PlSummary({ refreshKey = 0 }: { refreshKey?: number }) {
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm">Profit & Loss Statement</CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  Sales are counted when orders are delivered in this period — not when placed (Shopify-style gross).
+                </p>
               </CardHeader>
               <CardContent>
                 <WaterfallTable
                   rows={[
-                    { label: "Gross Sales", value: summary.gross_sales },
+                    { label: "Delivered Sales (Gross)", value: summary.gross_sales },
                     { label: "− Discounts", value: -summary.total_discounts, indent: true },
                     { label: "− Refunds", value: -summary.total_refunds, indent: true },
-                    { label: "Net Revenue", value: summary.net_revenue, bold: true, separator: true },
+                    { label: "Net Revenue (Delivered)", value: summary.net_revenue, bold: true, separator: true },
                     { label: "− Cost of Goods (COGS)", value: -summary.cogs, indent: true },
                     { label: "Gross Profit", value: summary.gross_profit, bold: true, separator: true },
                     { label: "− Marketing Spend", value: -summary.total_marketing, indent: true },
