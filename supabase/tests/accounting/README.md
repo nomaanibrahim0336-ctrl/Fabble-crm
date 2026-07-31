@@ -28,7 +28,7 @@ Last run: **24/24 assertions green** (after delivered-date revenue recognition).
 | 3 | Failed delivery | Failed order = \$0 revenue; forward \$15 in logistics, reverse+restock \$12 in failed bucket, never merged (\$27 separated) |
 | 4 | Return & refund | `process_return` restocks 5 units (200→205), sets `refund_amount=180`, revenue nets to 0, returned units excluded from COGS, `avg_cost` unchanged |
 | 5 | Marketing / overheads | Marketing total \$450; fixed overheads \$6,600 |
-| 6 | Month boundary | Jan 31 order excluded, Feb 1 order included in the February report |
+| 6 | Month boundary | Jan 31 **delivery** excluded, Feb 1 **delivery** included in the February report |
 | 7 | Empty month | All figures 0, no division-by-zero on margins |
 | 8 | Return, refund unset | A `returned` order with `refund_amount=0` (the real production return path) still nets to \$0 revenue; subtotal stays in gross sales; excluded from COGS |
 | 9 | WAC via production path | `adjust_inventory_level(reason='purchase', unit_cost)` moves `avg_cost` (10@20 + 10@30 → 25.00); a non-purchase `correction` movement does not |
@@ -42,8 +42,8 @@ Refunds         (180.00)
 Net revenue       561.00
 COGS             (160.00)
 Gross profit      401.00
-Marketing         450.00   Logistics 40.00   PPS 15.00
-Failed delivery    12.00   Commissions 20.00  Fixed OH 6,600.00
+Marketing         450.00   Logistics 25.00   PPS 10.00
+Failed delivery    12.00   Commissions 15.00  Fixed OH 6,600.00
 Order count            2
 ```
 
