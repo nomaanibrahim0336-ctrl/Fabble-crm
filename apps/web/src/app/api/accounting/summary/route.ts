@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { type ExpenseCategory, type MarketingChannel, type ProfitLossSummary } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -11,8 +11,11 @@ export const dynamic = "force-dynamic";
  *
  * Full spec-compliant P&L: 6-step sequential calculation. Revenue and COGS are
  * recognized on delivery date (when payment is received), not order placement.
- * All SQL functions are `security definer` so they bypass RLS and return
- * correct cross-table aggregates.
+ *
+ * The `pl_*` functions are `security definer` so they bypass RLS and return
+ * correct cross-table aggregates. That also makes them service-role only —
+ * EXECUTE is revoked from public/anon/authenticated — so this route is the one
+ * gate in front of the company P&L, and it uses the admin client to reach them.
  */
 export async function GET(request: Request) {
   const check = await requireRole("view");
@@ -25,7 +28,7 @@ export async function GET(request: Request) {
     return apiError(400, "VALIDATION_ERROR", "Query params 'from' and 'to' (ISO dates) are required.");
   }
 
-  const supabase = createClient();
+  const supabase = createAdminClient();
 
   const [
     revenueResult,
