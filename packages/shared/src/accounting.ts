@@ -1,6 +1,6 @@
 export const EXPENSE_CATEGORIES = [
   "operational", "courier", "ads", "packaging", "salaries",
-  "rent", "utilities", "software", "tax", "other",
+  "rent", "utilities", "software", "tax", "sampling", "other",
 ] as const;
 
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
@@ -15,6 +15,7 @@ export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   utilities: "Utilities",
   software: "Software",
   tax: "Tax Expense",
+  sampling: "Sampling",
   other: "Other",
 };
 
@@ -25,6 +26,9 @@ export interface Expense {
   description: string;
   expense_date: string;
   reference: string | null;
+  product_id: string | null;
+  product_name: string | null;
+  sample_quantity: number | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
