@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
-const { runStrandedWebhookSweep } = await import("./stranded-webhook-sweep");
+const { runInboxSync, runStrandedWebhookSweep } = await import("./stranded-webhook-sweep");
 
 /** A minimal thenable query-builder mock matching Supabase's fluent + awaitable shape. */
 function builder(result: { data?: unknown; error?: unknown } = { data: null, error: null }) {
   const b: Record<string, unknown> = {};
   const self = () => b;
-  for (const method of ["select", "eq", "lt", "returns"]) b[method] = vi.fn(self);
+  for (const method of ["select", "eq", "lt", "in", "returns"]) b[method] = vi.fn(self);
   b.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
     Promise.resolve(result).then(resolve, reject);
   return b;
@@ -107,5 +107,19 @@ describe("runStrandedWebhookSweep", () => {
 
     await expect(runStrandedWebhookSweep(client, queue)).rejects.toThrow("connection terminated");
     expect((queue as { add: ReturnType<typeof vi.fn> }).add).not.toHaveBeenCalled();
+  });
+});
+
+describe("runInboxSync", () => {
+  it("scopes the stranded sweep to whatsapp and manychat providers", async () => {
+    const { client, select } = makeSupabase({ data: [], error: null });
+    const queue = makeQueue();
+
+    await runInboxSync(client, queue);
+
+    expect((select as { in: ReturnType<typeof vi.fn> }).in).toHaveBeenCalledWith("provider", [
+      "whatsapp",
+      "manychat",
+    ]);
   });
 });

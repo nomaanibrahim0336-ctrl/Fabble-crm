@@ -4,15 +4,10 @@ import "./instrument";
 import * as Sentry from "@sentry/node";
 import {
   APP_NAME,
-  COURIER_TRACKING_POLL_CRON,
   COURIER_TRACKING_POLL_JOB_NAME,
   log,
-  META_INSIGHTS_SYNC_CRON,
-  META_INSIGHTS_SYNC_JOB_NAME,
   META_TOKEN_REFRESH_CRON,
   META_TOKEN_REFRESH_JOB_NAME,
-  RECONCILE_SCAN_CRON,
-  RECONCILE_SCAN_JOB_NAME,
 } from "@fabble/shared";
 import { createRedisConnection } from "./connection";
 import {
@@ -59,26 +54,8 @@ async function main(): Promise<void> {
   const workers = registerWorkers(connection, queues.syncJobs, queues.automations, queues.messageSend, queues.webhookIngest);
   console.log(`Registered ${workers.length} workers. Waiting for jobs...`);
 
-  // Nightly reconcile scan (spec 13.2) — the ultimate backstop for any
-  // webhook that was missed. `upsertJobScheduler` is idempotent: re-running
-  // the worker doesn't create duplicate repeatable jobs.
-  await queues.syncJobs.upsertJobScheduler(
-    RECONCILE_SCAN_JOB_NAME,
-    { pattern: RECONCILE_SCAN_CRON },
-    { name: RECONCILE_SCAN_JOB_NAME, data: { kind: "reconcile-scan" } },
-  );
-  console.log(`Scheduled nightly reconcile scan (${RECONCILE_SCAN_CRON})`);
-
-  // Spec 5.2: every 3h, pull fresh campaigns + insights for every connected
-  // Meta Ads account.
-  await queues.syncJobs.upsertJobScheduler(
-    META_INSIGHTS_SYNC_JOB_NAME,
-    { pattern: META_INSIGHTS_SYNC_CRON },
-    { name: META_INSIGHTS_SYNC_JOB_NAME, data: { kind: "meta-insights-scan" } },
-  );
-  console.log(`Scheduled Meta Ads insights sync (${META_INSIGHTS_SYNC_CRON})`);
-
-  // Spec 5.2: daily, refresh any Meta Ads long-lived tokens nearing expiry.
+  // Spec 5.2: daily, refresh any Meta Ads long-lived tokens nearing expiry
+  // (security job — not an ops-editable data-pull knob on Automation Clock).
   await queues.syncJobs.upsertJobScheduler(
     META_TOKEN_REFRESH_JOB_NAME,
     { pattern: META_TOKEN_REFRESH_CRON },
@@ -86,28 +63,18 @@ async function main(): Promise<void> {
   );
   console.log(`Scheduled Meta Ads token refresh scan (${META_TOKEN_REFRESH_CRON})`);
 
-  // Spec 5.5: every 3h, poll couriers for the latest status of every
-  // non-terminal shipment -- the active-polling fallback for a missed or
-  // failed Push API webhook. Scheduled on `sync-jobs` (not a dedicated
-  // queue) so we do not keep a 5th always-on BullMQ Worker burning Upstash
-  // commands while idle.
+  // Legacy queue cleanup: courier poll used to live on its own always-on Worker.
   try {
     await queues.courierTrackingPoll.removeJobScheduler(COURIER_TRACKING_POLL_JOB_NAME);
   } catch {
     // Scheduler may already be gone on fresh installs.
   }
-  await queues.syncJobs.upsertJobScheduler(
-    COURIER_TRACKING_POLL_JOB_NAME,
-    { pattern: COURIER_TRACKING_POLL_CRON },
-    { name: COURIER_TRACKING_POLL_JOB_NAME, data: { kind: "courier-tracking-poll" } },
-  );
-  console.log(`Scheduled courier tracking poll on sync-jobs (${COURIER_TRACKING_POLL_CRON})`);
 
-  // Automation Clock: no-confirmation / cart / fulfillment / stranded /
-  // daily-summary / schedule-tick — intervals from automation_clock_settings.
+  // Automation Clock: scanners + Courier / Inbox / Meta insights / Shopify
+  // reconcile — intervals from automation_clock_settings (reloadable live).
   const clockSettings = await loadAutomationClockSettings(getServiceClient());
   await applyAutomationClockSchedulers(queues.automations, queues.syncJobs, clockSettings);
-  console.log("Scheduled automation clock jobs from automation_clock_settings");
+  console.log("Scheduled automation clock + data-sync jobs from automation_clock_settings");
 
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`Received ${signal}, shutting down...`);

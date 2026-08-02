@@ -12,6 +12,7 @@ Operator + developer reference for **Automations Master Control**: per-rule sche
 | Analytics + export | `/settings/automation-analytics` |
 | Seeded recipes SQL | `supabase/migrations/20250101001900_automation_recipes.sql` |
 | Schedule schema | `supabase/migrations/20260802060000_automation_schedule_control.sql` |
+| Sync interval columns | `supabase/migrations/20260802070000_automation_clock_sync_intervals.sql` |
 
 ---
 
@@ -64,32 +65,42 @@ Scheduled fires resolve entities from the rule’s trigger (same scans as event 
 
 ## 3. Automation Clock (global intervals)
 
-Settings → **Automation Clock** (`/settings/automation-clock`) edits the singleton `automation_clock_settings`:
+Settings → **Automation Clock** (`/settings/automation-clock`) edits the singleton `automation_clock_settings`.
+
+### Data sync intervals
+
+| Setting | Default | Effect |
+|---------|---------|--------|
+| Courier tracking poll (minutes) | 180 (3h) | PostEx / Leopards active status poll |
+| Inbox catch-up (minutes) | 15 | Re-enqueue stranded WhatsApp / ManyChat webhooks |
+| Meta Ads insights (minutes) | 180 (3h) | Enqueue insights-sync for connected ad accounts |
+| Shopify reconcile time + timezone | 02:00 UTC | Nightly Shopify reconcile-scan |
+
+Allowed sync minute values: **15, 30, 60, 180, 360, 720, 1440**. Saving enqueues `automation-clock-reload` so the worker upserts BullMQ schedulers without redeploy. Integrations “Sync now” remains a one-shot pull.
+
+### Scanner intervals
 
 | Setting | Default | Effect |
 |---------|---------|--------|
 | No-confirmation scan (minutes) | 60 | How often stuck `new`/`confirming` orders are scanned |
 | Abandoned-cart scan (minutes) | 30 | How often idle checkouts are scanned |
 | Fulfillment sweep (minutes) | 15 | Reminder / delivery-status sweep |
-| Stranded webhook sweep (minutes) | 10 | Re-enqueue stuck `webhook_events` |
+| Stranded webhook sweep (minutes) | 10 | Re-enqueue stuck `webhook_events` (all providers) |
 | Daily summary time + timezone | 17:00 UTC | WhatsApp ops summary |
 | Schedule tick enabled | true | Enables hourly/daily rule evaluation |
 
-Allowed minute values: **5, 10, 15, 30, 60**. Saving reloads worker repeatable jobs.
+Allowed scanner minute values: **5, 10, 15, 30, 60**.
 
 ---
 
-## 4. Related live intervals (not editable here)
+## 4. Related live intervals (not editable on Automation Clock)
 
 | Job | Cron | Interval |
 |-----|------|----------|
-| Courier tracking poll | `0 */3 * * *` | Every 3 hours |
-| Shopify reconcile | `0 2 * * *` | Daily 02:00 |
-| Meta insights pull | `0 */3 * * *` | Every 3 hours |
-| Meta token refresh | `0 3 * * *` | Daily 03:00 |
+| Meta token refresh | `0 3 * * *` | Daily 03:00 (security / token expiry) |
 | Vercel worker wake | `0 6 * * *` | Daily 06:00 (Hobby) |
 
-Fulfillment reminders: **24h** / **48h** no-reply; reconsideration **24h** after first NO.
+Fulfillment reminders: **24h** / **48h** no-reply; reconsideration **24h** after first NO. Business eligibility windows (24h no-confirm, 2h cart idle, Meta `last_30d` lookback) stay hardcoded.
 
 ---
 
@@ -167,7 +178,9 @@ Condition operators: exact match and `<field>_in` arrays. Fields: payment method
 ## 8. Verification checklist
 
 - [ ] Migration `20260802060000_automation_schedule_control` applied
+- [ ] Migration `20260802070000_automation_clock_sync_intervals` applied
 - [ ] Clock settings row readable at `/settings/automation-clock`
+- [ ] Change Courier / Meta / Inbox / Shopify timings → worker reload applies new crons
 - [ ] Edit a rule: set Daily `09:00` `Asia/Karachi`, activate, confirm next due appears
 - [ ] Enable “Shipment booked notification”, book a test order → run log success
 - [ ] Analytics day/hour/action return rows; CSV/XLSX download opens

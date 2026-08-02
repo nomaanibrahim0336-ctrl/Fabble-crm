@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   AUTOMATION_CLOCK_INTERVAL_MINUTES,
   AUTOMATION_JOB_OPTIONS,
+  AUTOMATION_SYNC_INTERVAL_MINUTES,
   DEFAULT_AUTOMATION_CLOCK_SETTINGS,
   isValidHhMm,
   type AutomationClockSettings,
@@ -16,23 +17,37 @@ export const dynamic = "force-dynamic";
 
 const RELATION_DOES_NOT_EXIST = "42P01";
 
-const interval = z.number().int().refine(
+const scannerInterval = z.number().int().refine(
   (n) => (AUTOMATION_CLOCK_INTERVAL_MINUTES as readonly number[]).includes(n),
-  { message: "Interval must be one of 5, 10, 15, 30, 60." },
+  { message: "Scanner interval must be one of 5, 10, 15, 30, 60." },
+);
+
+const syncInterval = z.number().int().refine(
+  (n) => (AUTOMATION_SYNC_INTERVAL_MINUTES as readonly number[]).includes(n),
+  { message: "Sync interval must be one of 15, 30, 60, 180, 360, 720, 1440." },
 );
 
 const patchSchema = z.object({
-  no_confirmation_scan_minutes: interval.optional(),
-  abandoned_cart_scan_minutes: interval.optional(),
-  fulfillment_sweep_minutes: interval.optional(),
-  stranded_webhook_sweep_minutes: interval.optional(),
+  no_confirmation_scan_minutes: scannerInterval.optional(),
+  abandoned_cart_scan_minutes: scannerInterval.optional(),
+  fulfillment_sweep_minutes: scannerInterval.optional(),
+  stranded_webhook_sweep_minutes: scannerInterval.optional(),
   daily_summary_time: z.string().optional(),
   daily_summary_timezone: z.string().min(1).optional(),
   schedule_tick_enabled: z.boolean().optional(),
+  courier_poll_minutes: syncInterval.optional(),
+  meta_insights_minutes: syncInterval.optional(),
+  shopify_reconcile_time: z.string().optional(),
+  shopify_reconcile_timezone: z.string().min(1).optional(),
+  inbox_sync_minutes: syncInterval.optional(),
 });
 
+function mergeClockSettings(row: Partial<AutomationClockSettings> | null): AutomationClockSettings {
+  return { id: true, ...DEFAULT_AUTOMATION_CLOCK_SETTINGS, ...(row ?? {}) };
+}
+
 /**
- * GET /api/settings/automation-clock — singleton scanner intervals.
+ * GET /api/settings/automation-clock — singleton scanner + data-sync intervals.
  */
 export async function GET() {
   const check = await requireRole("view");
@@ -43,11 +58,11 @@ export async function GET() {
     .from("automation_clock_settings")
     .select("*")
     .eq("id", true)
-    .maybeSingle<AutomationClockSettings>();
+    .maybeSingle<Partial<AutomationClockSettings>>();
   if (error) {
     if (error.code === RELATION_DOES_NOT_EXIST) {
       return NextResponse.json({
-        settings: { id: true, ...DEFAULT_AUTOMATION_CLOCK_SETTINGS },
+        settings: mergeClockSettings(null),
         migration_required: true,
       });
     }
@@ -55,11 +70,11 @@ export async function GET() {
   }
   if (!data) {
     return NextResponse.json({
-      settings: { id: true, ...DEFAULT_AUTOMATION_CLOCK_SETTINGS },
+      settings: mergeClockSettings(null),
       migration_required: true,
     });
   }
-  return NextResponse.json({ settings: data, migration_required: false });
+  return NextResponse.json({ settings: mergeClockSettings(data), migration_required: false });
 }
 
 /**
@@ -80,6 +95,9 @@ export async function PATCH(request: Request) {
   if (parsed.data.daily_summary_time != null && !isValidHhMm(parsed.data.daily_summary_time)) {
     return apiError(400, "INVALID_BODY", "daily_summary_time must be HH:MM.");
   }
+  if (parsed.data.shopify_reconcile_time != null && !isValidHhMm(parsed.data.shopify_reconcile_time)) {
+    return apiError(400, "INVALID_BODY", "shopify_reconcile_time must be HH:MM.");
+  }
 
   const supabase = createClient();
   const { data, error } = await supabase
@@ -87,10 +105,18 @@ export async function PATCH(request: Request) {
     .update({ ...parsed.data, updated_by: check.auth.profile.id })
     .eq("id", true)
     .select("*")
-    .maybeSingle<AutomationClockSettings>();
+    .maybeSingle<Partial<AutomationClockSettings>>();
   if (error) {
     if (error.code === RELATION_DOES_NOT_EXIST) {
       return apiError(409, "MIGRATION_REQUIRED", "Apply automation_schedule_control migration first.");
+    }
+    // Missing sync columns until 20260802070000 is applied.
+    if (error.message?.includes("courier_poll_minutes") || error.code === "42703") {
+      return apiError(
+        409,
+        "MIGRATION_REQUIRED",
+        "Apply automation_clock_sync_intervals migration first.",
+      );
     }
     return apiError(500, "DB_ERROR", error.message);
   }
@@ -107,5 +133,5 @@ export async function PATCH(request: Request) {
     // Worker will pick up new intervals on next boot even if enqueue fails.
   }
 
-  return NextResponse.json({ settings: data });
+  return NextResponse.json({ settings: mergeClockSettings(data) });
 }

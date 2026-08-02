@@ -18,7 +18,7 @@ export default async function AutomationClockSettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Automation Clock"
-        description="Global scanner intervals for no-confirmation, abandoned cart, fulfillment sweep, stranded webhooks, daily summary, and hourly/daily rule ticks."
+        description="Data sync timings for Courier, Inbox, Meta Ads, and Shopify, plus scanner intervals for no-confirmation, abandoned cart, fulfillment, stranded webhooks, daily summary, and schedule ticks."
       />
       <AutomationClockForm />
     </div>

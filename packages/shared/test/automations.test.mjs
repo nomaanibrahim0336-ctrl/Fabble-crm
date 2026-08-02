@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  formatClockIntervalLabel,
   isScheduleDueAt,
   isWithinActiveHours,
   minutesToCronPattern,
@@ -117,4 +118,12 @@ test("active hours and schedule due helpers", () => {
   assert.equal(scheduleSlotKey("daily", "09:00", "Asia/Karachi", at0900Pkt), "2026-08-02T09:00");
   assert.equal(minutesToCronPattern(15), "*/15 * * * *");
   assert.equal(minutesToCronPattern(60), "0 * * * *");
+  assert.equal(minutesToCronPattern(180), "0 */3 * * *");
+  assert.equal(minutesToCronPattern(360), "0 */6 * * *");
+  assert.equal(minutesToCronPattern(720), "0 */12 * * *");
+  assert.equal(minutesToCronPattern(1440), "0 0 * * *");
+  assert.equal(formatClockIntervalLabel(15), "Every 15 minutes");
+  assert.equal(formatClockIntervalLabel(60), "Every hour");
+  assert.equal(formatClockIntervalLabel(180), "Every 3 hours");
+  assert.equal(formatClockIntervalLabel(1440), "Every day");
 });
