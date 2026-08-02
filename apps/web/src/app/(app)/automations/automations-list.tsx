@@ -4,6 +4,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   AUTOMATION_ACTION_LABELS,
+  AUTOMATION_SCHEDULE_MODE_LABELS,
+  AUTOMATION_SCHEDULE_MODES,
   AUTOMATION_TRIGGER_LABELS,
   AUTOMATION_TRIGGERS,
   parseAutomationConditions,
@@ -12,7 +14,9 @@ import {
   summarizeAutomationAction,
   summarizeAutomationConditions,
   validateAutomationActions,
+  validateAutomationSchedule,
   type AutomationAction,
+  type AutomationScheduleMode,
   type AutomationTrigger,
 } from "@fabble/shared";
 
@@ -64,6 +68,12 @@ export interface AutomationRuleRow {
   actions: AutomationAction[] | null;
   is_active: boolean;
   run_count: number;
+  schedule_mode: AutomationScheduleMode;
+  schedule_time: string | null;
+  timezone: string;
+  quiet_hours_start: string | null;
+  quiet_hours_end: string | null;
+  description: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -108,6 +118,7 @@ function formatRunDetail(detail: Record<string, unknown> | null): string {
   if (!detail || Object.keys(detail).length === 0) return "—";
 
   if (detail.reason === "conditions_not_met") return "Conditions not met";
+  if (detail.reason === "outside_active_hours") return "Outside active hours";
   if (typeof detail.error === "string") {
     const action = detail.action as { type?: string } | undefined;
     const actionLabel = action?.type ? `${AUTOMATION_ACTION_LABELS[action.type as keyof typeof AUTOMATION_ACTION_LABELS] ?? action.type}: ` : "";
@@ -130,6 +141,13 @@ interface RuleFormState {
   trigger: AutomationTrigger;
   conditions: ConditionRowState[];
   actions: ActionRowState[];
+  schedule_mode: AutomationScheduleMode;
+  schedule_time: string;
+  timezone: string;
+  quiet_hours_start: string;
+  quiet_hours_end: string;
+  description: string;
+  is_active: boolean;
 }
 
 function emptyForm(): RuleFormState {
@@ -138,6 +156,13 @@ function emptyForm(): RuleFormState {
     trigger: AUTOMATION_TRIGGERS[0],
     conditions: [],
     actions: [emptyActionRow("send_wa_template")],
+    schedule_mode: "event",
+    schedule_time: "09:00",
+    timezone: "Asia/Karachi",
+    quiet_hours_start: "",
+    quiet_hours_end: "",
+    description: "",
+    is_active: true,
   };
 }
 
@@ -147,6 +172,13 @@ function ruleToForm(rule: AutomationRuleRow): RuleFormState {
     trigger: rule.trigger,
     conditions: conditionsToState(parseAutomationConditions(rule.conditions)),
     actions: actionsToState(rule.actions),
+    schedule_mode: rule.schedule_mode ?? "event",
+    schedule_time: rule.schedule_time ?? "09:00",
+    timezone: rule.timezone || "Asia/Karachi",
+    quiet_hours_start: rule.quiet_hours_start ?? "",
+    quiet_hours_end: rule.quiet_hours_end ?? "",
+    description: rule.description ?? "",
+    is_active: rule.is_active,
   };
 }
 
@@ -222,12 +254,17 @@ export function AutomationsList({
               <div className="min-w-0 space-y-1">
                 <CardTitle className="text-lg">{rule.name}</CardTitle>
                 <CardDescription>
-                  Trigger: {AUTOMATION_TRIGGER_LABELS[rule.trigger]} · {(rule.actions ?? []).length}{" "}
-                  action{(rule.actions ?? []).length === 1 ? "" : "s"} · ran {rule.run_count} time
-                  {rule.run_count === 1 ? "" : "s"}
+                  Trigger: {AUTOMATION_TRIGGER_LABELS[rule.trigger]} ·{" "}
+                  {AUTOMATION_SCHEDULE_MODE_LABELS[rule.schedule_mode ?? "event"]}
+                  {rule.schedule_mode && rule.schedule_mode !== "event" && rule.schedule_time
+                    ? ` @ ${rule.schedule_time} ${rule.timezone || ""}`
+                    : ""}{" "}
+                  · {(rule.actions ?? []).length} action{(rule.actions ?? []).length === 1 ? "" : "s"} · ran{" "}
+                  {rule.run_count} time{rule.run_count === 1 ? "" : "s"}
                 </CardDescription>
                 <p className="text-xs text-muted-foreground">
                   When: {summarizeAutomationConditions(rule.conditions)}
+                  {rule.description ? ` · ${rule.description}` : ""}
                 </p>
               </div>
               <Badge variant={rule.is_active ? "default" : "secondary"}>
@@ -332,8 +369,32 @@ function RuleDialog({
       return;
     }
 
+    const scheduleError = validateAutomationSchedule({
+      schedule_mode: form.schedule_mode,
+      schedule_time: form.schedule_mode === "event" ? form.schedule_time || null : form.schedule_time,
+      timezone: form.timezone,
+      quiet_hours_start: form.quiet_hours_start.trim() || null,
+      quiet_hours_end: form.quiet_hours_end.trim() || null,
+    });
+    if (scheduleError) {
+      setError(scheduleError);
+      return;
+    }
+
     setSaving(true);
-    const body = { name, trigger: form.trigger, conditions, actions };
+    const body = {
+      name,
+      trigger: form.trigger,
+      conditions,
+      actions,
+      is_active: form.is_active,
+      schedule_mode: form.schedule_mode,
+      schedule_time: form.schedule_mode === "event" ? form.schedule_time || null : form.schedule_time,
+      timezone: form.timezone,
+      quiet_hours_start: form.quiet_hours_start.trim() || null,
+      quiet_hours_end: form.quiet_hours_end.trim() || null,
+      description: form.description.trim() || null,
+    };
     const result = rule
       ? await postJson(`/api/automations/${rule.id}`, "PATCH", body)
       : await postJson("/api/automations", "POST", body);
@@ -384,6 +445,97 @@ function RuleDialog({
                 ))}
               </Select>
             </div>
+
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="rule-description">Description</Label>
+              <Input
+                id="rule-description"
+                value={form.description}
+                placeholder="Operator notes"
+                onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-lg border p-4">
+            <div>
+              <p className="text-sm font-medium">Schedule</p>
+              <p className="text-xs text-muted-foreground">
+                Event fires on trigger enqueue. Hourly/Daily fire from the Automation Clock tick.
+              </p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="schedule-mode">Mode</Label>
+                <Select
+                  id="schedule-mode"
+                  value={form.schedule_mode}
+                  onChange={(event) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      schedule_mode: event.target.value as AutomationScheduleMode,
+                    }))
+                  }
+                >
+                  {AUTOMATION_SCHEDULE_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {AUTOMATION_SCHEDULE_MODE_LABELS[mode]}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="schedule-time">Time (HH:MM)</Label>
+                <Input
+                  id="schedule-time"
+                  type="time"
+                  value={form.schedule_time}
+                  disabled={form.schedule_mode === "event"}
+                  onChange={(event) => setForm((prev) => ({ ...prev, schedule_time: event.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="schedule-tz">Timezone</Label>
+                <Input
+                  id="schedule-tz"
+                  value={form.timezone}
+                  onChange={(event) => setForm((prev) => ({ ...prev, timezone: event.target.value }))}
+                />
+              </div>
+              <div className="flex items-end gap-2 pb-1">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={form.is_active}
+                    onChange={(event) => setForm((prev) => ({ ...prev, is_active: event.target.checked }))}
+                  />
+                  Active
+                </label>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="active-start">Active hours start</Label>
+                <Input
+                  id="active-start"
+                  type="time"
+                  value={form.quiet_hours_start}
+                  onChange={(event) =>
+                    setForm((prev) => ({ ...prev, quiet_hours_start: event.target.value }))
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="active-end">Active hours end</Label>
+                <Input
+                  id="active-end"
+                  type="time"
+                  value={form.quiet_hours_end}
+                  onChange={(event) => setForm((prev) => ({ ...prev, quiet_hours_end: event.target.value }))}
+                />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Active hours (optional): event-mode rules skip outside this local window. Leave both empty for always-on.
+            </p>
           </div>
 
           <ConditionsBuilder

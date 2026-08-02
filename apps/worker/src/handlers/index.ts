@@ -29,10 +29,10 @@ export async function dispatchWebhookEvent(
       await dispatchWhatsAppTopic(topic, payload, supabase, messageSendQueue);
       return;
     case "leopards":
-      await dispatchLeopardsTopic(topic, payload, supabase);
+      await dispatchLeopardsTopic(topic, payload, supabase, automationsQueue);
       return;
     case "postex":
-      await dispatchPostExTopic(topic, payload, supabase);
+      await dispatchPostExTopic(topic, payload, supabase, automationsQueue);
       return;
     default:
       log("warn", "worker.handlers", "unhandled webhook provider, marking processed", { provider, topic });

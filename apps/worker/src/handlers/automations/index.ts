@@ -2,6 +2,7 @@ import type { Processor, Queue } from "bullmq";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   AUTOMATION_JOB_OPTIONS,
+  isWithinActiveHours,
   log,
   matchesAutomationConditions,
   type AutomationAction,
@@ -10,10 +11,13 @@ import {
   type AutomationTrigger,
   type AutomationTriggerJob,
   type MessageSendJob,
+  type SyncQueueJob,
 } from "@fabble/shared";
 
 import { runAutomationAction } from "./actions";
+import { reloadAutomationClockSchedulers } from "./clock-schedulers";
 import { loadAutomationContext } from "./context";
+import { runAutomationScheduleTick } from "./schedule-tick";
 import { getServiceClient } from "../../supabase";
 import { runFulfillmentAutomationStart, runFulfillmentAutomationSweepJob } from "../fulfillment-automation";
 import { errMsg, getConnectedWhatsAppClient, getWhatsAppSummaryRecipient } from "../whatsapp/util";
@@ -25,6 +29,10 @@ interface AutomationRuleRow {
   actions: AutomationAction[] | null;
   is_active: boolean;
   run_count: number;
+  schedule_mode?: string | null;
+  timezone?: string | null;
+  quiet_hours_start?: string | null;
+  quiet_hours_end?: string | null;
 }
 
 /**
@@ -43,6 +51,7 @@ interface AutomationRuleRow {
 export function createProcessAutomationJob(
   automationsQueue: Queue<AutomationQueueJob>,
   messageSendQueue: Queue<MessageSendJob>,
+  syncJobsQueue?: Queue<SyncQueueJob>,
 ): Processor<AutomationQueueJob> {
   return async (job) => {
     const data = job.data;
@@ -73,6 +82,20 @@ export function createProcessAutomationJob(
       return;
     }
 
+    if ((data as { kind?: string }).kind === "automation-schedule-tick") {
+      await runAutomationScheduleTick(getServiceClient(), automationsQueue);
+      return;
+    }
+
+    if ((data as { kind?: string }).kind === "automation-clock-reload") {
+      if (!syncJobsQueue) {
+        log("warn", "worker.automations", "clock reload skipped — syncJobsQueue not wired");
+        return;
+      }
+      await reloadAutomationClockSchedulers(getServiceClient(), automationsQueue, syncJobsQueue);
+      return;
+    }
+
     await processAutomationTrigger(getServiceClient(), automationsQueue, messageSendQueue, data as AutomationTriggerJob);
   };
 }
@@ -83,7 +106,7 @@ async function processAutomationTrigger(
   messageSendQueue: Queue<MessageSendJob>,
   job: AutomationTriggerJob,
 ): Promise<void> {
-  const { trigger, entityId, ruleId, actionIndex } = job;
+  const { trigger, entityId, ruleId, actionIndex, onlyRuleId } = job;
 
   const context = await loadAutomationContext(supabase, trigger, entityId);
   if (!context) return;
@@ -91,7 +114,9 @@ async function processAutomationTrigger(
   if (ruleId && actionIndex !== undefined) {
     const { data: rule, error } = await supabase
       .from("automation_rules")
-      .select("id, trigger, conditions, actions, is_active, run_count")
+      .select(
+        "id, trigger, conditions, actions, is_active, run_count, schedule_mode, timezone, quiet_hours_start, quiet_hours_end",
+      )
       .eq("id", ruleId)
       .maybeSingle<AutomationRuleRow>();
     if (error) throw new Error(error.message);
@@ -117,12 +142,22 @@ async function processAutomationTrigger(
     return;
   }
 
-  const { data: rules, error } = await supabase
+  let rulesQuery = supabase
     .from("automation_rules")
-    .select("id, trigger, conditions, actions, is_active, run_count")
+    .select(
+      "id, trigger, conditions, actions, is_active, run_count, schedule_mode, timezone, quiet_hours_start, quiet_hours_end",
+    )
     .eq("trigger", trigger)
-    .eq("is_active", true)
-    .returns<AutomationRuleRow[]>();
+    .eq("is_active", true);
+
+  if (onlyRuleId) {
+    rulesQuery = rulesQuery.eq("id", onlyRuleId);
+  } else {
+    // Event path: only event-mode rules. Hourly/daily rules fire via schedule-tick.
+    rulesQuery = rulesQuery.eq("schedule_mode", "event");
+  }
+
+  const { data: rules, error } = await rulesQuery.returns<AutomationRuleRow[]>();
   if (error) throw new Error(error.message);
   if (!rules || rules.length === 0) return;
 
@@ -137,8 +172,32 @@ async function processAutomationTrigger(
   // the unique index on (rule_id, entity_id) is what actually enforces
   // once-only execution: the loser of the race gets 23505 and stops without
   // having sent anything.
+  //
+  // Scheduled firings (onlyRuleId) reuse claimRun; unique (rule_id, entity_id)
+  // means a rule runs at most once per entity for its lifetime — for recurring
+  // hourly scans of the same stuck order we finish with detail.scheduled and
+  // delete the claim on skip-outside-window only. For schedule re-fires of the
+  // same entity, we allow re-run by deleting a prior terminal claim when
+  // onlyRuleId is set.
   for (const rule of rules) {
+    if (onlyRuleId) {
+      await supabase.from("automation_runs").delete().eq("rule_id", rule.id).eq("entity_id", entityId);
+    }
+
     if (!(await claimRun(supabase, rule.id, entityId))) continue;
+
+    if (
+      !onlyRuleId &&
+      !isWithinActiveHours(
+        new Date(),
+        rule.quiet_hours_start,
+        rule.quiet_hours_end,
+        rule.timezone || "Asia/Karachi",
+      )
+    ) {
+      await finishRun(supabase, rule.id, entityId, "skipped", { reason: "outside_active_hours" });
+      continue;
+    }
 
     if (!matchesAutomationConditions(rule.conditions, context)) {
       await finishRun(supabase, rule.id, entityId, "skipped", { reason: "conditions_not_met" });

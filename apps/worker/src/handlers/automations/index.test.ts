@@ -23,7 +23,7 @@ const UNIQUE_VIOLATION = "23505";
 function builder(result: { data?: unknown; error?: unknown }) {
   const b: Record<string, unknown> = {};
   const self = () => b;
-  for (const method of ["select", "eq", "in", "insert", "update", "returns"]) b[method] = vi.fn(self);
+  for (const method of ["select", "eq", "in", "insert", "update", "delete", "returns"]) b[method] = vi.fn(self);
   b.maybeSingle = vi.fn(() => Promise.resolve(result));
   b.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
     Promise.resolve(result).then(resolve, reject);
@@ -37,6 +37,10 @@ const activeRule = {
   actions: [{ type: "send_wa_template", template: "order_confirmed" }],
   is_active: true,
   run_count: 0,
+  schedule_mode: "event",
+  timezone: "Asia/Karachi",
+  quiet_hours_start: null,
+  quiet_hours_end: null,
 };
 
 /**

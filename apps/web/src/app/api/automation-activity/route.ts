@@ -50,25 +50,44 @@ export interface ActivityFeedItem {
 /** Postgres "relation does not exist". Distinguished so a missing fulfillment table degrades to partial results instead of a 500. */
 const RELATION_DOES_NOT_EXIST = "42P01";
 
-export async function GET() {
+export async function GET(request: Request) {
   const check = await requireRole("view");
   if (!check.ok) return check.response;
 
+  const url = new URL(request.url);
+  const from = url.searchParams.get("from");
+  const to = url.searchParams.get("to");
+  const cursor = url.searchParams.get("cursor"); // ISO created_at — fetch older than this
+
   const supabase = createClient();
 
+  let runsQuery = supabase
+    .from("automation_runs")
+    .select("id, rule_id, entity_id, status, detail, created_at, automation_rules(name, trigger)")
+    .order("created_at", { ascending: false })
+    .limit(FEED_LIMIT);
+  let eventsQuery = supabase
+    .from("order_fulfillment_events")
+    .select("id, order_id, stage, event_type, detail, created_at")
+    .order("created_at", { ascending: false })
+    .limit(FEED_LIMIT);
+
+  if (from) {
+    runsQuery = runsQuery.gte("created_at", from);
+    eventsQuery = eventsQuery.gte("created_at", from);
+  }
+  if (to) {
+    runsQuery = runsQuery.lte("created_at", to);
+    eventsQuery = eventsQuery.lte("created_at", to);
+  }
+  if (cursor) {
+    runsQuery = runsQuery.lt("created_at", cursor);
+    eventsQuery = eventsQuery.lt("created_at", cursor);
+  }
+
   const [runsResult, eventsResult] = await Promise.all([
-    supabase
-      .from("automation_runs")
-      .select("id, rule_id, entity_id, status, detail, created_at, automation_rules(name, trigger)")
-      .order("created_at", { ascending: false })
-      .limit(FEED_LIMIT)
-      .returns<AutomationRunRow[]>(),
-    supabase
-      .from("order_fulfillment_events")
-      .select("id, order_id, stage, event_type, detail, created_at")
-      .order("created_at", { ascending: false })
-      .limit(FEED_LIMIT)
-      .returns<FulfillmentEventRow[]>(),
+    runsQuery.returns<AutomationRunRow[]>(),
+    eventsQuery.returns<FulfillmentEventRow[]>(),
   ]);
 
   // Real DB errors on the generic-runs source still 500 (that table has
@@ -131,5 +150,11 @@ export async function GET() {
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     .slice(0, FEED_LIMIT);
 
-  return NextResponse.json({ items: merged, fulfillment_missing: fulfillmentMissing });
+  const nextCursor = merged.length > 0 ? merged[merged.length - 1]!.created_at : null;
+
+  return NextResponse.json({
+    items: merged,
+    fulfillment_missing: fulfillmentMissing,
+    next_cursor: nextCursor,
+  });
 }

@@ -2,8 +2,10 @@ import Link from "next/link";
 import {
   Activity,
   ArrowUpRight,
+  BarChart3,
   Building2,
   Cable,
+  Clock,
   MessageSquareText,
   Palette,
   Truck,
@@ -65,6 +67,20 @@ const SETTINGS = [
     description: "Live feed of every automation run across the workspace.",
     icon: Zap,
     accent: "text-orange-600 bg-orange-500/10 dark:text-orange-400",
+  },
+  {
+    href: "/settings/automation-clock",
+    title: "Automation Clock",
+    description: "Hourly/daily scanners, schedule tick, and daily summary time.",
+    icon: Clock,
+    accent: "text-indigo-600 bg-indigo-500/10 dark:text-indigo-400",
+  },
+  {
+    href: "/settings/automation-analytics",
+    title: "Automation Analytics",
+    description: "Daily / hourly / per-action rollups with CSV and XLSX export.",
+    icon: BarChart3,
+    accent: "text-cyan-600 bg-cyan-500/10 dark:text-cyan-400",
   },
   {
     href: "/settings/system-health",

@@ -69,6 +69,208 @@ export const AUTOMATION_ACTION_LABELS: Record<AutomationActionType, string> = {
   wait: "Wait",
 };
 
+/** How a rule decides *when* it may run (in addition to its event trigger). */
+export const AUTOMATION_SCHEDULE_MODES = ["event", "hourly", "daily"] as const;
+export type AutomationScheduleMode = (typeof AUTOMATION_SCHEDULE_MODES)[number];
+
+export const AUTOMATION_SCHEDULE_MODE_LABELS: Record<AutomationScheduleMode, string> = {
+  event: "Event (immediate)",
+  hourly: "Hourly",
+  daily: "Daily",
+};
+
+/** Allowed Automation Clock scanner intervals (minutes). */
+export const AUTOMATION_CLOCK_INTERVAL_MINUTES = [5, 10, 15, 30, 60] as const;
+export type AutomationClockIntervalMinutes = (typeof AUTOMATION_CLOCK_INTERVAL_MINUTES)[number];
+
+const HH_MM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function isValidHhMm(value: string | null | undefined): boolean {
+  return typeof value === "string" && HH_MM_RE.test(value);
+}
+
+export interface AutomationScheduleFields {
+  schedule_mode: AutomationScheduleMode;
+  schedule_time: string | null;
+  timezone: string;
+  quiet_hours_start: string | null;
+  quiet_hours_end: string | null;
+  description?: string | null;
+}
+
+/**
+ * Validates schedule fields for create/update. Returns a user-facing error or null.
+ * Hourly/daily require `schedule_time`. Active-hours require both ends or neither.
+ */
+export function validateAutomationSchedule(fields: {
+  schedule_mode: AutomationScheduleMode;
+  schedule_time?: string | null;
+  timezone?: string | null;
+  quiet_hours_start?: string | null;
+  quiet_hours_end?: string | null;
+}): string | null {
+  if (!(AUTOMATION_SCHEDULE_MODES as readonly string[]).includes(fields.schedule_mode)) {
+    return "Unknown schedule mode.";
+  }
+  const tz = (fields.timezone ?? "").trim();
+  if (!tz) return "Timezone is required.";
+
+  if (fields.schedule_mode === "hourly" || fields.schedule_mode === "daily") {
+    if (!isValidHhMm(fields.schedule_time ?? null)) {
+      return "Schedule time must be HH:MM (24-hour) for hourly/daily modes.";
+    }
+  } else if (fields.schedule_time != null && fields.schedule_time !== "" && !isValidHhMm(fields.schedule_time)) {
+    return "Schedule time must be HH:MM (24-hour) when set.";
+  }
+
+  const qs = fields.quiet_hours_start?.trim() || null;
+  const qe = fields.quiet_hours_end?.trim() || null;
+  if ((qs && !qe) || (!qs && qe)) {
+    return "Active hours require both start and end times.";
+  }
+  if (qs && !isValidHhMm(qs)) return "Active hours start must be HH:MM.";
+  if (qe && !isValidHhMm(qe)) return "Active hours end must be HH:MM.";
+  return null;
+}
+
+/** Local date/time parts in a given IANA timezone. */
+export function zonedDateTimeParts(
+  date: Date,
+  timeZone: string,
+): { year: number; month: number; day: number; hour: number; minute: number; hhmm: string } {
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  const parts = Object.fromEntries(
+    fmt.formatToParts(date).filter((p) => p.type !== "literal").map((p) => [p.type, p.value]),
+  ) as Record<string, string>;
+  const year = Number(parts.year);
+  const month = Number(parts.month);
+  const day = Number(parts.day);
+  const hour = Number(parts.hour);
+  const minute = Number(parts.minute);
+  return {
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    hhmm: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+  };
+}
+
+/**
+ * True when `now` is inside the active-hours window [start, end) in `timeZone`.
+ * Overnight windows (e.g. 22:00–06:00) are supported. Missing ends ⇒ always active.
+ */
+export function isWithinActiveHours(
+  now: Date,
+  quietHoursStart: string | null | undefined,
+  quietHoursEnd: string | null | undefined,
+  timeZone: string,
+): boolean {
+  if (!quietHoursStart || !quietHoursEnd) return true;
+  if (!isValidHhMm(quietHoursStart) || !isValidHhMm(quietHoursEnd)) return true;
+  const { hhmm } = zonedDateTimeParts(now, timeZone);
+  const cur = hhmmToMinutes(hhmm);
+  const start = hhmmToMinutes(quietHoursStart);
+  const end = hhmmToMinutes(quietHoursEnd);
+  if (start === end) return true;
+  if (start < end) return cur >= start && cur < end;
+  // Overnight: e.g. 22:00–06:00
+  return cur >= start || cur < end;
+}
+
+export function hhmmToMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h ?? 0) * 60 + (m ?? 0);
+}
+
+/** Whether a scheduled rule is due at `now` for its mode/time/timezone. */
+export function isScheduleDueAt(
+  mode: AutomationScheduleMode,
+  scheduleTime: string | null | undefined,
+  timeZone: string,
+  now: Date = new Date(),
+): boolean {
+  if (mode === "event" || !isValidHhMm(scheduleTime ?? null)) return false;
+  const local = zonedDateTimeParts(now, timeZone || "UTC");
+  const [sh, sm] = (scheduleTime as string).split(":").map(Number);
+  if (mode === "hourly") return local.minute === sm;
+  return local.hour === sh && local.minute === sm;
+}
+
+/** Stable slot key for schedule-firings dedupe, e.g. `2026-08-02T09:00` or `2026-08-02T14` (hourly). */
+export function scheduleSlotKey(
+  mode: AutomationScheduleMode,
+  scheduleTime: string,
+  timeZone: string,
+  now: Date = new Date(),
+): string {
+  const local = zonedDateTimeParts(now, timeZone || "UTC");
+  const date = `${local.year}-${String(local.month).padStart(2, "0")}-${String(local.day).padStart(2, "0")}`;
+  if (mode === "hourly") {
+    return `${date}T${String(local.hour).padStart(2, "0")}`;
+  }
+  return `${date}T${scheduleTime}`;
+}
+
+/** Maps clock interval minutes to a BullMQ cron pattern. */
+export function minutesToCronPattern(minutes: number): string {
+  if (minutes === 60) return "0 * * * *";
+  if ((AUTOMATION_CLOCK_INTERVAL_MINUTES as readonly number[]).includes(minutes) && minutes < 60) {
+    return `*/${minutes} * * * *`;
+  }
+  return "0 * * * *";
+}
+
+/**
+ * Builds a UTC cron `m h * * *` for a daily local HH:MM in `timeZone`.
+ * Uses today's offset approximation via Intl (good for PKT/UTC fixed offsets).
+ */
+export function dailyLocalTimeToUtcCron(hhmm: string, timeZone: string, now: Date = new Date()): string {
+  if (!isValidHhMm(hhmm)) return "0 17 * * *";
+  const [targetH, targetM] = hhmm.split(":").map(Number);
+  // Probe: find UTC hour/minute that maps to target local time by scanning 24h from next UTC midnight-ish.
+  for (let offsetMin = 0; offsetMin < 24 * 60; offsetMin++) {
+    const probe = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0) + offsetMin * 60_000);
+    const local = zonedDateTimeParts(probe, timeZone || "UTC");
+    if (local.hour === targetH && local.minute === targetM) {
+      return `${probe.getUTCMinutes()} ${probe.getUTCHours()} * * *`;
+    }
+  }
+  return `${targetM} ${targetH} * * *`;
+}
+
+export interface AutomationClockSettings {
+  id: boolean;
+  no_confirmation_scan_minutes: AutomationClockIntervalMinutes | number;
+  abandoned_cart_scan_minutes: AutomationClockIntervalMinutes | number;
+  fulfillment_sweep_minutes: AutomationClockIntervalMinutes | number;
+  stranded_webhook_sweep_minutes: AutomationClockIntervalMinutes | number;
+  daily_summary_time: string;
+  daily_summary_timezone: string;
+  schedule_tick_enabled: boolean;
+  updated_at?: string;
+  updated_by?: string | null;
+}
+
+export const DEFAULT_AUTOMATION_CLOCK_SETTINGS: Omit<AutomationClockSettings, "id" | "updated_at" | "updated_by"> = {
+  no_confirmation_scan_minutes: 60,
+  abandoned_cart_scan_minutes: 30,
+  fulfillment_sweep_minutes: 15,
+  stranded_webhook_sweep_minutes: 10,
+  daily_summary_time: "17:00",
+  daily_summary_timezone: "UTC",
+  schedule_tick_enabled: true,
+};
+
 /** One step of a rule's `actions` array. Shape depends on `type`. */
 export interface AutomationAction {
   type: AutomationActionType;
