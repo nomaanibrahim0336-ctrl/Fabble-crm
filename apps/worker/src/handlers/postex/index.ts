@@ -11,7 +11,7 @@ import {
   type ShipmentStatus,
 } from "@fabble/shared";
 
-import { getConnectedPostExClient, reconcileSinglePostExTracking } from "@fabble/couriers";
+import { applyPoolActionForOrderTransition, getConnectedPostExClient, reconcileSinglePostExTracking } from "@fabble/couriers";
 
 import { releaseInventoryForReturnedOrders } from "../courier-tracking-poll";
 
@@ -72,9 +72,17 @@ export async function dispatchPostExTopic(topic: string, payload: unknown, supab
       const client = await getConnectedPostExClient(supabase);
       if (client) {
         try {
-          await reconcileSinglePostExTracking(supabase, supabase, client, update.trackingNumber, "system:postex-webhook", async (orderId) => {
-            await releaseInventoryForReturnedOrders(supabase, [orderId]);
-          });
+          await reconcileSinglePostExTracking(
+            supabase,
+            supabase,
+            client,
+            update.trackingNumber,
+            "system:postex-webhook",
+            async (orderId) => {
+              await releaseInventoryForReturnedOrders(supabase, [orderId]);
+            },
+            (orderId, targetOrderStatus) => applyPoolActionForOrderTransition(supabase, orderId, targetOrderStatus),
+          );
         } catch (err) {
           log("error", "postex webhook import failed", {
             trackingNumber: update.trackingNumber,
@@ -120,6 +128,7 @@ export async function dispatchPostExTopic(topic: string, payload: unknown, supab
       ) {
         releaseHoldOrderIds.push(order.id);
       }
+      await applyPoolActionForOrderTransition(supabase, order.id, targetOrderStatus);
     }
 
     await supabase.from("order_timeline").insert({

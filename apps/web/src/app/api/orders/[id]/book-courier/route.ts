@@ -10,8 +10,9 @@ import {
   type CourierBookingResult,
 } from "@fabble/couriers";
 import { insertAuditLog } from "@/lib/integrations";
+import { applyHandoverForOrder } from "@/lib/inventory-pools";
 import { enqueueAutomationTrigger } from "@/lib/queue";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -200,6 +201,11 @@ export async function POST(request: Request, { params }: RouteContext) {
   });
 
   await enqueueAutomationTrigger({ trigger: "shipment.booked", entityId: order.id });
+
+  // Live Inventory (3-pool tracking): the packed order physically leaves the
+  // warehouse for the courier the moment booking succeeds — move it out of
+  // the Warehouse pool and into Courier now, best-effort (see lib/inventory-pools).
+  await applyHandoverForOrder(createAdminClient(), order.id, order.order_number ?? null);
 
   return NextResponse.json({ order: updatedOrder, shipment });
 }

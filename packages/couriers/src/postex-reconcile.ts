@@ -151,6 +151,7 @@ async function applyShipmentStatusChange(
   remote: PostExOrderStatus,
   actor: string,
   onReleaseCommittedHold?: (orderId: string) => Promise<void>,
+  onOrderStatusApplied?: (orderId: string, targetOrderStatus: OrderStatus) => Promise<void>,
 ): Promise<boolean> {
   if (remote.status === shipment.status) return false;
 
@@ -175,6 +176,9 @@ async function applyShipmentStatusChange(
     await supabase.from("orders").update({ status: targetOrderStatus }).eq("id", order.id);
     if (targetOrderStatus === "cancelled" && INVENTORY_COMMITTED_STATUSES.includes(order.status) && onReleaseCommittedHold) {
       await onReleaseCommittedHold(order.id);
+    }
+    if (onOrderStatusApplied) {
+      await onOrderStatusApplied(order.id, targetOrderStatus);
     }
   }
 
@@ -207,6 +211,7 @@ export async function reconcilePostExPortalShipments(
     toDate: string;
     actor: string;
     onReleaseCommittedHold?: (orderId: string) => Promise<void>;
+    onOrderStatusApplied?: (orderId: string, targetOrderStatus: OrderStatus) => Promise<void>;
   },
 ): Promise<PostExReconcileOutcome> {
   const db = admin;
@@ -237,7 +242,14 @@ export async function reconcilePostExPortalShipments(
   for (const remote of remoteOrders) {
     const existing = byCn.get(remote.trackingNumber);
     if (existing) {
-      const changed = await applyShipmentStatusChange(db, existing, remote, opts.actor, opts.onReleaseCommittedHold);
+      const changed = await applyShipmentStatusChange(
+        db,
+        existing,
+        remote,
+        opts.actor,
+        opts.onReleaseCommittedHold,
+        opts.onOrderStatusApplied,
+      );
       if (changed) updated += 1;
       continue;
     }
@@ -270,6 +282,7 @@ export async function reconcileSinglePostExTracking(
   trackingNumber: string,
   actor: string,
   onReleaseCommittedHold?: (orderId: string) => Promise<void>,
+  onOrderStatusApplied?: (orderId: string, targetOrderStatus: OrderStatus) => Promise<void>,
 ): Promise<void> {
   const db = admin;
   const toDate = new Date().toISOString().slice(0, 10);
@@ -286,7 +299,7 @@ export async function reconcileSinglePostExTracking(
 
   if (remote) {
     if (existing) {
-      await applyShipmentStatusChange(db, existing, remote, actor, onReleaseCommittedHold);
+      await applyShipmentStatusChange(db, existing, remote, actor, onReleaseCommittedHold, onOrderStatusApplied);
       return;
     }
     await importPostExRemoteShipment(db, remote, actor);
@@ -306,7 +319,7 @@ export async function reconcileSinglePostExTracking(
   };
 
   if (existing) {
-    await applyShipmentStatusChange(db, existing, stub, actor, onReleaseCommittedHold);
+    await applyShipmentStatusChange(db, existing, stub, actor, onReleaseCommittedHold, onOrderStatusApplied);
     return;
   }
 
