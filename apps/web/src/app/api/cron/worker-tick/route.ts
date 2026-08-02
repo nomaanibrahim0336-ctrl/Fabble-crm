@@ -60,8 +60,11 @@ export async function GET(request: Request) {
     ok: true,
     woke: result.woke,
     mode,
+    backend: result.backend,
     message: result.woke
-      ? "Worker scaled to 1 for scheduled/queued work; it will sleep again when idle."
-      : `Wake skipped (${result.reason}).`,
+      ? "Worker woken for scheduled/queued work; it will sleep again when idle."
+      : result.reason === "no-wake-backend"
+        ? "Wake skipped — configure ECS_* or WORKER_WAKE_URL."
+        : `Wake skipped (${result.reason}).`,
   });
 }
