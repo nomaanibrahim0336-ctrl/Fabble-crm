@@ -64,11 +64,12 @@ export function webhookIngestBackoffDelay(attemptsMade: number): number {
 export const WEBHOOK_INGEST_JOB_OPTIONS = {
   attempts: WEBHOOK_INGEST_MAX_ATTEMPTS,
   backoff: { type: WEBHOOK_INGEST_BACKOFF_TYPE },
-  // Keep a day of completed jobs for debugging; age out failures so the
-  // failed set (the dead-letter list) can't grow without bound and inflate
-  // Redis command cost on meta scans.
-  removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
-  removeOnFail: { age: 14 * 24 * 60 * 60, count: 1000 },
+  // Retention counts sized for a capacity-capped Redis (30MB, e.g. Redis
+  // Cloud's free tier) rather than a command-metered one -- lower counts
+  // keep the retained-job footprint small regardless of monthly throughput,
+  // since removeOnComplete/removeOnFail bound RETAINED count, not volume.
+  removeOnComplete: { age: 24 * 60 * 60, count: 150 },
+  removeOnFail: { age: 7 * 24 * 60 * 60, count: 300 },
 } as const;
 
 /**
@@ -102,8 +103,8 @@ export function syncJobName(provider: string, mode: SyncJob["mode"]): string {
 export const SYNC_JOB_OPTIONS = {
   attempts: 3,
   backoff: { type: "exponential", delay: 60_000 },
-  removeOnComplete: { age: 24 * 60 * 60, count: 200 },
-  removeOnFail: { age: 7 * 24 * 60 * 60, count: 500 },
+  removeOnComplete: { age: 24 * 60 * 60, count: 100 },
+  removeOnFail: { age: 7 * 24 * 60 * 60, count: 150 },
 } as const;
 
 /**
@@ -299,8 +300,8 @@ export type AutomationQueueJob =
 export const AUTOMATION_JOB_OPTIONS = {
   attempts: 3,
   backoff: { type: "exponential", delay: 60_000 },
-  removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
-  removeOnFail: { age: 7 * 24 * 60 * 60, count: 500 },
+  removeOnComplete: { age: 24 * 60 * 60, count: 150 },
+  removeOnFail: { age: 7 * 24 * 60 * 60, count: 150 },
 } as const;
 
 /**
@@ -332,8 +333,8 @@ export function messageSendJobName(channel: string): string {
 export const MESSAGE_SEND_JOB_OPTIONS = {
   attempts: 5,
   backoff: { type: "exponential", delay: 30_000 },
-  removeOnComplete: { age: 24 * 60 * 60, count: 1000 },
-  removeOnFail: { age: 7 * 24 * 60 * 60, count: 500 },
+  removeOnComplete: { age: 24 * 60 * 60, count: 150 },
+  removeOnFail: { age: 7 * 24 * 60 * 60, count: 150 },
 } as const;
 
 /**
