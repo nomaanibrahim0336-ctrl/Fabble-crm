@@ -68,14 +68,28 @@ jobs:
     # deployment exists; until then this job intentionally no-ops rather
     # than fail CI on infrastructure this workflow doesn't provision.
     if: ${{ needs.ci.outputs.qa-configured == 'true' }}
+    # Credential wiring, in precedence order per value:
+    #   1. a per-role secret (QA_TEST_OWNER_PASSWORD, ...) -- use when the
+    #      three QA accounts have DIFFERENT passwords;
+    #   2. the shared QA_TEST_PASSWORD secret -- the common case, since the
+    #      seeded QA accounts share one password. Setting just this one
+    #      secret (plus the QA_BASE_URL gate) is enough to run the suite.
+    # Emails default to the seeded `*.invalid` QA accounts (RFC 2606 reserved
+    # -- undeliverable by design, so they are not sensitive and are kept in
+    # plain sight here rather than hidden in secrets); override via repo
+    # variables if the accounts are ever renamed.
+    #
+    # QA_BASE_URL is deliberately NOT defaulted: it is the opt-in gate. If it
+    # had a default this job would run its write/destructive specs against
+    # that target on every single push.
     env:
       BASE_URL: ${{ vars.QA_BASE_URL || secrets.QA_BASE_URL }}
-      TEST_USER_EMAIL: ${{ secrets.QA_TEST_USER_EMAIL }}
-      TEST_USER_PASSWORD: ${{ secrets.QA_TEST_USER_PASSWORD }}
-      TEST_MANAGER_EMAIL: ${{ secrets.QA_TEST_MANAGER_EMAIL }}
-      TEST_MANAGER_PASSWORD: ${{ secrets.QA_TEST_MANAGER_PASSWORD }}
-      TEST_OWNER_EMAIL: ${{ secrets.QA_TEST_OWNER_EMAIL }}
-      TEST_OWNER_PASSWORD: ${{ secrets.QA_TEST_OWNER_PASSWORD }}
+      TEST_USER_EMAIL: ${{ vars.QA_TEST_USER_EMAIL || 'qa-e2e-viewer@fabble-crm-test.invalid' }}
+      TEST_USER_PASSWORD: ${{ secrets.QA_TEST_USER_PASSWORD || secrets.QA_TEST_PASSWORD }}
+      TEST_MANAGER_EMAIL: ${{ vars.QA_TEST_MANAGER_EMAIL || 'qa-e2e-manager@fabble-crm-test.invalid' }}
+      TEST_MANAGER_PASSWORD: ${{ secrets.QA_TEST_MANAGER_PASSWORD || secrets.QA_TEST_PASSWORD }}
+      TEST_OWNER_EMAIL: ${{ vars.QA_TEST_OWNER_EMAIL || 'qa-e2e-owner@fabble-crm-test.invalid' }}
+      TEST_OWNER_PASSWORD: ${{ secrets.QA_TEST_OWNER_PASSWORD || secrets.QA_TEST_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 

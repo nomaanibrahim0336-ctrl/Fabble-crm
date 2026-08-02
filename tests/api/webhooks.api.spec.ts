@@ -65,9 +65,18 @@ test.describe("WhatsApp webhook -- GET verification handshake", () => {
     expect(text).toBe("Forbidden");
   });
 
+  // These two assert the response BODY as well as the status. A bare
+  // `toBe(403)` is not sufficient: any proxy, WAF or network-egress policy in
+  // front of the app can also answer 403, satisfying a status-only assertion
+  // and reporting a false PASS while the request never reached the app.
+  // Observed in practice -- a sandboxed runner answered `403 host_not_allowed`
+  // to every request, and these were the only two specs in the entire suite
+  // that "passed". `route.ts` answers exactly "Forbidden" here, so checking
+  // the body proves the response genuinely came from the app.
   test("rejects a missing hub.challenge even with mode=subscribe", async ({ request }) => {
     const res = await request.get("/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=wrong-token");
     expect(res.status()).toBe(403);
+    expect(await res.text()).toBe("Forbidden");
   });
 
   test("rejects hub.mode values other than 'subscribe'", async ({ request }) => {
@@ -75,6 +84,7 @@ test.describe("WhatsApp webhook -- GET verification handshake", () => {
       "/api/webhooks/whatsapp?hub.mode=unsubscribe&hub.verify_token=wrong-token&hub.challenge=12345",
     );
     expect(res.status()).toBe(403);
+    expect(await res.text()).toBe("Forbidden");
   });
 });
 
