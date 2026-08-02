@@ -2,13 +2,17 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   AUTOMATION_ACTION_TYPES,
+  AUTOMATION_SCHEDULE_MODES,
   AUTOMATION_TRIGGERS,
   sanitizeAutomationAction,
   validateAutomationActions,
+  validateAutomationSchedule,
   type AutomationAction,
+  type AutomationScheduleMode,
 } from "@fabble/shared";
 
 import { apiError, requireRole } from "@/lib/api-auth";
+import { AUTOMATION_RULE_SELECT } from "@/lib/automation-rules";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +33,12 @@ const createRuleSchema = z.object({
   conditions: z.record(z.string(), z.unknown()).nullable().optional(),
   actions: z.array(actionSchema).min(1),
   is_active: z.boolean().optional(),
+  schedule_mode: z.enum(AUTOMATION_SCHEDULE_MODES).optional(),
+  schedule_time: z.string().nullable().optional(),
+  timezone: z.string().optional(),
+  quiet_hours_start: z.string().nullable().optional(),
+  quiet_hours_end: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
 });
 
 function prepareActions(actions: AutomationAction[]): { ok: true; actions: AutomationAction[] } | { ok: false; error: string } {
@@ -48,7 +58,7 @@ export async function GET() {
   const supabase = createClient();
   const { data: rules, error } = await supabase
     .from("automation_rules")
-    .select("id, name, trigger, conditions, actions, is_active, run_count, created_at, updated_at")
+    .select(AUTOMATION_RULE_SELECT)
     .order("created_at", { ascending: true })
     .limit(500);
   if (error) return apiError(500, "DB_ERROR", error.message);
@@ -68,7 +78,29 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return apiError(400, "INVALID_BODY", parsed.error.issues[0]?.message ?? "Invalid request body.");
   }
-  const { name, trigger, conditions, actions, is_active } = parsed.data;
+  const {
+    name,
+    trigger,
+    conditions,
+    actions,
+    is_active,
+    schedule_mode = "event",
+    schedule_time = null,
+    timezone = "Asia/Karachi",
+    quiet_hours_start = null,
+    quiet_hours_end = null,
+    description = null,
+  } = parsed.data;
+
+  const scheduleError = validateAutomationSchedule({
+    schedule_mode: schedule_mode as AutomationScheduleMode,
+    schedule_time,
+    timezone,
+    quiet_hours_start,
+    quiet_hours_end,
+  });
+  if (scheduleError) return apiError(400, "INVALID_BODY", scheduleError);
+
   const prepared = prepareActions(actions);
   if (!prepared.ok) return apiError(400, "INVALID_BODY", prepared.error);
 
@@ -81,8 +113,14 @@ export async function POST(request: Request) {
       conditions: conditions ?? null,
       actions: prepared.actions,
       is_active: is_active ?? true,
+      schedule_mode,
+      schedule_time: schedule_mode === "event" ? schedule_time : schedule_time,
+      timezone: timezone.trim(),
+      quiet_hours_start: quiet_hours_start?.trim() || null,
+      quiet_hours_end: quiet_hours_end?.trim() || null,
+      description: description?.trim() || null,
     })
-    .select("id, name, trigger, conditions, actions, is_active, run_count, created_at, updated_at")
+    .select(AUTOMATION_RULE_SELECT)
     .single();
   if (error) return apiError(500, "DB_ERROR", error.message);
 

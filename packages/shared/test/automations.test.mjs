@@ -3,13 +3,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  isScheduleDueAt,
+  isWithinActiveHours,
+  minutesToCronPattern,
   parseAutomationConditions,
   sanitizeAutomationAction,
+  scheduleSlotKey,
   serializeAutomationConditions,
   summarizeAutomationAction,
   summarizeAutomationConditions,
   validateAutomationAction,
   validateAutomationActions,
+  validateAutomationSchedule,
 } from "../dist/automations.js";
 
 test("parseAutomationConditions maps exact and _in keys", () => {
@@ -72,4 +77,44 @@ test("summaries are human-readable", () => {
     summarizeAutomationAction({ type: "wait", minutes: 120 }),
     "Wait 120 min",
   );
+});
+
+test("validateAutomationSchedule requires time for hourly/daily", () => {
+  assert.equal(
+    validateAutomationSchedule({
+      schedule_mode: "daily",
+      schedule_time: "09:00",
+      timezone: "Asia/Karachi",
+    }),
+    null,
+  );
+  assert.match(
+    validateAutomationSchedule({
+      schedule_mode: "hourly",
+      schedule_time: null,
+      timezone: "Asia/Karachi",
+    }) ?? "",
+    /HH:MM/,
+  );
+  assert.match(
+    validateAutomationSchedule({
+      schedule_mode: "event",
+      timezone: "Asia/Karachi",
+      quiet_hours_start: "09:00",
+      quiet_hours_end: null,
+    }) ?? "",
+    /both start and end/,
+  );
+});
+
+test("active hours and schedule due helpers", () => {
+  // Fixed UTC instant: 2026-08-02 04:00 UTC = 09:00 Asia/Karachi (UTC+5)
+  const at0900Pkt = new Date("2026-08-02T04:00:00.000Z");
+  assert.equal(isWithinActiveHours(at0900Pkt, "08:00", "18:00", "Asia/Karachi"), true);
+  assert.equal(isWithinActiveHours(at0900Pkt, "10:00", "18:00", "Asia/Karachi"), false);
+  assert.equal(isScheduleDueAt("daily", "09:00", "Asia/Karachi", at0900Pkt), true);
+  assert.equal(isScheduleDueAt("hourly", "00:00", "Asia/Karachi", at0900Pkt), true);
+  assert.equal(scheduleSlotKey("daily", "09:00", "Asia/Karachi", at0900Pkt), "2026-08-02T09:00");
+  assert.equal(minutesToCronPattern(15), "*/15 * * * *");
+  assert.equal(minutesToCronPattern(60), "0 * * * *");
 });

@@ -1,3 +1,4 @@
+import type { Queue } from "bullmq";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
@@ -6,12 +7,14 @@ import {
   INVENTORY_COMMITTED_STATUSES,
   normalizeLeopardsPushStatus,
   SHIPMENT_TERMINAL_STATUSES,
+  type AutomationQueueJob,
   type OrderStatus,
   type ShipmentStatus,
 } from "@fabble/shared";
 
-import { getConnectedLeopardsClient, reconcileSingleLeopardsTracking } from "@fabble/couriers";
+import { applyPoolActionForOrderTransition, getConnectedLeopardsClient, reconcileSingleLeopardsTracking } from "@fabble/couriers";
 
+import { enqueueShipmentAutomationTrigger } from "../automations/enqueue-shipment-trigger";
 import { releaseInventoryForReturnedOrders } from "../courier-tracking-poll";
 
 const log = createLogger("worker.leopards");
@@ -47,7 +50,12 @@ const pushBodySchema = z.object({ data: z.array(pushItemSchema).min(1) });
  * Leopards. Applies the same terminal-state guard and inventory-release
  * behavior as this worker's own `courier-tracking-poll` fallback.
  */
-export async function dispatchLeopardsTopic(topic: string, payload: unknown, supabase: SupabaseClient): Promise<void> {
+export async function dispatchLeopardsTopic(
+  topic: string,
+  payload: unknown,
+  supabase: SupabaseClient,
+  automationsQueue?: Queue<AutomationQueueJob>,
+): Promise<void> {
   const parsed = pushBodySchema.safeParse(payload);
   if (!parsed.success) {
     log("warn", "leopards webhook payload failed schema validation, marking processed", {
@@ -79,6 +87,10 @@ export async function dispatchLeopardsTopic(topic: string, payload: unknown, sup
             pushStatusRaw: item.status,
             onReleaseCommittedHold: async (orderId) => {
               await releaseInventoryForReturnedOrders(supabase, [orderId]);
+            },
+            onOrderStatusApplied: async (orderId, targetOrderStatus) => {
+              await applyPoolActionForOrderTransition(supabase, orderId, targetOrderStatus);
+              await enqueueShipmentAutomationTrigger(automationsQueue, orderId, targetOrderStatus);
             },
           });
         } catch (err) {
@@ -130,6 +142,8 @@ export async function dispatchLeopardsTopic(topic: string, payload: unknown, sup
       ) {
         releaseHoldOrderIds.push(order.id);
       }
+      await applyPoolActionForOrderTransition(supabase, order.id, targetOrderStatus);
+      await enqueueShipmentAutomationTrigger(automationsQueue, order.id, targetOrderStatus);
     }
 
     await supabase.from("order_timeline").insert({

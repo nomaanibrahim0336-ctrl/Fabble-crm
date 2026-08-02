@@ -121,6 +121,7 @@ function createProcessWebhookIngest(
 function createProcessSyncJob(
   syncJobsQueue: Queue<SyncQueueJob>,
   webhookIngestQueue: Queue<WebhookIngestJob>,
+  automationsQueue?: Queue<AutomationQueueJob>,
 ): Processor<SyncQueueJob> {
   return async (job) => {
     const data = job.data;
@@ -129,7 +130,7 @@ function createProcessSyncJob(
     // Folded into sync-jobs so Upstash only pays for four idle long-poll loops.
     if (job.name === COURIER_TRACKING_POLL_JOB_NAME || (data as { kind?: string }).kind === "courier-tracking-poll") {
       const supabase = getServiceClient();
-      await runCourierTrackingPoll(supabase);
+      await runCourierTrackingPoll(supabase, automationsQueue);
       await runBookingReconciliation(supabase);
       return;
     }
@@ -265,14 +266,18 @@ export function registerWorkers(
     },
   });
 
-  const syncJobsWorker = new Worker(QUEUE_NAMES.SYNC_JOBS, createProcessSyncJob(syncJobsQueue, webhookIngestQueue), {
-    ...workerDefaults,
-    concurrency: IO_BOUND_CONCURRENCY,
-  });
+  const syncJobsWorker = new Worker(
+    QUEUE_NAMES.SYNC_JOBS,
+    createProcessSyncJob(syncJobsQueue, webhookIngestQueue, automationsQueue),
+    {
+      ...workerDefaults,
+      concurrency: IO_BOUND_CONCURRENCY,
+    },
+  );
 
   const automationsWorker = new Worker(
     QUEUE_NAMES.AUTOMATIONS,
-    createProcessAutomationJob(automationsQueue, messageSendQueue),
+    createProcessAutomationJob(automationsQueue, messageSendQueue, syncJobsQueue),
     { ...workerDefaults, concurrency: IO_BOUND_CONCURRENCY },
   );
 

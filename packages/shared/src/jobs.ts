@@ -191,6 +191,12 @@ export interface AutomationTriggerJob {
   ruleId?: string;
   /** Index into `actions` to resume from. Only set together with `ruleId`. */
   actionIndex?: number;
+  /**
+   * When set (without `actionIndex`), run only this rule for the trigger —
+   * used by automation-schedule-tick so hourly/daily firings do not fan out
+   * to every other active rule on the same trigger.
+   */
+  onlyRuleId?: string;
 }
 
 /**
@@ -287,6 +293,26 @@ export interface FulfillmentAutomationSweepJob {
   kind: "fulfillment-automation-sweep";
 }
 
+/**
+ * Every-minute tick: evaluates active hourly/daily automation_rules and
+ * enqueues trigger jobs for due slots (idempotent via automation_schedule_firings).
+ */
+export const AUTOMATION_SCHEDULE_TICK_JOB_NAME = "automation-schedule-tick";
+
+/** Every minute. */
+export const AUTOMATION_SCHEDULE_TICK_CRON = "* * * * *";
+
+export interface AutomationScheduleTickJob {
+  kind: "automation-schedule-tick";
+}
+
+/** Reloads BullMQ repeatable scanners from automation_clock_settings. */
+export const AUTOMATION_CLOCK_RELOAD_JOB_NAME = "automation-clock-reload";
+
+export interface AutomationClockReloadJob {
+  kind: "automation-clock-reload";
+}
+
 /** Union of every payload shape enqueued on the `automations` queue. */
 export type AutomationQueueJob =
   | AutomationTriggerJob
@@ -294,7 +320,9 @@ export type AutomationQueueJob =
   | CartAbandonedScanJob
   | DailySummaryJob
   | FulfillmentAutomationStartJob
-  | FulfillmentAutomationSweepJob;
+  | FulfillmentAutomationSweepJob
+  | AutomationScheduleTickJob
+  | AutomationClockReloadJob;
 
 /** Default job options for `automations` — short retry, no dead-letter needed. */
 export const AUTOMATION_JOB_OPTIONS = {
