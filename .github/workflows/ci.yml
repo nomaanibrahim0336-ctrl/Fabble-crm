@@ -6,6 +6,7 @@ on:
       - main
       - claude/crm-fable5-stepwise-141zed
   pull_request:
+  workflow_dispatch:
 
 jobs:
   ci:
