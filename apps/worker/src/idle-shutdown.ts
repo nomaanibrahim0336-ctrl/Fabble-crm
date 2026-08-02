@@ -24,12 +24,21 @@ import type { WorkerMode } from "./worker-mode";
 const POLL_INTERVAL_MS = 60_000;
 const IDLE_THRESHOLD_MS = 120_000;
 
+/** True when something can bring this process back after a clean exit. */
+function canWakeAfterIdleExit(): boolean {
+  if (process.env.WORKER_ALLOW_IDLE_EXIT === "1") return true;
+  const ecs = Boolean(process.env.AWS_REGION && process.env.ECS_CLUSTER && process.env.ECS_SERVICE);
+  const httpWake = Boolean(process.env.WORKER_WAKE_URL?.trim());
+  return ecs || httpWake;
+}
+
 export function startIdleShutdown(
   queues: AppQueues,
   getMode: () => Promise<WorkerMode>,
   onShutdown: () => Promise<void>,
 ): NodeJS.Timeout {
   let idleSince: number | null = null;
+  let warnedNoWake = false;
 
   const timer = setInterval(() => {
     void (async () => {
@@ -44,7 +53,9 @@ export function startIdleShutdown(
       }
 
       // auto + manual both sleep when idle (Upstash thrift). Web wake / Sync Now /
-      // cron bring the service back when work appears.
+      // cron bring the service back when work appears — but only if a wake
+      // backend exists. Without ECS / WORKER_WAKE_URL, exiting would leave
+      // schedules stranded until a manual redeploy.
       await checkAndMaybeShutdown(
         queues,
         () => {
@@ -55,6 +66,19 @@ export function startIdleShutdown(
               mode,
             });
           } else if (Date.now() - idleSince >= IDLE_THRESHOLD_MS) {
+            if (!canWakeAfterIdleExit()) {
+              if (!warnedNoWake) {
+                warnedNoWake = true;
+                log(
+                  "warn",
+                  "worker.idle-shutdown",
+                  "idle but staying up — no ECS/WORKER_WAKE_URL; would not restart after exit",
+                  { mode },
+                );
+              }
+              idleSince = null;
+              return;
+            }
             clearInterval(timer);
             log("info", "worker.idle-shutdown", "idle threshold reached — shutting down", { mode });
             void (async () => {

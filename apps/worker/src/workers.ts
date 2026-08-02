@@ -258,6 +258,10 @@ export function registerWorkers(
 
   const webhookIngestWorker = new Worker(QUEUE_NAMES.WEBHOOK_INGEST, createProcessWebhookIngest(automationsQueue, messageSendQueue), {
     ...workerDefaults,
+    // Parallelize ingest modestly so a slow Shopify/WA handler does not
+    // serialize the whole inbound pipe. Kept below IO_BOUND_CONCURRENCY
+    // because webhook handlers also hit provider APIs with their own limits.
+    concurrency: 3,
     // Only this queue's jobs use WEBHOOK_INGEST_BACKOFF_TYPE (set in
     // WEBHOOK_INGEST_JOB_OPTIONS by the webhook receiver), so the strategy
     // can apply the schedule unconditionally.

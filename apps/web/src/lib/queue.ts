@@ -29,7 +29,9 @@ import {
   type AutomationQueueJob,
   type AutomationTriggerJob,
   type FulfillmentAutomationStartJob,
+  type MessageSendJob,
   type SyncJob,
+  type SyncQueueJob,
   type WebhookIngestJob,
 } from "@fabble/shared";
 
@@ -38,8 +40,19 @@ import { ensureWorkerAwake } from "@/lib/worker-wake";
 interface QueueGlobal {
   __fabbleQueueConnection?: IORedis;
   __fabbleWebhookIngestQueue?: Queue<WebhookIngestJob>;
-  __fabbleSyncJobsQueue?: Queue<SyncJob>;
+  __fabbleSyncJobsQueue?: Queue<SyncQueueJob>;
   __fabbleAutomationsQueue?: Queue<AutomationQueueJob>;
+  __fabbleMessageSendQueue?: Queue<MessageSendJob>;
+}
+
+export interface QueueJobCounts {
+  name: string;
+  waiting: number;
+  active: number;
+  delayed: number;
+  failed: number;
+  paused: number;
+  total: number;
 }
 
 const globalRef = globalThis as unknown as QueueGlobal;
@@ -84,9 +97,9 @@ export function getWebhookIngestQueue(): Queue<WebhookIngestJob> {
 }
 
 /** Lazily-created, invocation-spanning producer for `sync-jobs` (spec 5C / 13.2). */
-export function getSyncJobsQueue(): Queue<SyncJob> {
+export function getSyncJobsQueue(): Queue<SyncQueueJob> {
   if (!globalRef.__fabbleSyncJobsQueue) {
-    globalRef.__fabbleSyncJobsQueue = new Queue<SyncJob>(QUEUE_NAMES.SYNC_JOBS, {
+    globalRef.__fabbleSyncJobsQueue = new Queue<SyncQueueJob>(QUEUE_NAMES.SYNC_JOBS, {
       connection: getConnection(),
     });
   }
@@ -101,6 +114,47 @@ export function getAutomationsQueue(): Queue<AutomationQueueJob> {
     });
   }
   return globalRef.__fabbleAutomationsQueue;
+}
+
+/** Lazily-created producer for `message-send` (metrics + rare admin enqueue). */
+export function getMessageSendQueue(): Queue<MessageSendJob> {
+  if (!globalRef.__fabbleMessageSendQueue) {
+    globalRef.__fabbleMessageSendQueue = new Queue<MessageSendJob>(QUEUE_NAMES.MESSAGE_SEND, {
+      connection: getConnection(),
+    });
+  }
+  return globalRef.__fabbleMessageSendQueue;
+}
+
+async function countsFor(name: string, queue: Queue): Promise<QueueJobCounts> {
+  const c = await queue.getJobCounts("waiting", "active", "delayed", "failed", "paused");
+  const waiting = c.waiting ?? 0;
+  const active = c.active ?? 0;
+  const delayed = c.delayed ?? 0;
+  const failed = c.failed ?? 0;
+  const paused = c.paused ?? 0;
+  return {
+    name,
+    waiting,
+    active,
+    delayed,
+    failed,
+    paused,
+    total: waiting + active + delayed + failed + paused,
+  };
+}
+
+/**
+ * BullMQ depths for the four live workers. Costs a few Redis commands —
+ * call from authenticated admin UI / API only, not per public request.
+ */
+export async function getLiveQueueJobCounts(): Promise<QueueJobCounts[]> {
+  return Promise.all([
+    countsFor(QUEUE_NAMES.WEBHOOK_INGEST, getWebhookIngestQueue()),
+    countsFor(QUEUE_NAMES.SYNC_JOBS, getSyncJobsQueue()),
+    countsFor(QUEUE_NAMES.AUTOMATIONS, getAutomationsQueue()),
+    countsFor(QUEUE_NAMES.MESSAGE_SEND, getMessageSendQueue()),
+  ]);
 }
 
 /**

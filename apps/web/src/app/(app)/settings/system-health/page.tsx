@@ -21,6 +21,7 @@ import { getCurrentProfile } from "@/lib/auth";
 import { checkRedisHealth, checkS3Health, checkSupabaseHealth, type HealthCheckResult } from "@/lib/infra-health";
 import { listIntegrations } from "@/lib/integrations";
 import { createClient } from "@/lib/supabase/server";
+import { QueueOpsCard } from "./queue-ops-card";
 import { WorkerControlCard } from "./worker-control";
 
 export const metadata = { title: "System Health" };
@@ -107,10 +108,12 @@ export default async function SystemHealthPage() {
     <div className="space-y-6">
       <PageHeader
         title="System Health"
-        description="Integration connectivity, courier status and the webhook dead-letter list."
+        description="Worker wake, BullMQ depths, infrastructure, integrations, and webhook dead-letter recovery."
       />
 
       <WorkerControlCard />
+
+      <QueueOpsCard />
 
       <Card>
         <CardHeader>
