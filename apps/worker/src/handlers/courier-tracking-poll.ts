@@ -1,3 +1,4 @@
+import type { Queue } from "bullmq";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   applyPoolActionForOrderTransition,
@@ -6,7 +7,9 @@ import {
   reconcileLeopardsPortalShipments,
   reconcilePostExPortalShipments,
 } from "@fabble/couriers";
-import { log, type OrderStatus } from "@fabble/shared";
+import { log, type AutomationQueueJob, type OrderStatus } from "@fabble/shared";
+
+import { enqueueShipmentAutomationTrigger } from "./automations/enqueue-shipment-trigger";
 
 /**
  * Real implementation of the previously-stubbed `courier-tracking-poll`
@@ -78,8 +81,14 @@ export async function releaseInventoryForReturnedOrders(admin: SupabaseClient, o
  * site in this file (and the direct webhook handlers) passes the worker's
  * service-role client the same way `onReleaseCommittedHold` already does.
  */
-async function onOrderStatusApplied(admin: SupabaseClient, orderId: string, targetOrderStatus: OrderStatus): Promise<void> {
+async function onOrderStatusApplied(
+  admin: SupabaseClient,
+  orderId: string,
+  targetOrderStatus: OrderStatus,
+  automationsQueue?: Queue<AutomationQueueJob>,
+): Promise<void> {
   await applyPoolActionForOrderTransition(admin, orderId, targetOrderStatus);
+  await enqueueShipmentAutomationTrigger(automationsQueue, orderId, targetOrderStatus);
 }
 
 /**
@@ -89,7 +98,10 @@ async function onOrderStatusApplied(admin: SupabaseClient, orderId: string, targ
  * polled -- each courier's own errors are caught and logged rather than
  * aborting the whole run.
  */
-export async function runCourierTrackingPoll(supabase: SupabaseClient): Promise<void> {
+export async function runCourierTrackingPoll(
+  supabase: SupabaseClient,
+  automationsQueue?: Queue<AutomationQueueJob>,
+): Promise<void> {
   const fromDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const toDate = new Date().toISOString().slice(0, 10);
 
@@ -109,7 +121,8 @@ export async function runCourierTrackingPoll(supabase: SupabaseClient): Promise<
         onReleaseCommittedHold: async (orderId) => {
           await releaseInventoryForReturnedOrders(supabase, [orderId]);
         },
-        onOrderStatusApplied: (orderId, targetOrderStatus) => onOrderStatusApplied(supabase, orderId, targetOrderStatus),
+        onOrderStatusApplied: (orderId, targetOrderStatus) =>
+          onOrderStatusApplied(supabase, orderId, targetOrderStatus, automationsQueue),
       });
       results.leopards = {
         scanned: outcome.scanned,
@@ -133,7 +146,8 @@ export async function runCourierTrackingPoll(supabase: SupabaseClient): Promise<
         onReleaseCommittedHold: async (orderId) => {
           await releaseInventoryForReturnedOrders(supabase, [orderId]);
         },
-        onOrderStatusApplied: (orderId, targetOrderStatus) => onOrderStatusApplied(supabase, orderId, targetOrderStatus),
+        onOrderStatusApplied: (orderId, targetOrderStatus) =>
+          onOrderStatusApplied(supabase, orderId, targetOrderStatus, automationsQueue),
       });
       results.postex = {
         scanned: outcome.scanned,

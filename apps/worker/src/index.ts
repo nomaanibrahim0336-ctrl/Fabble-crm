@@ -4,16 +4,8 @@ import "./instrument";
 import * as Sentry from "@sentry/node";
 import {
   APP_NAME,
-  AUTOMATION_NO_CONFIRMATION_SCAN_CRON,
-  AUTOMATION_NO_CONFIRMATION_SCAN_JOB_NAME,
-  CART_ABANDONED_SCAN_CRON,
-  CART_ABANDONED_SCAN_JOB_NAME,
   COURIER_TRACKING_POLL_CRON,
   COURIER_TRACKING_POLL_JOB_NAME,
-  DAILY_SUMMARY_CRON,
-  DAILY_SUMMARY_JOB_NAME,
-  FULFILLMENT_AUTOMATION_SWEEP_CRON,
-  FULFILLMENT_AUTOMATION_SWEEP_JOB_NAME,
   log,
   META_INSIGHTS_SYNC_CRON,
   META_INSIGHTS_SYNC_JOB_NAME,
@@ -21,13 +13,16 @@ import {
   META_TOKEN_REFRESH_JOB_NAME,
   RECONCILE_SCAN_CRON,
   RECONCILE_SCAN_JOB_NAME,
-  STRANDED_WEBHOOK_SWEEP_CRON,
-  STRANDED_WEBHOOK_SWEEP_JOB_NAME,
 } from "@fabble/shared";
 import { createRedisConnection } from "./connection";
+import {
+  applyAutomationClockSchedulers,
+  loadAutomationClockSettings,
+} from "./handlers/automations/clock-schedulers";
 import { startHealthServer } from "./health-server";
 import { startIdleShutdown } from "./idle-shutdown";
 import { createQueues } from "./queues";
+import { getServiceClient } from "./supabase";
 import { registerWorkers } from "./workers";
 import { fetchWorkerMode } from "./worker-mode";
 
@@ -74,22 +69,6 @@ async function main(): Promise<void> {
   );
   console.log(`Scheduled nightly reconcile scan (${RECONCILE_SCAN_CRON})`);
 
-  // Recipe 2 (spec 6.8): scan for orders stuck >24h without confirmation.
-  await queues.automations.upsertJobScheduler(
-    AUTOMATION_NO_CONFIRMATION_SCAN_JOB_NAME,
-    { pattern: AUTOMATION_NO_CONFIRMATION_SCAN_CRON },
-    { name: AUTOMATION_NO_CONFIRMATION_SCAN_JOB_NAME, data: { kind: "automation-no-confirmation-scan" } },
-  );
-  console.log(`Scheduled order.no_confirmation_24h scan (${AUTOMATION_NO_CONFIRMATION_SCAN_CRON})`);
-
-  // Recipe 7 (spec 5.6 #3 / 6.8): scan for abandoned checkouts.
-  await queues.automations.upsertJobScheduler(
-    CART_ABANDONED_SCAN_JOB_NAME,
-    { pattern: CART_ABANDONED_SCAN_CRON },
-    { name: CART_ABANDONED_SCAN_JOB_NAME, data: { kind: "cart-abandoned-scan" } },
-  );
-  console.log(`Scheduled cart.abandoned scan (${CART_ABANDONED_SCAN_CRON})`);
-
   // Spec 5.2: every 3h, pull fresh campaigns + insights for every connected
   // Meta Ads account.
   await queues.syncJobs.upsertJobScheduler(
@@ -106,14 +85,6 @@ async function main(): Promise<void> {
     { name: META_TOKEN_REFRESH_JOB_NAME, data: { kind: "meta-token-refresh-scan" } },
   );
   console.log(`Scheduled Meta Ads token refresh scan (${META_TOKEN_REFRESH_CRON})`);
-
-  // Phase 4 (spec 11): daily WhatsApp business summary.
-  await queues.automations.upsertJobScheduler(
-    DAILY_SUMMARY_JOB_NAME,
-    { pattern: DAILY_SUMMARY_CRON },
-    { name: DAILY_SUMMARY_JOB_NAME, data: { kind: "daily-summary" } },
-  );
-  console.log(`Scheduled daily WhatsApp summary (${DAILY_SUMMARY_CRON})`);
 
   // Spec 5.5: every 3h, poll couriers for the latest status of every
   // non-terminal shipment -- the active-polling fallback for a missed or
@@ -132,25 +103,11 @@ async function main(): Promise<void> {
   );
   console.log(`Scheduled courier tracking poll on sync-jobs (${COURIER_TRACKING_POLL_CRON})`);
 
-  // Backstop for a webhook_events row stored durably but never successfully
-  // enqueued (e.g. a Redis outage at the moment of the request) -- see
-  // handlers/stranded-webhook-sweep.ts.
-  await queues.syncJobs.upsertJobScheduler(
-    STRANDED_WEBHOOK_SWEEP_JOB_NAME,
-    { pattern: STRANDED_WEBHOOK_SWEEP_CRON },
-    { name: STRANDED_WEBHOOK_SWEEP_JOB_NAME, data: { kind: "stranded-webhook-sweep" } },
-  );
-  console.log(`Scheduled stranded webhook sweep (${STRANDED_WEBHOOK_SWEEP_CRON})`);
-
-  // Order Fulfillment Automation's reminder/reconsideration/delivery-tracking
-  // sweep — a no-op pass whenever the master switch is off or nothing is
-  // in-flight (see handlers/fulfillment-automation/sweep.ts).
-  await queues.automations.upsertJobScheduler(
-    FULFILLMENT_AUTOMATION_SWEEP_JOB_NAME,
-    { pattern: FULFILLMENT_AUTOMATION_SWEEP_CRON },
-    { name: FULFILLMENT_AUTOMATION_SWEEP_JOB_NAME, data: { kind: "fulfillment-automation-sweep" } },
-  );
-  console.log(`Scheduled fulfillment automation sweep (${FULFILLMENT_AUTOMATION_SWEEP_CRON})`);
+  // Automation Clock: no-confirmation / cart / fulfillment / stranded /
+  // daily-summary / schedule-tick — intervals from automation_clock_settings.
+  const clockSettings = await loadAutomationClockSettings(getServiceClient());
+  await applyAutomationClockSchedulers(queues.automations, queues.syncJobs, clockSettings);
+  console.log("Scheduled automation clock jobs from automation_clock_settings");
 
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`Received ${signal}, shutting down...`);

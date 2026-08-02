@@ -24,7 +24,9 @@ export default async function AutomationsPage() {
   const supabase = createClient();
   const { data: rules, error } = await supabase
     .from("automation_rules")
-    .select("id, name, trigger, conditions, actions, is_active, run_count, created_at, updated_at")
+    .select(
+      "id, name, trigger, conditions, actions, is_active, run_count, schedule_mode, schedule_time, timezone, quiet_hours_start, quiet_hours_end, description, created_at, updated_at",
+    )
     .order("created_at", { ascending: true })
     .returns<AutomationRuleRow[]>();
 
@@ -46,7 +48,18 @@ export default async function AutomationsPage() {
           </CardHeader>
         </Card>
       )}
-      <AutomationsList rules={rules ?? []} canEdit={canEdit} />
+      <AutomationsList
+        rules={(rules ?? []).map((rule) => ({
+          ...rule,
+          schedule_mode: rule.schedule_mode ?? "event",
+          schedule_time: rule.schedule_time ?? null,
+          timezone: rule.timezone || "Asia/Karachi",
+          quiet_hours_start: rule.quiet_hours_start ?? null,
+          quiet_hours_end: rule.quiet_hours_end ?? null,
+          description: rule.description ?? null,
+        }))}
+        canEdit={canEdit}
+      />
     </div>
   );
 }

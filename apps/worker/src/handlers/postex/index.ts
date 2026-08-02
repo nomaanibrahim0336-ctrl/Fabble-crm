@@ -1,3 +1,4 @@
+import type { Queue } from "bullmq";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
@@ -7,12 +8,14 @@ import {
   normalizePostExOrderStatus,
   normalizePostExStatus,
   SHIPMENT_TERMINAL_STATUSES,
+  type AutomationQueueJob,
   type OrderStatus,
   type ShipmentStatus,
 } from "@fabble/shared";
 
 import { applyPoolActionForOrderTransition, getConnectedPostExClient, reconcileSinglePostExTracking } from "@fabble/couriers";
 
+import { enqueueShipmentAutomationTrigger } from "../automations/enqueue-shipment-trigger";
 import { releaseInventoryForReturnedOrders } from "../courier-tracking-poll";
 
 const log = createLogger("worker.postex");
@@ -47,7 +50,12 @@ type PostExUpdate = {
   deliveryDate?: string | null;
 };
 
-export async function dispatchPostExTopic(topic: string, payload: unknown, supabase: SupabaseClient): Promise<void> {
+export async function dispatchPostExTopic(
+  topic: string,
+  payload: unknown,
+  supabase: SupabaseClient,
+  automationsQueue?: Queue<AutomationQueueJob>,
+): Promise<void> {
   const updates = extractPostExUpdates(payload);
   if (updates.length === 0) {
     log("warn", "postex webhook payload had no tracking updates, marking processed", { topic });
@@ -81,7 +89,10 @@ export async function dispatchPostExTopic(topic: string, payload: unknown, supab
             async (orderId) => {
               await releaseInventoryForReturnedOrders(supabase, [orderId]);
             },
-            (orderId, targetOrderStatus) => applyPoolActionForOrderTransition(supabase, orderId, targetOrderStatus),
+            async (orderId, targetOrderStatus) => {
+              await applyPoolActionForOrderTransition(supabase, orderId, targetOrderStatus);
+              await enqueueShipmentAutomationTrigger(automationsQueue, orderId, targetOrderStatus);
+            },
           );
         } catch (err) {
           log("error", "postex webhook import failed", {
@@ -129,6 +140,7 @@ export async function dispatchPostExTopic(topic: string, payload: unknown, supab
         releaseHoldOrderIds.push(order.id);
       }
       await applyPoolActionForOrderTransition(supabase, order.id, targetOrderStatus);
+      await enqueueShipmentAutomationTrigger(automationsQueue, order.id, targetOrderStatus);
     }
 
     await supabase.from("order_timeline").insert({
