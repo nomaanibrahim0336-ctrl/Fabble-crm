@@ -26,10 +26,15 @@ test.describe("Courier endpoints (unauthenticated)", () => {
   });
 });
 
-test.describe("Courier endpoints (authenticated)", () => {
+// Uses TEST_OWNER_*, not TEST_MANAGER_*: this block hits
+// POST /api/integrations/:provider/test, guarded by `integrations.manage`,
+// which is OWNER-ONLY per packages/shared/src/rbac.ts. A manager is correctly
+// 403'd there, so the previous wiring produced 403s where these specs expected
+// a 404 / a real JSON body -- a mis-scoped harness, not an app fault.
+test.describe("Courier endpoints (authenticated -- owner, needs integrations.manage)", () => {
   test.skip(
-    !process.env.TEST_MANAGER_EMAIL,
-    "Requires TEST_MANAGER_EMAIL/TEST_MANAGER_PASSWORD (needs orders.write / integrations.manage) -- see tests/.env.example.",
+    !process.env.TEST_OWNER_EMAIL,
+    "Requires TEST_OWNER_EMAIL/TEST_OWNER_PASSWORD (integrations.manage is owner-only) -- see tests/.env.example.",
   );
 
   let authedRequest: Awaited<ReturnType<typeof pwRequest.newContext>>;
@@ -38,8 +43,8 @@ test.describe("Courier endpoints (authenticated)", () => {
     const browser = await playwright.chromium.launch();
     const page = await browser.newPage({ baseURL });
     await page.goto("/login");
-    await page.getByLabel("Email").fill(process.env.TEST_MANAGER_EMAIL!);
-    await page.getByLabel("Password").fill(process.env.TEST_MANAGER_PASSWORD!);
+    await page.getByLabel("Email").fill(process.env.TEST_OWNER_EMAIL!);
+    await page.getByLabel("Password").fill(process.env.TEST_OWNER_PASSWORD!);
     await page.getByRole("button", { name: /log in|sign in/i }).click();
     await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 });
     const storageState = await page.context().storageState();

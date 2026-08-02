@@ -104,9 +104,21 @@ test.describe("Branding mutations (owner -- integrations.manage)", () => {
     const res = await ownerRequest.post("/api/settings/branding/background", {
       multipart: { file: { name: "bg.png", mimeType: "image/png", buffer: oversized } },
     });
-    expect(res.status()).toBe(400);
-    const body = await res.json();
-    expect(body.error?.code).toBe("TOO_LARGE");
+
+    // Two legitimate outcomes, depending on where the request is served from:
+    //   400 TOO_LARGE -- the route's own size guard ran (local/self-hosted).
+    //   413           -- the platform rejected the body at the edge before the
+    //                    handler was ever invoked. Vercel caps a serverless
+    //                    request body at ~4.5MB, which is BELOW this route's
+    //                    own 5MB limit, so on Vercel the 400 path is
+    //                    unreachable for a payload this size.
+    // Either way the oversized upload is refused, which is what this asserts.
+    expect([400, 413]).toContain(res.status());
+
+    if (res.status() === 400) {
+      const body = await res.json();
+      expect(body.error?.code).toBe("TOO_LARGE");
+    }
   });
 
   test("POST logo with no file field is rejected (NO_FILE)", async () => {

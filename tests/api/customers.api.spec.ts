@@ -29,14 +29,21 @@ test.describe("Customers endpoints (unauthenticated)", () => {
   });
 });
 
-test.describe("Customers endpoints (authenticated)", () => {
-  test.skip(!process.env.TEST_USER_EMAIL, "Requires TEST_USER_EMAIL/TEST_USER_PASSWORD -- see tests/.env.example.");
+// Uses TEST_MANAGER_*, not TEST_USER_*: GET /api/customers/export is guarded
+// by `data.export` (owner/manager only -- packages/shared/src/rbac.ts), so a
+// view-only account is correctly denied and the export spec failed on
+// res.ok(). The plain list assertions in this block hold for a manager too.
+test.describe("Customers endpoints (authenticated -- manager, needs data.export)", () => {
+  test.skip(
+    !process.env.TEST_MANAGER_EMAIL,
+    "Requires TEST_MANAGER_EMAIL/TEST_MANAGER_PASSWORD (needs data.export) -- see tests/.env.example.",
+  );
 
   let authedRequest: APIRequestContext;
 
   test.beforeAll(async ({ playwright, baseURL }) => {
     const browser = await playwright.chromium.launch();
-    authedRequest = await loginAs(browser, baseURL, process.env.TEST_USER_EMAIL!, process.env.TEST_USER_PASSWORD!);
+    authedRequest = await loginAs(browser, baseURL, process.env.TEST_MANAGER_EMAIL!, process.env.TEST_MANAGER_PASSWORD!);
     await browser.close();
   });
 

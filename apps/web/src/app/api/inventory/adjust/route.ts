@@ -83,6 +83,20 @@ export async function POST(request: Request) {
     if (error.code === "42501") {
       return apiError(403, "FORBIDDEN", "Only owners and managers can adjust inventory.");
     }
+    // A caller-supplied variant_id/location_id that doesn't exist is a bad
+    // REQUEST, not a server fault -- but adjust_inventory_level() inserts into
+    // inventory_levels/inventory_movements, both of which carry FKs onto
+    // variants(id)/locations(id), so Postgres raises 23503
+    // (foreign_key_violation) and this used to fall through to a 500.
+    // PGRST116 is the sibling case: PostgREST's `.single()` when the RPC
+    // returns no row at all.
+    if (error.code === "23503" || error.code === "PGRST116") {
+      return apiError(
+        404,
+        "NOT_FOUND",
+        "No such variant or location — check 'variant_id' and 'location_id'.",
+      );
+    }
     return apiError(500, "DB_ERROR", error.message);
   }
 

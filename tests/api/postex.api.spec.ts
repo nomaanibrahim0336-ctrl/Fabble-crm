@@ -24,17 +24,22 @@ test.describe("PostEx endpoints (unauthenticated)", () => {
   });
 });
 
-test.describe("PostEx courier selection (manager -- orders.write / integrations.manage)", () => {
+// Uses TEST_OWNER_*: the describe title said "integrations.manage" but wired a
+// manager account, and `integrations.manage` is OWNER-ONLY
+// (packages/shared/src/rbac.ts), so POST /api/integrations/postex/test was
+// correctly 403'd. `orders.write` is also granted to owner, so one owner
+// context covers this whole block.
+test.describe("PostEx courier selection (owner -- orders.write / integrations.manage)", () => {
   test.skip(
-    !process.env.TEST_MANAGER_EMAIL,
-    "Requires TEST_MANAGER_EMAIL/TEST_MANAGER_PASSWORD -- see tests/.env.example.",
+    !process.env.TEST_OWNER_EMAIL,
+    "Requires TEST_OWNER_EMAIL/TEST_OWNER_PASSWORD (integrations.manage is owner-only) -- see tests/.env.example.",
   );
 
   let managerRequest: APIRequestContext;
 
   test.beforeAll(async ({ playwright, baseURL }) => {
     const browser = await playwright.chromium.launch();
-    managerRequest = await loginAs(browser, baseURL, process.env.TEST_MANAGER_EMAIL!, process.env.TEST_MANAGER_PASSWORD!);
+    managerRequest = await loginAs(browser, baseURL, process.env.TEST_OWNER_EMAIL!, process.env.TEST_OWNER_PASSWORD!);
     await browser.close();
   });
 
@@ -82,10 +87,16 @@ test.describe("PostEx courier selection (manager -- orders.write / integrations.
   });
 
   test("GET /api/courier/unbooked (PostEx-only endpoint) does not 404/501 for lacking a courier param", async () => {
-    const res = await managerRequest.get("/api/courier/unbooked");
-    // No `courier` selector exists on this route at all (PostEx-only by
-    // design) -- 200 with data, or 503 if PostEx isn't connected in this
-    // environment. Never a "missing param" 400.
+    // `from`/`to` (yyyy-mm-dd) ARE required by this route and are supplied
+    // here. The original version of this spec sent no query string at all and
+    // asserted "never a 400", conflating "no `courier` selector exists" with
+    // "no params are required" -- the route documents both dates as required
+    // and correctly returns 400 INVALID_QUERY without them, so the old
+    // assertion was testing for a contract the app never had.
+    const res = await managerRequest.get("/api/courier/unbooked?from=2026-01-01&to=2026-01-31");
+    // The real point: no `courier` selector exists on this route (PostEx-only
+    // by design), so it must not 404/501 for lacking one -- 200 with data, or
+    // 503 when PostEx isn't connected in this environment.
     expect([200, 503]).toContain(res.status());
   });
 

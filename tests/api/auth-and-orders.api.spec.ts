@@ -25,10 +25,17 @@ test.describe("GET /api/orders (unauthenticated)", () => {
   });
 });
 
-test.describe("Orders API (authenticated)", () => {
+// Uses TEST_MANAGER_*, not TEST_USER_*: every test below exercises a write
+// path (POST /api/orders, PATCH /api/orders/:id, confirm, book-courier), all
+// of which require `orders.write` -- granted to owner/manager/agent but NOT to
+// viewer (packages/shared/src/rbac.ts). TEST_USER_* is documented in
+// tests/.env.example as a view-only account and is deliberately the "denied"
+// side of rbac-boundary.api.spec.ts, so running these against it produced 403s
+// where the specs expected 404/400 -- a mis-scoped harness, not an app fault.
+test.describe("Orders API (authenticated -- manager, needs orders.write)", () => {
   test.skip(
-    !process.env.TEST_USER_EMAIL,
-    "Requires TEST_USER_EMAIL/TEST_USER_PASSWORD -- see tests/.env.example.",
+    !process.env.TEST_MANAGER_EMAIL,
+    "Requires TEST_MANAGER_EMAIL/TEST_MANAGER_PASSWORD (needs orders.write) -- see tests/.env.example.",
   );
 
   let authedRequest: Awaited<ReturnType<typeof pwRequest.newContext>>;
@@ -45,8 +52,8 @@ test.describe("Orders API (authenticated)", () => {
     const browser = await playwright.chromium.launch();
     const page = await browser.newPage({ baseURL });
     await page.goto("/login");
-    await page.getByLabel("Email").fill(process.env.TEST_USER_EMAIL!);
-    await page.getByLabel("Password").fill(process.env.TEST_USER_PASSWORD!);
+    await page.getByLabel("Email").fill(process.env.TEST_MANAGER_EMAIL!);
+    await page.getByLabel("Password").fill(process.env.TEST_MANAGER_PASSWORD!);
     await page.getByRole("button", { name: /log in|sign in/i }).click();
     await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 });
     const storageState = await page.context().storageState();
