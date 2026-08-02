@@ -83,6 +83,13 @@ export const AUTOMATION_SCHEDULE_MODE_LABELS: Record<AutomationScheduleMode, str
 export const AUTOMATION_CLOCK_INTERVAL_MINUTES = [5, 10, 15, 30, 60] as const;
 export type AutomationClockIntervalMinutes = (typeof AUTOMATION_CLOCK_INTERVAL_MINUTES)[number];
 
+/**
+ * Allowed data-sync intervals (minutes) for Courier / Inbox / Meta.
+ * Longer than scanner intervals so ops can pick 15m → daily without redeploy.
+ */
+export const AUTOMATION_SYNC_INTERVAL_MINUTES = [15, 30, 60, 180, 360, 720, 1440] as const;
+export type AutomationSyncIntervalMinutes = (typeof AUTOMATION_SYNC_INTERVAL_MINUTES)[number];
+
 const HH_MM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function isValidHhMm(value: string | null | undefined): boolean {
@@ -221,13 +228,38 @@ export function scheduleSlotKey(
   return `${date}T${scheduleTime}`;
 }
 
-/** Maps clock interval minutes to a BullMQ cron pattern. */
+/**
+ * Maps clock / sync interval minutes to a BullMQ cron pattern.
+ * Supports scanner values (5–60) and sync values (15 → 1440).
+ */
 export function minutesToCronPattern(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes <= 0) return "0 * * * *";
+  if (minutes < 60) {
+    if (60 % minutes === 0) return `*/${minutes} * * * *`;
+    return "0 * * * *";
+  }
   if (minutes === 60) return "0 * * * *";
-  if ((AUTOMATION_CLOCK_INTERVAL_MINUTES as readonly number[]).includes(minutes) && minutes < 60) {
-    return `*/${minutes} * * * *`;
+  if (minutes === 1440) return "0 0 * * *";
+  const hours = minutes / 60;
+  if (Number.isInteger(hours) && hours > 0 && hours < 24 && 24 % hours === 0) {
+    return `0 */${hours} * * *`;
   }
   return "0 * * * *";
+}
+
+/** Human label for sync/scanner interval selects. */
+export function formatClockIntervalLabel(minutes: number): string {
+  if (minutes < 60) return `Every ${minutes} minutes`;
+  if (minutes === 60) return "Every hour";
+  if (minutes === 1440) return "Every day";
+  return `Every ${minutes / 60} hours`;
+}
+
+export function isAutomationSyncIntervalMinutes(value: unknown): value is AutomationSyncIntervalMinutes {
+  return (
+    typeof value === "number" &&
+    (AUTOMATION_SYNC_INTERVAL_MINUTES as readonly number[]).includes(value)
+  );
 }
 
 /**
@@ -257,6 +289,16 @@ export interface AutomationClockSettings {
   daily_summary_time: string;
   daily_summary_timezone: string;
   schedule_tick_enabled: boolean;
+  /** Courier tracking poll cadence (PostEx / Leopards). */
+  courier_poll_minutes: AutomationSyncIntervalMinutes | number;
+  /** Meta Ads insights-sync scan cadence. */
+  meta_insights_minutes: AutomationSyncIntervalMinutes | number;
+  /** Local HH:MM for Shopify nightly reconcile-scan. */
+  shopify_reconcile_time: string;
+  /** IANA timezone for shopify_reconcile_time. */
+  shopify_reconcile_timezone: string;
+  /** Inbox (WhatsApp/ManyChat) stranded webhook catch-up cadence. */
+  inbox_sync_minutes: AutomationSyncIntervalMinutes | number;
   updated_at?: string;
   updated_by?: string | null;
 }
@@ -269,6 +311,11 @@ export const DEFAULT_AUTOMATION_CLOCK_SETTINGS: Omit<AutomationClockSettings, "i
   daily_summary_time: "17:00",
   daily_summary_timezone: "UTC",
   schedule_tick_enabled: true,
+  courier_poll_minutes: 180,
+  meta_insights_minutes: 180,
+  shopify_reconcile_time: "02:00",
+  shopify_reconcile_timezone: "UTC",
+  inbox_sync_minutes: 15,
 };
 
 /** One step of a rule's `actions` array. Shape depends on `type`. */

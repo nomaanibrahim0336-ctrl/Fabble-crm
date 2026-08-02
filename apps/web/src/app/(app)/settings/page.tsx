@@ -71,7 +71,7 @@ const SETTINGS = [
   {
     href: "/settings/automation-clock",
     title: "Automation Clock",
-    description: "Hourly/daily scanners, schedule tick, and daily summary time.",
+    description: "Courier, Inbox, Meta, Shopify sync timings plus scanners and schedule tick.",
     icon: Clock,
     accent: "text-indigo-600 bg-indigo-500/10 dark:text-indigo-400",
   },

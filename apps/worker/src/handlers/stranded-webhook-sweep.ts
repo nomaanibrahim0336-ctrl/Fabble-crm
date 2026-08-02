@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Queue } from "bullmq";
 import {
+  INBOX_SYNC_PROVIDERS,
   log,
   STRANDED_WEBHOOK_SWEEP_STALE_AFTER_MS,
   WEBHOOK_INGEST_JOB_OPTIONS,
@@ -29,20 +30,30 @@ import {
 export async function runStrandedWebhookSweep(
   supabase: SupabaseClient,
   webhookIngestQueue: Queue<WebhookIngestJob>,
+  options?: { providers?: readonly string[]; logScope?: string },
 ): Promise<void> {
+  const scope = options?.logScope ?? "worker.stranded-webhook-sweep";
   const staleCutoff = new Date(Date.now() - STRANDED_WEBHOOK_SWEEP_STALE_AFTER_MS).toISOString();
 
-  const { data: stranded, error } = await supabase
+  let query = supabase
     .from("webhook_events")
     .select("id, provider, topic")
     .eq("status", "received")
-    .lt("created_at", staleCutoff)
-    .returns<{ id: string; provider: string; topic: string | null }[]>();
+    .lt("created_at", staleCutoff);
+  if (options?.providers && options.providers.length > 0) {
+    query = query.in("provider", [...options.providers]);
+  }
+
+  const { data: stranded, error } = await query.returns<{
+    id: string;
+    provider: string;
+    topic: string | null;
+  }[]>();
   if (error) {
     throw new Error(`load stranded webhook_events failed: ${error.message}`);
   }
   if (!stranded || stranded.length === 0) {
-    log("info", "worker.stranded-webhook-sweep", "sweep complete", { found: 0 });
+    log("info", scope, "sweep complete", { found: 0 });
     return;
   }
 
@@ -56,7 +67,7 @@ export async function runStrandedWebhookSweep(
       });
       reenqueued += 1;
     } catch (err) {
-      log("error", "worker.stranded-webhook-sweep", "re-enqueue failed", {
+      log("error", scope, "re-enqueue failed", {
         webhookEventId: row.id,
         provider: row.provider,
         error: err instanceof Error ? err.message : String(err),
@@ -64,5 +75,16 @@ export async function runStrandedWebhookSweep(
     }
   }
 
-  log("info", "worker.stranded-webhook-sweep", "sweep complete", { found: stranded.length, reenqueued });
+  log("info", scope, "sweep complete", { found: stranded.length, reenqueued });
+}
+
+/** Inbox catch-up: stranded WhatsApp / ManyChat webhook events only. */
+export async function runInboxSync(
+  supabase: SupabaseClient,
+  webhookIngestQueue: Queue<WebhookIngestJob>,
+): Promise<void> {
+  await runStrandedWebhookSweep(supabase, webhookIngestQueue, {
+    providers: INBOX_SYNC_PROVIDERS,
+    logScope: "worker.inbox-sync",
+  });
 }

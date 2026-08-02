@@ -172,7 +172,8 @@ export type SyncQueueJob =
   | MetaInsightsScanJob
   | MetaTokenRefreshScanJob
   | CourierTrackingPollJob
-  | StrandedWebhookSweepJob;
+  | StrandedWebhookSweepJob
+  | InboxSyncJob;
 
 /**
  * Payload of every job on the `automations` queue (spec 4.9 / 6.8).
@@ -262,6 +263,23 @@ export const STRANDED_WEBHOOK_SWEEP_STALE_AFTER_MS = 10 * 60 * 1000;
 
 export interface StrandedWebhookSweepJob {
   kind: "stranded-webhook-sweep";
+}
+
+/**
+ * Repeatable job: inbox catch-up — re-enqueues stranded messaging webhook
+ * events (`whatsapp` / `manychat`) so Inbox stays consistent when a provider
+ * webhook was stored but never made it onto `webhook-ingest`.
+ */
+export const INBOX_SYNC_JOB_NAME = "inbox-sync";
+
+/** Every 15 minutes (default; overridden by automation_clock_settings.inbox_sync_minutes). */
+export const INBOX_SYNC_CRON = "*/15 * * * *";
+
+/** Providers treated as Inbox / messaging for the inbox-sync catch-up job. */
+export const INBOX_SYNC_PROVIDERS = ["whatsapp", "manychat"] as const;
+
+export interface InboxSyncJob {
+  kind: "inbox-sync";
 }
 
 /**
