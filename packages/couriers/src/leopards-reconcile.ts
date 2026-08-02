@@ -108,6 +108,7 @@ async function applyShipmentStatusChange(
   remote: LeopardsLastStatus,
   actor: string,
   onReleaseCommittedHold?: (orderId: string) => Promise<void>,
+  onOrderStatusApplied?: (orderId: string, targetOrderStatus: OrderStatus) => Promise<void>,
 ): Promise<boolean> {
   if (remote.status === shipment.status) return false;
 
@@ -132,6 +133,9 @@ async function applyShipmentStatusChange(
     await supabase.from("orders").update({ status: targetOrderStatus }).eq("id", order.id);
     if (targetOrderStatus === "cancelled" && INVENTORY_COMMITTED_STATUSES.includes(order.status) && onReleaseCommittedHold) {
       await onReleaseCommittedHold(order.id);
+    }
+    if (onOrderStatusApplied) {
+      await onOrderStatusApplied(order.id, targetOrderStatus);
     }
   }
 
@@ -257,6 +261,7 @@ export async function reconcileLeopardsPortalShipments(
     toDate: string;
     actor: string;
     onReleaseCommittedHold?: (orderId: string) => Promise<void>;
+    onOrderStatusApplied?: (orderId: string, targetOrderStatus: OrderStatus) => Promise<void>;
   },
 ): Promise<LeopardsReconcileOutcome> {
   const db = admin;
@@ -294,6 +299,7 @@ export async function reconcileLeopardsPortalShipments(
         remote,
         opts.actor,
         opts.onReleaseCommittedHold,
+        opts.onOrderStatusApplied,
       );
       if (changed) updated += 1;
       continue;
@@ -321,6 +327,7 @@ export async function reconcileSingleLeopardsTracking(
   opts?: {
     pushStatusRaw?: string;
     onReleaseCommittedHold?: (orderId: string) => Promise<void>;
+    onOrderStatusApplied?: (orderId: string, targetOrderStatus: OrderStatus) => Promise<void>;
   },
 ): Promise<void> {
   const toDate = new Date().toISOString().slice(0, 10);
@@ -361,7 +368,7 @@ export async function reconcileSingleLeopardsTracking(
     .maybeSingle<{ id: string; order_id: string; cn_number: string | null; status: ShipmentStatus }>();
 
   if (existing) {
-    await applyShipmentStatusChange(supabase, existing, remote, actor, opts?.onReleaseCommittedHold);
+    await applyShipmentStatusChange(supabase, existing, remote, actor, opts?.onReleaseCommittedHold, opts?.onOrderStatusApplied);
     return;
   }
 
@@ -375,6 +382,6 @@ export async function reconcileSingleLeopardsTracking(
     .eq("cn_number", cnNumber)
     .maybeSingle<{ id: string; order_id: string; cn_number: string | null; status: ShipmentStatus }>();
   if (created && created.status !== remote.status) {
-    await applyShipmentStatusChange(supabase, created, remote, actor, opts?.onReleaseCommittedHold);
+    await applyShipmentStatusChange(supabase, created, remote, actor, opts?.onReleaseCommittedHold, opts?.onOrderStatusApplied);
   }
 }

@@ -190,11 +190,16 @@ export default async function InventoryPage({
         icon={Boxes}
         accent="violet"
         actions={
-          canExport ? (
+          <>
             <Button asChild variant="outline">
-              <a href="/api/inventory/export">Export</a>
+              <a href="/inventory/live">Live Inventory</a>
             </Button>
-          ) : undefined
+            {canExport ? (
+              <Button asChild variant="outline">
+                <a href="/api/inventory/export">Export</a>
+              </Button>
+            ) : null}
+          </>
         }
       />
       <InventoryTree

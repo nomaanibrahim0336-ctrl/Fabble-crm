@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  applyPoolActionForOrderTransition,
   getConnectedLeopardsClient,
   getConnectedPostExClient,
   reconcileLeopardsPortalShipments,
   reconcilePostExPortalShipments,
 } from "@fabble/couriers";
-import { log } from "@fabble/shared";
+import { log, type OrderStatus } from "@fabble/shared";
 
 /**
  * Real implementation of the previously-stubbed `courier-tracking-poll`
@@ -71,6 +72,17 @@ export async function releaseInventoryForReturnedOrders(admin: SupabaseClient, o
 }
 
 /**
+ * Live Inventory (spec: 3-pool tracking) — applies the Warehouse/Courier/
+ * Return pool movement implied by a courier-driven order status transition.
+ * Thin wrapper around the shared `@fabble/couriers` helper so every call
+ * site in this file (and the direct webhook handlers) passes the worker's
+ * service-role client the same way `onReleaseCommittedHold` already does.
+ */
+async function onOrderStatusApplied(admin: SupabaseClient, orderId: string, targetOrderStatus: OrderStatus): Promise<void> {
+  await applyPoolActionForOrderTransition(admin, orderId, targetOrderStatus);
+}
+
+/**
  * Polls every connected courier for its non-terminal shipments' latest
  * status. Leopards and PostEx are independent: one being disconnected, or
  * one bulk-status call failing, must not prevent the other from being
@@ -97,6 +109,7 @@ export async function runCourierTrackingPoll(supabase: SupabaseClient): Promise<
         onReleaseCommittedHold: async (orderId) => {
           await releaseInventoryForReturnedOrders(supabase, [orderId]);
         },
+        onOrderStatusApplied: (orderId, targetOrderStatus) => onOrderStatusApplied(supabase, orderId, targetOrderStatus),
       });
       results.leopards = {
         scanned: outcome.scanned,
@@ -120,6 +133,7 @@ export async function runCourierTrackingPoll(supabase: SupabaseClient): Promise<
         onReleaseCommittedHold: async (orderId) => {
           await releaseInventoryForReturnedOrders(supabase, [orderId]);
         },
+        onOrderStatusApplied: (orderId, targetOrderStatus) => onOrderStatusApplied(supabase, orderId, targetOrderStatus),
       });
       results.postex = {
         scanned: outcome.scanned,

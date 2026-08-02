@@ -10,7 +10,7 @@ import {
   type ShipmentStatus,
 } from "@fabble/shared";
 
-import { getConnectedLeopardsClient, reconcileSingleLeopardsTracking } from "@fabble/couriers";
+import { applyPoolActionForOrderTransition, getConnectedLeopardsClient, reconcileSingleLeopardsTracking } from "@fabble/couriers";
 
 import { releaseInventoryForReturnedOrders } from "../courier-tracking-poll";
 
@@ -80,6 +80,8 @@ export async function dispatchLeopardsTopic(topic: string, payload: unknown, sup
             onReleaseCommittedHold: async (orderId) => {
               await releaseInventoryForReturnedOrders(supabase, [orderId]);
             },
+            onOrderStatusApplied: (orderId, targetOrderStatus) =>
+              applyPoolActionForOrderTransition(supabase, orderId, targetOrderStatus),
           });
         } catch (err) {
           log("error", "leopards webhook import failed", {
@@ -130,6 +132,7 @@ export async function dispatchLeopardsTopic(topic: string, payload: unknown, sup
       ) {
         releaseHoldOrderIds.push(order.id);
       }
+      await applyPoolActionForOrderTransition(supabase, order.id, targetOrderStatus);
     }
 
     await supabase.from("order_timeline").insert({
