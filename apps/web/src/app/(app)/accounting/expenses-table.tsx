@@ -19,6 +19,11 @@ interface Props {
   onMutated?: () => void;
 }
 
+interface ProductOption {
+  id: string;
+  title: string;
+}
+
 function fmt(n: number) {
   return "PKR " + n.toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
@@ -42,6 +47,8 @@ interface ExpenseFormState {
   description: string;
   expense_date: string;
   reference: string;
+  product_id: string;
+  sample_quantity: string;
 }
 
 function todayISO() {
@@ -49,7 +56,15 @@ function todayISO() {
 }
 
 function emptyForm(): ExpenseFormState {
-  return { category: "operational", amount: "", description: "", expense_date: todayISO(), reference: "" };
+  return {
+    category: "operational",
+    amount: "",
+    description: "",
+    expense_date: todayISO(),
+    reference: "",
+    product_id: "",
+    sample_quantity: "",
+  };
 }
 
 function ExpenseDialog({
@@ -61,6 +76,8 @@ function ExpenseDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const isSamplingLocked = initial?.category === "sampling";
+
   const [form, setForm] = useState<ExpenseFormState>(
     initial
       ? {
@@ -69,23 +86,58 @@ function ExpenseDialog({
           description: initial.description,
           expense_date: initial.expense_date,
           reference: initial.reference ?? "",
+          product_id: initial.product_id ?? "",
+          sample_quantity: initial.sample_quantity != null ? String(initial.sample_quantity) : "",
         }
       : emptyForm(),
   );
+  const [products, setProducts] = useState<ProductOption[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const isSampling = form.category === "sampling";
+
+  useEffect(() => {
+    if (!isSampling || isSamplingLocked) return;
+    setProductsLoading(true);
+    fetch("/api/accounting/products", { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as { products: ProductOption[] };
+        setProducts(data.products ?? []);
+      })
+      .finally(() => setProductsLoading(false));
+  }, [isSampling, isSamplingLocked]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setError(null);
-    const payload = {
+
+    const selectedProduct = products.find((p) => p.id === form.product_id);
+    const payload: Record<string, unknown> = {
       category: form.category,
       amount: parseFloat(form.amount),
       description: form.description.trim(),
       expense_date: form.expense_date,
       reference: form.reference.trim() || null,
     };
+
+    if (isSampling && !isSamplingLocked) {
+      payload.product_id = form.product_id;
+      payload.product_name = selectedProduct?.title ?? form.product_id;
+      payload.sample_quantity = parseInt(form.sample_quantity, 10);
+    }
+
+    if (isSamplingLocked) {
+      delete payload.category;
+      delete payload.amount;
+      delete payload.product_id;
+      delete payload.product_name;
+      delete payload.sample_quantity;
+    }
+
     try {
       const res = initial
         ? await apiJson(`/api/accounting/expenses/${initial.id}`, "PATCH", payload)
@@ -111,12 +163,19 @@ function ExpenseDialog({
             <DialogTitle>{initial ? "Edit expense" : "Add expense"}</DialogTitle>
           </DialogHeader>
 
+          {isSamplingLocked ? (
+            <p className="text-sm text-muted-foreground">
+              Sampling cost is locked after save — it has been applied to product costing. You can update description, date, and reference only.
+            </p>
+          ) : null}
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="exp-category">Category</Label>
               <Select
                 id="exp-category"
                 value={form.category}
+                disabled={isSamplingLocked}
                 onChange={(e) => setForm((f) => ({ ...f, category: e.target.value as ExpenseCategory }))}
               >
                 {EXPENSE_CATEGORIES.map((c) => (
@@ -132,12 +191,56 @@ function ExpenseDialog({
                 min={0.01}
                 step={0.01}
                 required
+                disabled={isSamplingLocked}
                 value={form.amount}
                 onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
                 placeholder="0.00"
               />
             </div>
           </div>
+
+          {isSampling ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="exp-product">Product</Label>
+                {isSamplingLocked ? (
+                  <Input id="exp-product" readOnly value={initial?.product_name ?? "—"} />
+                ) : (
+                  <Select
+                    id="exp-product"
+                    required
+                    value={form.product_id}
+                    onChange={(e) => setForm((f) => ({ ...f, product_id: e.target.value }))}
+                  >
+                    <option value="">{productsLoading ? "Loading…" : "Select product"}</option>
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>{p.title}</option>
+                    ))}
+                  </Select>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="exp-sample-qty">Sample quantity</Label>
+                <Input
+                  id="exp-sample-qty"
+                  type="number"
+                  min={1}
+                  step={1}
+                  required
+                  disabled={isSamplingLocked}
+                  value={form.sample_quantity}
+                  onChange={(e) => setForm((f) => ({ ...f, sample_quantity: e.target.value }))}
+                  placeholder="Units sampled"
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {isSampling && !isSamplingLocked ? (
+            <p className="text-xs text-muted-foreground">
+              Sampling cost is absorbed into the product&apos;s weighted average cost (COGS) and excluded from operating overheads.
+            </p>
+          ) : null}
 
           <div className="space-y-1.5">
             <Label htmlFor="exp-desc">Description</Label>
@@ -148,7 +251,7 @@ function ExpenseDialog({
               rows={2}
               value={form.description}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              placeholder="e.g. Monthly office rent"
+              placeholder={isSampling ? "e.g. Influencer sample pack" : "e.g. Monthly office rent"}
             />
           </div>
 
@@ -221,11 +324,20 @@ export function ExpensesTable({ canEdit, onMutated }: Props) {
     router.refresh();
   }
 
-  function handleDelete(id: string) {
+  function handleDelete(id: string, category: ExpenseCategory) {
+    if (category === "sampling") {
+      setError("Sampling expenses cannot be deleted — cost is already in product costing.");
+      return;
+    }
     startTransition(async () => {
       setDeletingId(id);
       try {
-        await fetch(`/api/accounting/expenses/${id}`, { method: "DELETE" });
+        const res = await fetch(`/api/accounting/expenses/${id}`, { method: "DELETE" });
+        if (!res.ok) {
+          const data = (await res.json()) as { error?: { message?: string } };
+          setError(data.error?.message ?? "Could not delete expense.");
+          return;
+        }
         void load();
         onMutated?.();
         router.refresh();
@@ -257,6 +369,7 @@ export function ExpensesTable({ canEdit, onMutated }: Props) {
                   <TableRow>
                     <TableHead>Date</TableHead>
                     <TableHead>Category</TableHead>
+                    <TableHead>Product</TableHead>
                     <TableHead>Description</TableHead>
                     <TableHead>Reference</TableHead>
                     <TableHead className="text-right">Amount</TableHead>
@@ -270,6 +383,18 @@ export function ExpensesTable({ canEdit, onMutated }: Props) {
                       <TableCell>
                         <Badge variant="outline">{EXPENSE_CATEGORY_LABELS[exp.category]}</Badge>
                       </TableCell>
+                      <TableCell className="text-sm">
+                        {exp.category === "sampling" ? (
+                          <span>
+                            {exp.product_name ?? "—"}
+                            {exp.sample_quantity != null ? (
+                              <span className="text-muted-foreground"> · {exp.sample_quantity} units</span>
+                            ) : null}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
                       <TableCell className="max-w-xs truncate text-sm">{exp.description}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{exp.reference ?? "—"}</TableCell>
                       <TableCell className="text-right text-sm font-medium tabular-nums">{fmt(exp.amount)}</TableCell>
@@ -280,8 +405,8 @@ export function ExpensesTable({ canEdit, onMutated }: Props) {
                             <Button
                               size="sm"
                               variant="outline"
-                              disabled={deletingId === exp.id}
-                              onClick={() => handleDelete(exp.id)}
+                              disabled={deletingId === exp.id || exp.category === "sampling"}
+                              onClick={() => handleDelete(exp.id, exp.category)}
                               className="text-destructive hover:text-destructive"
                             >
                               {deletingId === exp.id ? "Deleting…" : "Delete"}
