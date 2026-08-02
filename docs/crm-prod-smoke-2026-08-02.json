@@ -1,0 +1,63 @@
+{
+  "health": {
+    "url": "https://fabble-crm-web.vercel.app/api/health",
+    "status": 200,
+    "body": "{\"status\":\"ok\"}\n"
+  },
+  "ready": {
+    "url": "https://fabble-crm-web.vercel.app/api/ready",
+    "status": 200,
+    "body": "{\"status\":\"ready\",\"checks\":{\"supabase\":{\"ok\":true},\"redis\":{\"ok\":true},\"s3\":{\"ok\":true}}}\n"
+  },
+  "login_page": {
+    "url": "https://fabble-crm-web.vercel.app/login",
+    "status": 200,
+    "body": "<!DOCTYPE html><html lang=\"en\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/><link rel=\"preload\" as=\"image\" href=\"https://fabblecrm-branding-2026.s3.us-east-1.amazonaws.com/branding/logo-1785237963870.jpg\"/><link rel=\"stylesheet\" href=\"/_next/static/css/cc24cf40a66f6398.css\" data-precedence=\"next\"/><link rel=\"stylesheet\" href=\"/_next/static/css/8edb0a27c223e873.css\" data-precedence=\"next\"/><link rel=\"preload\" as=\"script\" fetchPriority=\"low\" href=\"/_next/static/chunks/webpack-e92be06638c0a86a.js\"/><script src=\"/_next/static/chunks/e3c40c1d-a6b5175e66d9306d.js\" async=\"\"></script><script src=\"/_next/static/chunks/1dd3208c-e1fe95a3de090412.js\" async=\"\"></script><script src=\"/_next/static/chunks/6441-6311a3654b022245.js\" async=\"\"></script><script src=\"/_next/static/chunks/main-app-68dcc589b546cae4.js\" async=\"\"></script><script src=\"/_next/static/chunks/75504863-27c0d3da898dff1d.js\" async=\"\"></script><script src=\"/_next/static/chunks/113-43624fb4763bd488.js\" async=\"\"></script><script src=\"/_next/static/chunks/568-fb56a9d6360e2853.js\" async=\"\"></script><script src=\"/_next/static/chunks/6340-798f0a8ab4154725.js\" async=\"\"></script><script src=\"/_next/static/chunks/5146-cef73fb8c1d270db.js\" async=\"\"></script><script src=\"/_next/static/chunks/app/(auth)/login/page-9d2463a3bf1e223c.js\" async=\"\"></script><script src=\"/_next/static/chunks/7787-96274450d58a89f3.js\" async=\"\"></script><script src=\"/_next/static/chunks/app/layout-692e0d9a82895439.js\" async=\"\"></script><script src=\"/_next/static/chunks/app/global-error-e9a68334f3a01031.js\" async=\"\"></script><title>.</title><meta name=\"description\" content=\"E-Commerce Manager\"/><meta name=\"next-size-adjust\"/><script>try{var t=localStorage.getItem('theme');var root=document.documentElement;var dark=t==='dark'||t==='dark-charcoal'||t==='sunset-dark'||t==='commerce-dark'||t==='obsidian-dark';root.classList.toggle('dark',dark);if(t==='dark-charcoal'){root.setAttribute('data-theme-variant'"
+  },
+  "automation_clock_unauth": {
+    "url": "https://fabble-crm-web.vercel.app/api/settings/automation-clock",
+    "status": 401,
+    "body": "{\"error\":{\"code\":\"UNAUTHENTICATED\",\"message\":\"Authentication required.\"}}\n"
+  },
+  "worker_settings_unauth": {
+    "url": "https://fabble-crm-web.vercel.app/api/settings/worker",
+    "status": 401,
+    "body": "{\"error\":{\"code\":\"UNAUTHENTICATED\",\"message\":\"Authentication required.\"}}\n"
+  },
+  "integrations_unauth": {
+    "url": "https://fabble-crm-web.vercel.app/api/integrations",
+    "status": 401,
+    "body": "{\"error\":{\"code\":\"UNAUTHENTICATED\",\"message\":\"Authentication required.\"}}\n"
+  },
+  "ads_sync_unauth": {
+    "url": "https://fabble-crm-web.vercel.app/api/ads/sync",
+    "status": 401,
+    "body": "{\"error\":{\"code\":\"UNAUTHENTICATED\",\"message\":\"Authentication required.\"}}\n"
+  },
+  "worker_tick_bad_auth": {
+    "url": "https://fabble-crm-web.vercel.app/api/cron/worker-tick",
+    "status": 405,
+    "body": "\n"
+  },
+  "privacy": {
+    "url": "https://fabble-crm-web.vercel.app/privacy",
+    "status": 200,
+    "body": "<!DOCTYPE html><html lang=\"en\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/><link rel=\"stylesheet\" href=\"/_next/static/css/cc24cf40a66f6398.css\" data-precedence=\"next\"/><link rel=\"stylesheet\" href=\"/_next/static/css/8edb0a27c223e873.css\" data-precedence=\"next\"/><link rel=\"preload\" as=\"script\" fetchPriority=\"low\" href=\"/_next/static/chunks/webpack-e92be06638c0a86a.js\"/><script src=\"/_next/static/chunks/e3c40c1d-a6b5175e66d9306d.js\" async=\"\"></script><script src=\"/_next/static/chunks/1dd3208c-e1fe95a3de090412.js\" async=\"\"></script><script src=\"/_next/static/chunks/6441-6311a3654b022245.js\" async=\"\"></script><script src=\"/_next/static/chunks/main-app-68dcc589b546cae4.js\" async=\"\"></script><script src=\"/_next/static/chunks/7787-96274450d58a89f3.js\" async=\"\"></script><script src=\"/_next/static/chunks/app/layout-692e0d9a82895439.js\" async=\"\"></script><script src=\"/_next/static/chunks/app/global-error-e9a68334f3a01031.js\" async=\"\"></script><title>Privacy Policy \u2014 Fabble CRM | .</title><meta name=\"description\" content=\"E-Commerce Manager\"/><meta name=\"next-size-adjust\"/><script>try{var t=localStorage.getItem('theme');var root=document.documentElement;var dark=t==='dark'||t==='dark-charcoal'||t==='sunset-dark'||t==='commerce-dark'||t==='obsidian-dark';root.classList.toggle('dark',dark);if(t==='dark-charcoal'){root.setAttribute('data-theme-variant','charcoal')}else if(t==='sunset'||t==='sunset-dark'){root.setAttribute('data-theme-variant','sunset')}else if(t==='commerce'||t==='commerce-dark'){root.setAttribute('data-theme-variant','commerce')}else if(t==='obsidian-dark'){root.setAttribute('data-theme-variant','obsidian')}else{root.removeAttribute('data-theme-variant')}}catch(e){}</script><script src=\"/_next/static/chunks/polyfills-42372ed130431b0a.js\" noModule=\"\"></script></head><body class=\"__className_f367f3 __variable_f367f3 __variable_7511d4\"><style>#nprogress{pointer-events:none}#nprogress .bar{background:#3b82f6;posit"
+  },
+  "worker_tick_get": {
+    "status": 503,
+    "body": "CRON_SECRET is not set (NOT_CONFIGURED)"
+  },
+  "meta": {
+    "base": "https://fabble-crm-web.vercel.app",
+    "checked_at_utc": "2026-08-02T06:26:00Z",
+    "worker_mode": "off",
+    "unit_tests": {
+      "shared": 103,
+      "couriers": 44,
+      "worker": 58,
+      "web": 152,
+      "total": 357
+    }
+  }
+}
