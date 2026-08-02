@@ -47,11 +47,20 @@ test.describe("Destructive actions actually complete (owner)", () => {
 
     const confirmBtn = page.getByTestId("inventory-delete-confirm-button");
     await expect(confirmBtn).toBeVisible();
-    const [deleteRequest] = await Promise.all([
-      page.waitForRequest((req) => req.url().includes("/api/inventory/items/") && req.method() === "DELETE"),
+    // waitForResponse, NOT waitForRequest: the latter resolves as soon as the
+    // request is *dispatched*, so the reload below raced the server and the
+    // row was still there -- this spec failed on its first real run with
+    // "toHaveCount(0) ... Received: 1" purely because of that race. The app
+    // itself is correct: DELETE soft-deletes (sets variants.deleted_at, and
+    // cascades to the product when its last variant goes), /inventory is
+    // `force-dynamic`, and its query filters `.is("deleted_at", null)`.
+    const [deleteResponse] = await Promise.all([
+      page.waitForResponse(
+        (res) => res.url().includes("/api/inventory/items/") && res.request().method() === "DELETE",
+      ),
       confirmBtn.click(),
     ]);
-    expect(deleteRequest.method()).toBe("DELETE");
+    expect(deleteResponse.status(), "the DELETE must actually succeed server-side").toBe(200);
 
     // Real completion check: reload the filtered list and confirm the row
     // is gone, not just that the dialog closed.

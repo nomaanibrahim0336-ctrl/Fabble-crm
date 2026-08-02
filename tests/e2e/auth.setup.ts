@@ -6,13 +6,27 @@ import path from "node:path";
 // Button) and saves the resulting session so e2e specs start already
 // authenticated. Runs once as the "e2e-setup" project (see playwright.config.ts).
 
-const email = process.env.TEST_USER_EMAIL;
-const password = process.env.TEST_USER_PASSWORD;
+// Prefer the MANAGER account for this shared session, falling back to
+// TEST_USER_*. The specs that reuse it assert on capability-gated UI:
+// orders/page.tsx renders "New order" only with `orders.write` and "Export"
+// only with `data.export`; customers/page.tsx gates "Export" the same way;
+// inventory needs `inventory.adjust`; the inbox composer needs `inbox.send`.
+// TEST_USER_* is documented as view-only, so on the first real run those
+// elements were simply absent and the specs failed as a 30s click timeout /
+// "not visible" -- the UI hiding was correct, the session was just too
+// low-privileged to see what the specs were written against.
+//
+// A manager (not an owner) is deliberate: it keeps the RBAC specs meaningful,
+// since rbac.e2e.spec.ts gates on `team.manage`, which stays owner-only, and
+// automations.e2e.spec.ts's read-only assertion self-skips when the session
+// can edit -- so both degrade cleanly instead of failing.
+const email = process.env.TEST_MANAGER_EMAIL ?? process.env.TEST_USER_EMAIL;
+const password = process.env.TEST_MANAGER_PASSWORD ?? process.env.TEST_USER_PASSWORD;
 
 setup("authenticate", async ({ page }) => {
   if (!email || !password) {
     throw new Error(
-      "TEST_USER_EMAIL / TEST_USER_PASSWORD are not set. Copy tests/.env.example to tests/.env and fill in a real signed-up user for the environment under test.",
+      "No credentials for the shared e2e session. Set TEST_MANAGER_EMAIL/TEST_MANAGER_PASSWORD (preferred) or TEST_USER_EMAIL/TEST_USER_PASSWORD -- copy tests/.env.example to tests/.env and fill in a real signed-up user for the environment under test.",
     );
   }
 

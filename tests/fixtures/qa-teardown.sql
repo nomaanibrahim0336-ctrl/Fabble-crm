@@ -49,9 +49,17 @@ DELETE FROM public.products WHERE title ILIKE 'QA E2E%';
 DELETE FROM public.canned_responses WHERE title ILIKE 'QA E2E%' OR body ILIKE 'QA audit probe%';
 
 -- ---------------------------------------------------------------------------
--- 5. Fixture customer.
+-- 5. Fixture customer, AND the customers the suite creates itself.
+--    destructive-actions.e2e.spec.ts posts to /api/orders with a random
+--    +9230012XXXXX phone, and the route resolves that through
+--    upsertCustomerByIdentity -- so each run leaves behind a
+--    'QA E2E Destructible Order' customer that outlives the order it was
+--    created for. An earlier version of this script deleted only the
+--    fixture customer below and missed those, leaving the customers table
+--    at 16 instead of 14 after a run.
 -- ---------------------------------------------------------------------------
 DELETE FROM public.customers WHERE phone = '+923000000199';
+DELETE FROM public.customers WHERE full_name ILIKE 'QA E2E%';
 
 -- ---------------------------------------------------------------------------
 -- 6. QA accounts LAST — profiles + identities cascade from auth.users
@@ -64,7 +72,7 @@ DELETE FROM auth.users WHERE email LIKE 'qa-e2e-%@fabble-crm-test.invalid';
 -- 7. Verify: every count below must be 0.
 -- ---------------------------------------------------------------------------
 SELECT 'qa_accounts_left'      AS check, count(*)::text AS n FROM auth.users          WHERE email LIKE 'qa-e2e-%'
-UNION ALL SELECT 'qa_customer_left',     count(*)::text FROM public.customers     WHERE phone = '+923000000199'
+UNION ALL SELECT 'qa_customer_left',     count(*)::text FROM public.customers     WHERE phone = '+923000000199' OR full_name ILIKE 'QA E2E%'
 UNION ALL SELECT 'qa_conversation_left', count(*)::text FROM public.conversations WHERE external_thread_id = 'qa-e2e-thread-001'
 UNION ALL SELECT 'qa_campaign_left',     count(*)::text FROM public.campaigns     WHERE meta_campaign_id = 'qa-e2e-campaign-001'
 UNION ALL SELECT 'qa_products_left',     count(*)::text FROM public.products      WHERE title ILIKE 'QA E2E%'
