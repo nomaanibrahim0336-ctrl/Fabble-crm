@@ -135,11 +135,11 @@ export function PerformanceSpotlightShell({ card }: { card: PerformanceCardEntry
 
 export function PerformanceTileShell({ card }: { card: PerformanceCardEntry }) {
   return (
-    <Card className={cn("stat-card", DASHBOARD_TILE_CARD_CLASS)} data-accent={card.accent}>
+    <Card className={cn("stat-card h-full", DASHBOARD_TILE_CARD_CLASS)} data-accent={card.accent}>
       <span className="stat-card-watermark" aria-hidden="true">
         {card.watermark}
       </span>
-      <CardHeader className="stat-card-body space-y-2 p-4 pb-2 pt-5">
+      <CardHeader className="stat-card-body shrink-0 space-y-2 p-4 pb-2 pt-5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
             <span className="stat-card-mark">{card.mark}</span>
@@ -154,8 +154,8 @@ export function PerformanceTileShell({ card }: { card: PerformanceCardEntry }) {
           </div>
         </div>
       </CardHeader>
-      <CardContent className="stat-card-body flex flex-1 flex-col px-4 pb-4 pt-0">
-        <div className="performance-chart-well flex min-h-[10rem] flex-1 flex-col justify-center rounded-md border border-border/60 bg-muted/10 p-2">
+      <CardContent className="stat-card-body flex min-h-0 flex-1 flex-col px-4 pb-4 pt-0">
+        <div className="performance-chart-well flex min-h-[10rem] flex-1 flex-col justify-end rounded-md border border-border/60 bg-muted/10 p-2">
           {card.node}
         </div>
       </CardContent>
@@ -187,7 +187,7 @@ function PerformanceDragTile({
   return (
     <div
       className={cn(
-        "dash-item group relative h-full min-h-0 cursor-grab rounded-[0.75rem] transition-[opacity,box-shadow,transform] active:cursor-grabbing",
+        "dash-item group relative flex h-full min-h-0 flex-col self-stretch cursor-grab rounded-[0.75rem] transition-[opacity,box-shadow,transform] active:cursor-grabbing",
         isDragging && "opacity-40",
         isOver && "ring-2 ring-primary ring-offset-2 ring-offset-background",
       )}
@@ -201,7 +201,12 @@ function PerformanceDragTile({
       aria-label={`${card.label}. Pick up and move to reorder.`}
       title="Pick up and move to reorder"
     >
-      <div className={cn(draggingId && "pointer-events-none")}>
+      <div
+        className={cn(
+          "performance-drag-tile-body flex h-full min-h-0 flex-1 flex-col",
+          draggingId && "pointer-events-none",
+        )}
+      >
         <PerformanceTileShell card={card} />
       </div>
     </div>
@@ -434,7 +439,7 @@ export function CustomizablePerformanceGrid({
       </div>
 
       {rowCards.length > 0 ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {rowCards.map((card) => (
             <PerformanceDragTile key={card.id} card={card} {...dragProps} />
           ))}
