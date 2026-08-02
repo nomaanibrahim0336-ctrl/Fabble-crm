@@ -782,6 +782,15 @@ a:hover .action-caret {
 
 .dashboard-tile-card {
   min-height: 17.5rem;
+  height: 100%;
+}
+
+/* Performance row: fill the grid cell so all tile bottoms align. */
+.performance-drag-tile-body {
+  min-height: 100%;
+}
+.performance-drag-tile-body > .dashboard-tile-card {
+  flex: 1 1 auto;
 }
 
 .dashboard-kpi-tile {
