@@ -202,7 +202,11 @@ export function TopBar({
                 profileOpen && "bg-muted",
               )}
             >
-              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-[10px] font-bold text-primary">
+              {/* bg-primary/text-primary-foreground, not the bg-primary/10 tint used
+                  elsewhere -- that tint fails WCAG AA color-contrast (ratio 4.12,
+                  needs 4.5) against text-primary. This is the same solid pairing
+                  Badge's default variant already uses. */}
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary text-[10px] font-bold text-primary-foreground">
                 {initials(userName)}
               </span>
               <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
@@ -258,7 +262,7 @@ export function TopBar({
                   <p className="text-sm font-semibold leading-snug text-foreground">Notifications</p>
                   <p className="text-xs leading-snug text-muted-foreground">Workspace activity and alerts</p>
                 </div>
-                <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground">
                   Live
                 </span>
               </div>
@@ -268,7 +272,7 @@ export function TopBar({
                   onClick={() => setNotificationsOpen(false)}
                   className="flex gap-3 rounded-lg p-3 hover:bg-muted"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                     <Sparkles className="h-4 w-4" />
                   </span>
                   <span className="min-w-0 flex-1">
