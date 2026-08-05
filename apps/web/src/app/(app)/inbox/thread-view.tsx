@@ -265,6 +265,7 @@ export function ThreadView({
               value={conversation.status}
               onChange={(e) => handleStatusChange(e.target.value)}
               className="h-9 w-32"
+              aria-label="Conversation status"
             >
               {CONVERSATION_STATUSES.map((status) => (
                 <option key={status} value={status}>
@@ -276,6 +277,7 @@ export function ThreadView({
               value={conversation.assigned_to ?? ""}
               onChange={(e) => handleAssigneeChange(e.target.value)}
               className="h-9 w-36"
+              aria-label="Assigned to"
             >
               <option value="">Unassigned</option>
               {teammates.map((teammate) => (
