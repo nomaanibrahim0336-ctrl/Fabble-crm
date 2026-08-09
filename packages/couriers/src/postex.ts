@@ -441,7 +441,15 @@ export class PostExClient {
    * current overall status, used to bulk-refresh many shipments in one call
    * instead of tracking each CN individually (mirrors Leopards'
    * `getLastStatusByDateRange`, used by the "Sync now" bulk action).
-   * `orderStatusID: 0` means "all statuses" per the docs.
+   * `orderStatusId: 0` means "all statuses" per the docs.
+   *
+   * The param is `orderStatusId` (lowercase `d`) and only `startDate`/
+   * `endDate` are accepted — confirmed against PostEx's live API, whose
+   * Spring Boot error trace names the missing param exactly. The previous
+   * `orderStatusID` (capital ID) plus a redundant `fromDate`/`toDate` pair
+   * always 400'd with "Required Integer parameter 'orderStatusId' is not
+   * present", so every scheduled `courier-tracking-poll` run silently
+   * failed this call.
    */
   async listOrders(fromDate: string, toDate: string): Promise<PostExOrderStatus[]> {
     const result = await this.getQuery<{
@@ -450,9 +458,7 @@ export class PostExClient {
       dist?: PostExOrderListApiRow[];
       data?: PostExOrderListApiRow[];
     }>("/v1/get-all-order", {
-      orderStatusID: "0",
-      fromDate,
-      toDate,
+      orderStatusId: "0",
       startDate: fromDate,
       endDate: toDate,
     });
