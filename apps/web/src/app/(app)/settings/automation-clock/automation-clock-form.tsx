@@ -11,11 +11,85 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 
 type FormState = Omit<AutomationClockSettings, "id" | "updated_at" | "updated_by">;
+
+/**
+ * Every job "Run now" can fire, mirroring the allow-list in
+ * apps/web/src/app/api/settings/automation-clock/run-now/route.ts. Kept in
+ * sync manually rather than importing from the route (a client component
+ * can't import route.ts) -- the route re-validates `kind` itself either way,
+ * so a drift here just means a button 400s, not a security gap.
+ *
+ * `customerFacing: true` jobs can enqueue automation actions that message a
+ * real customer (e.g. a WhatsApp send) -- those get a confirmation dialog
+ * before the request goes out.
+ */
+const RUN_NOW_JOBS = {
+  "courier-tracking-poll": { label: "Courier tracking poll", customerFacing: false },
+  "inbox-sync": { label: "Inbox catch-up", customerFacing: false },
+  "meta-insights-scan": { label: "Meta Ads insights", customerFacing: false },
+  "meta-token-refresh-scan": { label: "Meta Ads token refresh", customerFacing: false },
+  "reconcile-scan": { label: "Nightly order reconcile", customerFacing: false },
+  "stranded-webhook-sweep": { label: "Stranded webhook sweep", customerFacing: false },
+  "automation-no-confirmation-scan": { label: "No-confirmation scan", customerFacing: true },
+  "cart-abandoned-scan": { label: "Abandoned-cart scan", customerFacing: true },
+  "fulfillment-automation-sweep": { label: "Fulfillment sweep", customerFacing: true },
+  "automation-schedule-tick": { label: "Hourly/daily schedule tick", customerFacing: true },
+  "daily-summary": { label: "Daily summary", customerFacing: true },
+} as const;
+
+type RunNowKind = keyof typeof RUN_NOW_JOBS;
+
+/** Enqueues one job immediately via the run-now route, bypassing its cron wait. */
+function useRunNow() {
+  const [pending, setPending] = React.useState<RunNowKind | null>(null);
+  const [result, setResult] = React.useState<{ kind: RunNowKind; ok: boolean; message: string } | null>(null);
+  const [confirmKind, setConfirmKind] = React.useState<RunNowKind | null>(null);
+
+  async function fire(kind: RunNowKind, confirmed: boolean) {
+    setPending(kind);
+    setResult(null);
+    try {
+      const res = await fetch("/api/settings/automation-clock/run-now", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, confirmed }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setResult({ kind, ok: false, message: json?.error?.message ?? "Failed to enqueue." });
+        return;
+      }
+      setResult({ kind, ok: true, message: "Enqueued — check System Health or the worker log shortly." });
+    } catch {
+      setResult({ kind, ok: false, message: "Network error." });
+    } finally {
+      setPending(null);
+    }
+  }
+
+  function runNow(kind: RunNowKind) {
+    if (RUN_NOW_JOBS[kind].customerFacing) {
+      setConfirmKind(kind);
+      return;
+    }
+    void fire(kind, false);
+  }
+
+  return { pending, result, confirmKind, setConfirmKind, runNow, fire };
+}
 
 function toFormState(settings: Partial<AutomationClockSettings> | null | undefined): FormState {
   const merged = { ...DEFAULT_AUTOMATION_CLOCK_SETTINGS, ...(settings ?? {}) };
@@ -42,6 +116,7 @@ export function AutomationClockForm() {
   const [error, setError] = React.useState<string | null>(null);
   const [ok, setOk] = React.useState<string | null>(null);
   const [migrationRequired, setMigrationRequired] = React.useState(false);
+  const runNow = useRunNow();
 
   React.useEffect(() => {
     fetch("/api/settings/automation-clock")
@@ -117,6 +192,8 @@ export function AutomationClockForm() {
             value={Number(form.courier_poll_minutes)}
             options={AUTOMATION_SYNC_INTERVAL_MINUTES}
             onChange={(n) => setForm((p) => ({ ...p, courier_poll_minutes: n }))}
+            runNow={runNow}
+            runNowKind="courier-tracking-poll"
           />
           <IntervalField
             id="inbox-sync"
@@ -125,6 +202,8 @@ export function AutomationClockForm() {
             value={Number(form.inbox_sync_minutes)}
             options={AUTOMATION_SYNC_INTERVAL_MINUTES}
             onChange={(n) => setForm((p) => ({ ...p, inbox_sync_minutes: n }))}
+            runNow={runNow}
+            runNowKind="inbox-sync"
           />
           <IntervalField
             id="meta-insights"
@@ -133,15 +212,20 @@ export function AutomationClockForm() {
             value={Number(form.meta_insights_minutes)}
             options={AUTOMATION_SYNC_INTERVAL_MINUTES}
             onChange={(n) => setForm((p) => ({ ...p, meta_insights_minutes: n }))}
+            runNow={runNow}
+            runNowKind="meta-insights-scan"
           />
           <div className="space-y-2">
             <Label htmlFor="shopify-time">Shopify reconcile time</Label>
-            <Input
-              id="shopify-time"
-              type="time"
-              value={form.shopify_reconcile_time}
-              onChange={(e) => setForm((p) => ({ ...p, shopify_reconcile_time: e.target.value }))}
-            />
+            <div className="flex gap-2">
+              <Input
+                id="shopify-time"
+                type="time"
+                value={form.shopify_reconcile_time}
+                onChange={(e) => setForm((p) => ({ ...p, shopify_reconcile_time: e.target.value }))}
+              />
+              <RunNowButton runNow={runNow} kind="reconcile-scan" />
+            </div>
             <p className="text-xs text-muted-foreground">Nightly order reconcile (missed webhooks)</p>
           </div>
           <div className="space-y-2">
@@ -152,13 +236,23 @@ export function AutomationClockForm() {
               onChange={(e) => setForm((p) => ({ ...p, shopify_reconcile_timezone: e.target.value }))}
             />
           </div>
+          <div className="space-y-2">
+            <Label>Meta Ads token refresh</Label>
+            <RunNowButton runNow={runNow} kind="meta-token-refresh-scan" />
+            <p className="text-xs text-muted-foreground">Daily 03:00 scan, no interval setting</p>
+          </div>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Scanner intervals</CardTitle>
-          <CardDescription>Allowed values: 5, 10, 15, 30, or 60 minutes.</CardDescription>
+          <CardDescription>
+            Allowed values: 5, 10, 15, 30, or 60 minutes. "Run now" fires the job immediately
+            instead of waiting for its interval — useful for testing without sitting through the
+            wait. Jobs marked with a warning can message real customers, so those ask for
+            confirmation first.
+          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <IntervalField
@@ -167,6 +261,8 @@ export function AutomationClockForm() {
             value={Number(form.no_confirmation_scan_minutes)}
             options={AUTOMATION_CLOCK_INTERVAL_MINUTES}
             onChange={(n) => setForm((p) => ({ ...p, no_confirmation_scan_minutes: n }))}
+            runNow={runNow}
+            runNowKind="automation-no-confirmation-scan"
           />
           <IntervalField
             id="cart"
@@ -174,6 +270,8 @@ export function AutomationClockForm() {
             value={Number(form.abandoned_cart_scan_minutes)}
             options={AUTOMATION_CLOCK_INTERVAL_MINUTES}
             onChange={(n) => setForm((p) => ({ ...p, abandoned_cart_scan_minutes: n }))}
+            runNow={runNow}
+            runNowKind="cart-abandoned-scan"
           />
           <IntervalField
             id="fulfillment"
@@ -181,6 +279,8 @@ export function AutomationClockForm() {
             value={Number(form.fulfillment_sweep_minutes)}
             options={AUTOMATION_CLOCK_INTERVAL_MINUTES}
             onChange={(n) => setForm((p) => ({ ...p, fulfillment_sweep_minutes: n }))}
+            runNow={runNow}
+            runNowKind="fulfillment-automation-sweep"
           />
           <IntervalField
             id="stranded"
@@ -188,15 +288,20 @@ export function AutomationClockForm() {
             value={Number(form.stranded_webhook_sweep_minutes)}
             options={AUTOMATION_CLOCK_INTERVAL_MINUTES}
             onChange={(n) => setForm((p) => ({ ...p, stranded_webhook_sweep_minutes: n }))}
+            runNow={runNow}
+            runNowKind="stranded-webhook-sweep"
           />
           <div className="space-y-2">
             <Label htmlFor="summary-time">Daily summary time</Label>
-            <Input
-              id="summary-time"
-              type="time"
-              value={form.daily_summary_time}
-              onChange={(e) => setForm((p) => ({ ...p, daily_summary_time: e.target.value }))}
-            />
+            <div className="flex gap-2">
+              <Input
+                id="summary-time"
+                type="time"
+                value={form.daily_summary_time}
+                onChange={(e) => setForm((p) => ({ ...p, daily_summary_time: e.target.value }))}
+              />
+              <RunNowButton runNow={runNow} kind="daily-summary" />
+            </div>
           </div>
           <div className="space-y-2">
             <Label htmlFor="summary-tz">Daily summary timezone</Label>
@@ -206,14 +311,17 @@ export function AutomationClockForm() {
               onChange={(e) => setForm((p) => ({ ...p, daily_summary_timezone: e.target.value }))}
             />
           </div>
-          <label className="flex items-center gap-2 text-sm sm:col-span-2">
-            <input
-              type="checkbox"
-              checked={form.schedule_tick_enabled}
-              onChange={(e) => setForm((p) => ({ ...p, schedule_tick_enabled: e.target.checked }))}
-            />
-            Enable hourly/daily schedule tick (every minute)
-          </label>
+          <div className="flex items-center gap-2 sm:col-span-2">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form.schedule_tick_enabled}
+                onChange={(e) => setForm((p) => ({ ...p, schedule_tick_enabled: e.target.checked }))}
+              />
+              Enable hourly/daily schedule tick (every minute)
+            </label>
+            <RunNowButton runNow={runNow} kind="automation-schedule-tick" />
+          </div>
         </CardContent>
       </Card>
 
@@ -227,7 +335,66 @@ export function AutomationClockForm() {
       <Button type="submit" disabled={saving || migrationRequired}>
         {saving ? "Saving…" : "Save clock settings"}
       </Button>
+
+      {runNow.result && (
+        <p className={runNow.result.ok ? "text-sm text-emerald-600" : "text-sm text-destructive"}>
+          {RUN_NOW_JOBS[runNow.result.kind].label}: {runNow.result.message}
+        </p>
+      )}
+
+      <Dialog open={runNow.confirmKind != null} onOpenChange={(open) => !open && runNow.setConfirmKind(null)}>
+        {runNow.confirmKind && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Run "{RUN_NOW_JOBS[runNow.confirmKind].label}" now?</DialogTitle>
+              <DialogDescription>
+                This can send real messages to real customers (e.g. a WhatsApp send from a
+                matching automation rule) immediately, not on its usual schedule. Only do this if
+                you mean to.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => runNow.setConfirmKind(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => {
+                  const kind = runNow.confirmKind;
+                  runNow.setConfirmKind(null);
+                  if (kind) void runNow.fire(kind, true);
+                }}
+              >
+                Yes, run it now
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
     </form>
+  );
+}
+
+function RunNowButton({
+  runNow,
+  kind,
+}: {
+  runNow: ReturnType<typeof useRunNow>;
+  kind: RunNowKind;
+}) {
+  const { customerFacing } = RUN_NOW_JOBS[kind];
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={runNow.pending === kind}
+      onClick={() => runNow.runNow(kind)}
+      title={customerFacing ? "Can message real customers — asks to confirm first" : undefined}
+    >
+      {runNow.pending === kind ? "Running…" : customerFacing ? "Run now ⚠" : "Run now"}
+    </Button>
   );
 }
 
@@ -238,6 +405,8 @@ function IntervalField({
   value,
   options,
   onChange,
+  runNow,
+  runNowKind,
 }: {
   id: string;
   label: string;
@@ -245,17 +414,22 @@ function IntervalField({
   value: number;
   options: readonly number[];
   onChange: (n: number) => void;
+  runNow?: ReturnType<typeof useRunNow>;
+  runNowKind?: RunNowKind;
 }) {
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      <Select id={id} value={String(value)} onChange={(e) => onChange(Number(e.target.value))}>
-        {options.map((m) => (
-          <option key={m} value={m}>
-            {formatClockIntervalLabel(m)}
-          </option>
-        ))}
-      </Select>
+      <div className="flex gap-2">
+        <Select id={id} value={String(value)} onChange={(e) => onChange(Number(e.target.value))}>
+          {options.map((m) => (
+            <option key={m} value={m}>
+              {formatClockIntervalLabel(m)}
+            </option>
+          ))}
+        </Select>
+        {runNow && runNowKind && <RunNowButton runNow={runNow} kind={runNowKind} />}
+      </div>
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   );
