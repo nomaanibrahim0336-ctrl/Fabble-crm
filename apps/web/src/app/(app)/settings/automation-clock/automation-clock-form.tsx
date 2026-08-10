@@ -41,6 +41,7 @@ type FormState = Omit<AutomationClockSettings, "id" | "updated_at" | "updated_by
 const RUN_NOW_JOBS = {
   "courier-tracking-poll": { label: "Courier tracking poll", customerFacing: false },
   "inbox-sync": { label: "Inbox catch-up", customerFacing: false },
+  "shopify-sync": { label: "Shopify catch-up", customerFacing: false },
   "meta-insights-scan": { label: "Meta Ads insights", customerFacing: false },
   "meta-token-refresh-scan": { label: "Meta Ads token refresh", customerFacing: false },
   "reconcile-scan": { label: "Nightly order reconcile", customerFacing: false },
@@ -103,8 +104,13 @@ function toFormState(settings: Partial<AutomationClockSettings> | null | undefin
     daily_summary_time: merged.daily_summary_time,
     daily_summary_timezone: merged.daily_summary_timezone,
     schedule_tick_enabled: merged.schedule_tick_enabled,
+    courier_sync_mode: merged.courier_sync_mode,
     courier_poll_minutes: merged.courier_poll_minutes,
     meta_insights_minutes: merged.meta_insights_minutes,
+    meta_insights_time_1: merged.meta_insights_time_1,
+    meta_insights_time_2: merged.meta_insights_time_2,
+    meta_insights_timezone: merged.meta_insights_timezone,
+    shopify_sync_mode: merged.shopify_sync_mode,
     shopify_reconcile_time: merged.shopify_reconcile_time,
     shopify_reconcile_timezone: merged.shopify_reconcile_timezone,
     inbox_sync_mode: merged.inbox_sync_mode,
@@ -181,60 +187,102 @@ export function AutomationClockForm() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Data sync intervals</CardTitle>
+          <CardTitle className="text-lg">Data sync</CardTitle>
           <CardDescription>
-            Courier, Inbox, Meta Ads, and Shopify pull cadences. Inbox supports Always live (activity
-            only) or Interval. Other sources: 15m–daily. Saving reloads the worker without redeploy.
+            Inbox, Courier, and Shopify default to Always live (activity only, idle when quiet). Meta
+            Ads insights pull twice daily at times you set; pause/resume refreshes immediately.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
-          <IntervalField
-            id="courier-poll"
-            label="Courier tracking poll"
-            hint="PostEx / Leopards status fallback"
-            value={Number(form.courier_poll_minutes)}
-            options={AUTOMATION_SYNC_INTERVAL_MINUTES}
-            onChange={(n) => setForm((p) => ({ ...p, courier_poll_minutes: n }))}
+          <ModeSyncField
+            id="courier"
+            label="Courier tracking"
+            mode={form.courier_sync_mode}
+            minutes={Number(form.courier_poll_minutes)}
+            alwaysLiveHint="Polls when a CN is booked or a courier webhook arrives (debounced)."
+            intervalHint="PostEx / Leopards status fallback on a fixed cadence."
+            onModeChange={(mode) => setForm((p) => ({ ...p, courier_sync_mode: mode }))}
+            onMinutesChange={(n) => setForm((p) => ({ ...p, courier_poll_minutes: n }))}
             runNow={runNow}
             runNowKind="courier-tracking-poll"
           />
-          <InboxSyncField
+          <ModeSyncField
+            id="inbox"
+            label="Inbox catch-up"
             mode={form.inbox_sync_mode}
             minutes={Number(form.inbox_sync_minutes)}
+            alwaysLiveHint="Catch-up runs when a WhatsApp message is received or sent (debounced)."
+            intervalHint="Stranded WhatsApp / ManyChat webhooks on a fixed cadence."
             onModeChange={(mode) => setForm((p) => ({ ...p, inbox_sync_mode: mode }))}
             onMinutesChange={(n) => setForm((p) => ({ ...p, inbox_sync_minutes: n }))}
             runNow={runNow}
+            runNowKind="inbox-sync"
           />
-          <IntervalField
-            id="meta-insights"
-            label="Meta Ads insights"
-            hint="Campaign + insights pull for connected ad accounts"
-            value={Number(form.meta_insights_minutes)}
-            options={AUTOMATION_SYNC_INTERVAL_MINUTES}
-            onChange={(n) => setForm((p) => ({ ...p, meta_insights_minutes: n }))}
+          <ModeSyncField
+            id="shopify"
+            label="Shopify catch-up"
+            mode={form.shopify_sync_mode}
+            minutes={null}
+            alwaysLiveHint="Stranded Shopify webhook catch-up when store activity arrives."
+            intervalHint="Nightly order reconcile at the time below."
+            onModeChange={(mode) => setForm((p) => ({ ...p, shopify_sync_mode: mode }))}
+            onMinutesChange={() => undefined}
             runNow={runNow}
-            runNowKind="meta-insights-scan"
+            runNowKind={form.shopify_sync_mode === "always_live" ? "shopify-sync" : "reconcile-scan"}
+            showIntervalSelect={false}
           />
-          <div className="space-y-2">
-            <Label htmlFor="shopify-time">Shopify reconcile time</Label>
-            <div className="flex gap-2">
+          {form.shopify_sync_mode === "interval" && (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="shopify-time">Shopify reconcile time</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="shopify-time"
+                    type="time"
+                    value={form.shopify_reconcile_time}
+                    onChange={(e) => setForm((p) => ({ ...p, shopify_reconcile_time: e.target.value }))}
+                  />
+                  <RunNowButton runNow={runNow} kind="reconcile-scan" />
+                </div>
+                <p className="text-xs text-muted-foreground">Nightly order reconcile (missed webhooks)</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="shopify-tz">Shopify reconcile timezone</Label>
+                <Input
+                  id="shopify-tz"
+                  value={form.shopify_reconcile_timezone}
+                  onChange={(e) => setForm((p) => ({ ...p, shopify_reconcile_timezone: e.target.value }))}
+                />
+              </div>
+            </>
+          )}
+          <div className="space-y-2 sm:col-span-2">
+            <Label>Meta Ads insights (results)</Label>
+            <div className="flex flex-wrap gap-2">
               <Input
-                id="shopify-time"
                 type="time"
-                value={form.shopify_reconcile_time}
-                onChange={(e) => setForm((p) => ({ ...p, shopify_reconcile_time: e.target.value }))}
+                aria-label="Meta insights first time"
+                value={form.meta_insights_time_1}
+                onChange={(e) => setForm((p) => ({ ...p, meta_insights_time_1: e.target.value }))}
               />
-              <RunNowButton runNow={runNow} kind="reconcile-scan" />
+              <Input
+                type="time"
+                aria-label="Meta insights second time"
+                value={form.meta_insights_time_2}
+                onChange={(e) => setForm((p) => ({ ...p, meta_insights_time_2: e.target.value }))}
+              />
+              <Input
+                className="max-w-[10rem]"
+                aria-label="Meta insights timezone"
+                value={form.meta_insights_timezone}
+                onChange={(e) => setForm((p) => ({ ...p, meta_insights_timezone: e.target.value }))}
+                placeholder="Timezone"
+              />
+              <RunNowButton runNow={runNow} kind="meta-insights-scan" />
             </div>
-            <p className="text-xs text-muted-foreground">Nightly order reconcile (missed webhooks)</p>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="shopify-tz">Shopify reconcile timezone</Label>
-            <Input
-              id="shopify-tz"
-              value={form.shopify_reconcile_timezone}
-              onChange={(e) => setForm((p) => ({ ...p, shopify_reconcile_timezone: e.target.value }))}
-            />
+            <p className="text-xs text-muted-foreground">
+              Twice daily results pull. Pause/resume (and budget changes) refresh immediately.
+            </p>
           </div>
           <div className="space-y-2">
             <Label>Meta Ads token refresh</Label>
@@ -437,41 +485,53 @@ function IntervalField({
   );
 }
 
-function InboxSyncField({
+function ModeSyncField({
+  id,
+  label,
   mode,
   minutes,
+  alwaysLiveHint,
+  intervalHint,
   onModeChange,
   onMinutesChange,
   runNow,
+  runNowKind,
+  showIntervalSelect = true,
 }: {
+  id: string;
+  label: string;
   mode: AutomationSyncMode;
-  minutes: number;
+  minutes: number | null;
+  alwaysLiveHint: string;
+  intervalHint: string;
   onModeChange: (mode: AutomationSyncMode) => void;
   onMinutesChange: (n: number) => void;
   runNow: ReturnType<typeof useRunNow>;
+  runNowKind: RunNowKind;
+  showIntervalSelect?: boolean;
 }) {
   const isAlwaysLive = mode === "always_live";
   return (
     <div className="space-y-2 sm:col-span-2">
-      <Label htmlFor="inbox-sync-mode">Inbox catch-up</Label>
+      <Label htmlFor={`${id}-sync-mode`}>{label}</Label>
       <div className="flex flex-wrap gap-2">
         <Select
-          id="inbox-sync-mode"
+          id={`${id}-sync-mode`}
           value={mode}
           onChange={(e) => onModeChange(e.target.value as AutomationSyncMode)}
         >
           {AUTOMATION_SYNC_MODES.map((m) => (
             <option key={m} value={m}>
-              {m === "always_live" ? "Always live (on message activity)" : "Interval"}
+              {m === "always_live" ? "Always live (on activity)" : "Interval"}
             </option>
           ))}
         </Select>
-        {!isAlwaysLive && (
+        {!isAlwaysLive && showIntervalSelect && minutes != null && (
           <Select
-            id="inbox-sync"
+            id={`${id}-sync-interval`}
             value={String(minutes)}
             onChange={(e) => onMinutesChange(Number(e.target.value))}
-            aria-label="Inbox catch-up interval"
+            aria-label={`${label} interval`}
           >
             {AUTOMATION_SYNC_INTERVAL_MINUTES.map((m) => (
               <option key={m} value={m}>
@@ -480,13 +540,9 @@ function InboxSyncField({
             ))}
           </Select>
         )}
-        <RunNowButton runNow={runNow} kind="inbox-sync" />
+        <RunNowButton runNow={runNow} kind={runNowKind} />
       </div>
-      <p className="text-xs text-muted-foreground">
-        {isAlwaysLive
-          ? "No idle polling — catch-up runs when a WhatsApp message is received or sent (debounced)."
-          : "Stranded WhatsApp / ManyChat webhooks on a fixed cadence."}
-      </p>
+      <p className="text-xs text-muted-foreground">{isAlwaysLive ? alwaysLiveHint : intervalHint}</p>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Queue } from "bullmq";
 import {
   INBOX_SYNC_PROVIDERS,
+  SHOPIFY_SYNC_PROVIDERS,
   log,
   STRANDED_WEBHOOK_SWEEP_STALE_AFTER_MS,
   WEBHOOK_INGEST_JOB_OPTIONS,
@@ -86,5 +87,16 @@ export async function runInboxSync(
   await runStrandedWebhookSweep(supabase, webhookIngestQueue, {
     providers: INBOX_SYNC_PROVIDERS,
     logScope: "worker.inbox-sync",
+  });
+}
+
+/** Shopify catch-up: stranded Shopify webhook events only (always_live mode). */
+export async function runShopifyWebhookCatchUp(
+  supabase: SupabaseClient,
+  webhookIngestQueue: Queue<WebhookIngestJob>,
+): Promise<void> {
+  await runStrandedWebhookSweep(supabase, webhookIngestQueue, {
+    providers: SHOPIFY_SYNC_PROVIDERS,
+    logScope: "worker.shopify-sync",
   });
 }

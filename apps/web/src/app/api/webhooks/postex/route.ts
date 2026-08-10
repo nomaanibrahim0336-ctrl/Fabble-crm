@@ -5,6 +5,7 @@ import { createLogger, QUEUE_NAMES, webhookIngestJobName, type WebhookIngestJob 
 
 import { getConnectedPostExCredentials, verifyPostExWebhookSecret } from "@fabble/couriers";
 import { enqueueWebhookIngestJob } from "@/lib/queue";
+import { enqueueCourierSyncOnActivity } from "@/lib/sync-always-live";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -156,6 +157,8 @@ export async function POST(request: Request) {
     });
     return responseError("Stored but failed to enqueue.", 500);
   }
+
+  void enqueueCourierSyncOnActivity();
 
   return responseOk(202);
 }

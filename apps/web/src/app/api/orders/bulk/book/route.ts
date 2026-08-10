@@ -5,6 +5,7 @@ import { apiError, requireRole } from "@/lib/api-auth";
 import { bookCourierShipment, getConnectedLeopardsClient, type BookableCourier } from "@fabble/couriers";
 import { insertAuditLog } from "@/lib/integrations";
 import { enqueueAutomationTrigger } from "@/lib/queue";
+import { enqueueCourierSyncOnActivity } from "@/lib/sync-always-live";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -281,6 +282,9 @@ export async function POST(request: Request) {
       }
     }
 
+    if (results.some((r) => r.ok)) {
+      void enqueueCourierSyncOnActivity();
+    }
     return NextResponse.json({ results });
   }
 
@@ -311,5 +315,8 @@ export async function POST(request: Request) {
     await finalizeBooking(order, booking);
   }
 
+  if (results.some((r) => r.ok)) {
+    void enqueueCourierSyncOnActivity();
+  }
   return NextResponse.json({ results });
 }

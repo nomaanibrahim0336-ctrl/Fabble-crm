@@ -38,8 +38,13 @@ const patchSchema = z.object({
   daily_summary_time: z.string().optional(),
   daily_summary_timezone: z.string().min(1).optional(),
   schedule_tick_enabled: z.boolean().optional(),
+  courier_sync_mode: syncMode.optional(),
   courier_poll_minutes: syncInterval.optional(),
   meta_insights_minutes: syncInterval.optional(),
+  meta_insights_time_1: z.string().optional(),
+  meta_insights_time_2: z.string().optional(),
+  meta_insights_timezone: z.string().min(1).optional(),
+  shopify_sync_mode: syncMode.optional(),
   shopify_reconcile_time: z.string().optional(),
   shopify_reconcile_timezone: z.string().min(1).optional(),
   inbox_sync_mode: syncMode.optional(),
@@ -102,6 +107,12 @@ export async function PATCH(request: Request) {
   if (parsed.data.shopify_reconcile_time != null && !isValidHhMm(parsed.data.shopify_reconcile_time)) {
     return apiError(400, "INVALID_BODY", "shopify_reconcile_time must be HH:MM.");
   }
+  if (parsed.data.meta_insights_time_1 != null && !isValidHhMm(parsed.data.meta_insights_time_1)) {
+    return apiError(400, "INVALID_BODY", "meta_insights_time_1 must be HH:MM.");
+  }
+  if (parsed.data.meta_insights_time_2 != null && !isValidHhMm(parsed.data.meta_insights_time_2)) {
+    return apiError(400, "INVALID_BODY", "meta_insights_time_2 must be HH:MM.");
+  }
 
   const supabase = createClient();
   const { data, error } = await supabase
@@ -118,12 +129,15 @@ export async function PATCH(request: Request) {
     if (
       error.message?.includes("courier_poll_minutes") ||
       error.message?.includes("inbox_sync_mode") ||
+      error.message?.includes("courier_sync_mode") ||
+      error.message?.includes("shopify_sync_mode") ||
+      error.message?.includes("meta_insights_time") ||
       error.code === "42703"
     ) {
       return apiError(
         409,
         "MIGRATION_REQUIRED",
-        "Apply automation_clock_sync_intervals and inbox_sync_always_live_mode migrations first.",
+        "Apply automation clock sync + always-live migrations first.",
       );
     }
     return apiError(500, "DB_ERROR", error.message);

@@ -11,9 +11,11 @@ import {
   type MessageSendJob,
   type OrderFulfillmentState,
   type OrderStatus,
+  type SyncQueueJob,
 } from "@fabble/shared";
 import { bookCourierShipment, CourierUnavailableError, UnknownCityError, type BookableCourier } from "@fabble/couriers";
 
+import { enqueueCourierSyncOnActivity } from "../sync-always-live";
 import { stageEnabled } from "./config";
 import { sendFulfillmentTemplate, sendFulfillmentText } from "./messaging";
 import { addShopifyOrderTag } from "./shopify-tag";
@@ -30,6 +32,8 @@ import {
 export interface EngineDeps {
   supabase: SupabaseClient;
   messageSendQueue: Queue<MessageSendJob>;
+  /** Optional — when set, auto-book pulses always-live courier catch-up. */
+  syncJobsQueue?: Queue<SyncQueueJob>;
   settings: FulfillmentAutomationSettings;
 }
 
@@ -362,6 +366,10 @@ async function enterCourierBooking(deps: EngineDeps, context: FulfillmentOrderCo
       courier,
       cn_number: booking.cnNumber,
     });
+
+    if (deps.syncJobsQueue) {
+      await enqueueCourierSyncOnActivity(deps.supabase, deps.syncJobsQueue);
+    }
 
     const updatedContext: FulfillmentOrderContext = {
       ...context,

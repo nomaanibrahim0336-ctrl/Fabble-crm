@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Queue } from "bullmq";
-import { log, type MessageSendJob } from "@fabble/shared";
+import { log, type MessageSendJob, type SyncQueueJob } from "@fabble/shared";
 
 import { loadFulfillmentSettings } from "./config";
 import { handleFulfillmentButtonReply, startVerification } from "./engine";
@@ -11,15 +11,20 @@ export async function runFulfillmentAutomationStart(
   supabase: SupabaseClient,
   messageSendQueue: Queue<MessageSendJob>,
   orderId: string,
+  syncJobsQueue?: Queue<SyncQueueJob>,
 ): Promise<void> {
   const settings = await loadFulfillmentSettings(supabase);
   if (!settings.enabled) return;
-  await startVerification({ supabase, messageSendQueue, settings }, orderId);
+  await startVerification({ supabase, messageSendQueue, syncJobsQueue, settings }, orderId);
 }
 
 /** Entry point for the `fulfillment-automation-sweep` repeatable job (see workers.ts). */
-export async function runFulfillmentAutomationSweepJob(supabase: SupabaseClient, messageSendQueue: Queue<MessageSendJob>): Promise<void> {
-  await runFulfillmentAutomationSweep(supabase, messageSendQueue);
+export async function runFulfillmentAutomationSweepJob(
+  supabase: SupabaseClient,
+  messageSendQueue: Queue<MessageSendJob>,
+  syncJobsQueue?: Queue<SyncQueueJob>,
+): Promise<void> {
+  await runFulfillmentAutomationSweep(supabase, messageSendQueue, syncJobsQueue);
 }
 
 /**
@@ -35,10 +40,15 @@ export async function handleFulfillmentButtonReplyEvent(
   messageSendQueue: Queue<MessageSendJob>,
   customerId: string,
   payload: string,
+  syncJobsQueue?: Queue<SyncQueueJob>,
 ): Promise<void> {
   try {
     const settings = await loadFulfillmentSettings(supabase);
-    await handleFulfillmentButtonReply({ supabase, messageSendQueue, settings }, customerId, payload);
+    await handleFulfillmentButtonReply(
+      { supabase, messageSendQueue, syncJobsQueue, settings },
+      customerId,
+      payload,
+    );
   } catch (err) {
     log("error", "worker.fulfillment-automation", "failed to handle button reply", {
       customerId,

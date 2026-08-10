@@ -73,12 +73,12 @@ export function createProcessAutomationJob(
 
     if ((data as { kind?: string }).kind === "fulfillment-automation-start") {
       const { orderId } = data as { orderId: string };
-      await runFulfillmentAutomationStart(getServiceClient(), messageSendQueue, orderId);
+      await runFulfillmentAutomationStart(getServiceClient(), messageSendQueue, orderId, syncJobsQueue);
       return;
     }
 
     if ((data as { kind?: string }).kind === "fulfillment-automation-sweep") {
-      await runFulfillmentAutomationSweepJob(getServiceClient(), messageSendQueue);
+      await runFulfillmentAutomationSweepJob(getServiceClient(), messageSendQueue, syncJobsQueue);
       return;
     }
 

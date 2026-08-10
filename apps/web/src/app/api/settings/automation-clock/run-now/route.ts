@@ -22,6 +22,7 @@ export const dynamic = "force-dynamic";
  */
 const SYNC_JOBS = {
   "reconcile-scan": { customerFacing: false },
+  "shopify-sync": { customerFacing: false },
   "courier-tracking-poll": { customerFacing: false },
   "meta-insights-scan": { customerFacing: false },
   "meta-token-refresh-scan": { customerFacing: false },

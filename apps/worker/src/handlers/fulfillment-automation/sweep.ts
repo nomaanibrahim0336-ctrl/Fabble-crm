@@ -61,12 +61,16 @@ function askTemplateFor(settings: { template_verification: string | null; templa
  *     loadActiveFulfillmentStates) so the sweep never auto-retries a
  *     permanently-unbookable order or a missing template.
  */
-export async function runFulfillmentAutomationSweep(supabase: SupabaseClient, messageSendQueue: Queue<MessageSendJob>): Promise<void> {
+export async function runFulfillmentAutomationSweep(
+  supabase: SupabaseClient,
+  messageSendQueue: Queue<MessageSendJob>,
+  syncJobsQueue?: Queue<import("@fabble/shared").SyncQueueJob>,
+): Promise<void> {
   const settings = await loadFulfillmentSettings(supabase);
   const rows = await loadActiveFulfillmentStates(supabase);
   if (rows.length === 0) return;
 
-  const deps = { supabase, messageSendQueue, settings };
+  const deps = { supabase, messageSendQueue, syncJobsQueue, settings };
   const now = Date.now();
   let frozen = 0;
   let resumed = 0;

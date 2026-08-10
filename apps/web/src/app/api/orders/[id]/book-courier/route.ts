@@ -12,6 +12,7 @@ import {
 import { insertAuditLog } from "@/lib/integrations";
 import { applyHandoverForOrder } from "@/lib/inventory-pools";
 import { enqueueAutomationTrigger } from "@/lib/queue";
+import { enqueueCourierSyncOnActivity } from "@/lib/sync-always-live";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -206,6 +207,8 @@ export async function POST(request: Request, { params }: RouteContext) {
   // warehouse for the courier the moment booking succeeds — move it out of
   // the Warehouse pool and into Courier now, best-effort (see lib/inventory-pools).
   await applyHandoverForOrder(createAdminClient(), order.id, order.order_number ?? null);
+
+  void enqueueCourierSyncOnActivity();
 
   return NextResponse.json({ order: updatedOrder, shipment });
 }

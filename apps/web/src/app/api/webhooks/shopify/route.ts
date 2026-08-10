@@ -8,6 +8,7 @@ import {
 } from "@fabble/shared";
 
 import { enqueueWebhookIngestJob } from "@/lib/queue";
+import { enqueueShopifySyncOnActivity } from "@/lib/sync-always-live";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -187,6 +188,8 @@ export async function POST(request: NextRequest) {
       { status: 500 },
     );
   }
+
+  void enqueueShopifySyncOnActivity();
 
   return NextResponse.json({ ok: true });
 }

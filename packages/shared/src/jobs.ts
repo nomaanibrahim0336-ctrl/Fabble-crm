@@ -119,6 +119,20 @@ export const RECONCILE_SCAN_CRON = "0 2 * * *";
 
 export interface ReconcileScanJob {
   kind: "reconcile-scan";
+  reason?: import("./automations").SyncActivityReason;
+}
+
+/**
+ * Repeatable / activity job: Shopify stranded-webhook catch-up (always_live).
+ * Interval mode keeps the nightly {@link RECONCILE_SCAN_JOB_NAME} instead.
+ */
+export const SHOPIFY_SYNC_JOB_NAME = "shopify-sync";
+
+export const SHOPIFY_SYNC_PROVIDERS = ["shopify"] as const;
+
+export interface ShopifySyncJob {
+  kind: "shopify-sync";
+  reason?: import("./automations").SyncActivityReason;
 }
 
 /**
@@ -133,17 +147,22 @@ export const COURIER_TRACKING_POLL_JOB_NAME = "courier-tracking-poll";
 export const COURIER_TRACKING_POLL_CRON = "0 */3 * * *";
 
 /**
- * Repeatable job (spec 5.2): every 3 hours, scans `integrations` for
- * connected `meta_ads` accounts and enqueues an `insights-sync` job
- * ({@link SyncJob}) for each, pulling fresh campaigns + insights.
+ * Repeatable job (spec 5.2): scans connected `meta_ads` accounts and
+ * enqueues an `insights-sync` job ({@link SyncJob}) for each.
+ * Scheduled twice daily via clock `meta_insights_time_1` / `meta_insights_time_2`.
  */
 export const META_INSIGHTS_SYNC_JOB_NAME = "meta-insights-scan";
 
-/** Every 3 hours. */
-export const META_INSIGHTS_SYNC_CRON = "0 */3 * * *";
+/** BullMQ scheduler ids for the two daily Meta insights pulls. */
+export const META_INSIGHTS_SYNC_AM_SCHEDULER = "meta-insights-scan-am";
+export const META_INSIGHTS_SYNC_PM_SCHEDULER = "meta-insights-scan-pm";
+
+/** Legacy fallback every 12 hours (replaced by twice-daily local times). */
+export const META_INSIGHTS_SYNC_CRON = "0 */12 * * *";
 
 export interface MetaInsightsScanJob {
   kind: "meta-insights-scan";
+  reason?: import("./automations").SyncActivityReason;
 }
 
 /**
@@ -163,12 +182,14 @@ export interface MetaTokenRefreshScanJob {
 /** Courier tracking + booking reconciliation, scheduled on `sync-jobs` (Upstash-thrifty). */
 export interface CourierTrackingPollJob {
   kind: "courier-tracking-poll";
+  reason?: import("./automations").SyncActivityReason;
 }
 
 /** Union of every payload shape enqueued on the `sync-jobs` queue. */
 export type SyncQueueJob =
   | SyncJob
   | ReconcileScanJob
+  | ShopifySyncJob
   | MetaInsightsScanJob
   | MetaTokenRefreshScanJob
   | CourierTrackingPollJob
@@ -281,7 +302,7 @@ export const INBOX_SYNC_CRON = "*/15 * * * *";
 /** Providers treated as Inbox / messaging for the inbox-sync catch-up job. */
 export const INBOX_SYNC_PROVIDERS = ["whatsapp", "manychat"] as const;
 
-export type InboxSyncReason = "activity" | "manual" | "interval";
+export type InboxSyncReason = import("./automations").SyncActivityReason;
 
 export interface InboxSyncJob {
   kind: "inbox-sync";

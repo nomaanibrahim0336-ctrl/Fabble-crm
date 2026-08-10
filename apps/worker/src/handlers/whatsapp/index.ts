@@ -93,6 +93,7 @@ export async function dispatchWhatsAppTopic(
   payload: unknown,
   supabase: SupabaseClient,
   messageSendQueue?: Queue<MessageSendJob>,
+  syncJobsQueue?: Queue<import("@fabble/shared").SyncQueueJob>,
 ): Promise<void> {
   const parsed = whatsAppWebhookPayloadSchema.safeParse(payload);
   if (!parsed.success) {
@@ -114,7 +115,7 @@ export async function dispatchWhatsAppTopic(
       const value = change.value ?? {};
       switch (change.field) {
         case "messages":
-          await processMessagesChange(value, supabase, messageSendQueue);
+          await processMessagesChange(value, supabase, messageSendQueue, syncJobsQueue);
           break;
         case "message_template_status_update":
           await processTemplateStatusUpdate(value, supabase);
@@ -131,6 +132,7 @@ async function processMessagesChange(
   value: WhatsAppChangeValue,
   supabase: SupabaseClient,
   messageSendQueue: Queue<MessageSendJob> | undefined,
+  syncJobsQueue?: Queue<import("@fabble/shared").SyncQueueJob>,
 ): Promise<void> {
   const contactNameByWaId = new Map<string, string>();
   for (const contact of value.contacts ?? []) {
@@ -140,7 +142,13 @@ async function processMessagesChange(
   }
 
   for (const message of value.messages ?? []) {
-    await processInboundMessage(message, contactNameByWaId.get(message.from ?? ""), supabase, messageSendQueue);
+    await processInboundMessage(
+      message,
+      contactNameByWaId.get(message.from ?? ""),
+      supabase,
+      messageSendQueue,
+      syncJobsQueue,
+    );
   }
 
   for (const status of value.statuses ?? []) {
@@ -154,6 +162,7 @@ async function processInboundMessage(
   contactName: string | undefined,
   supabase: SupabaseClient,
   messageSendQueue: Queue<MessageSendJob> | undefined,
+  syncJobsQueue?: Queue<import("@fabble/shared").SyncQueueJob>,
 ): Promise<void> {
   const waId = message.from;
   const externalMessageId = message.id;
@@ -247,7 +256,13 @@ async function processInboundMessage(
   }
 
   if (buttonPayload && isFulfillmentButtonPayload(buttonPayload) && messageSendQueue) {
-    await handleFulfillmentButtonReplyEvent(supabase, messageSendQueue, customerId, buttonPayload);
+    await handleFulfillmentButtonReplyEvent(
+      supabase,
+      messageSendQueue,
+      customerId,
+      buttonPayload,
+      syncJobsQueue,
+    );
   }
 }
 

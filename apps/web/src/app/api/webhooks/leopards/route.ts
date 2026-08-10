@@ -5,6 +5,7 @@ import { createLogger, QUEUE_NAMES, webhookIngestJobName, type WebhookIngestJob 
 
 import { getConnectedLeopardsCredentials, verifyLeopardsPushSecret } from "@fabble/couriers";
 import { enqueueWebhookIngestJob } from "@/lib/queue";
+import { enqueueCourierSyncOnActivity } from "@/lib/sync-always-live";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -164,6 +165,8 @@ export async function POST(request: Request) {
     log("error", "failed to enqueue webhook-ingest job", { eventId, queue: QUEUE_NAMES.WEBHOOK_INGEST, error: errMsg(error) });
     return pushResponse(0, ["Stored but failed to enqueue."], 500);
   }
+
+  void enqueueCourierSyncOnActivity();
 
   return pushResponse(1, [], 202);
 }

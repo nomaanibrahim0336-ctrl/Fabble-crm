@@ -4,6 +4,7 @@ import { z } from "zod";
 import { apiError, requireRole } from "@/lib/api-auth";
 import { insertAuditLog } from "@/lib/integrations";
 import { getConnectedMetaAdsClient } from "@/lib/meta/client";
+import { enqueueMetaInsightsOnCampaignActivity } from "@/lib/sync-always-live";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -71,6 +72,8 @@ export async function POST(request: Request, { params }: RouteContext) {
     before: { status: campaign.status },
     after: { status: parsed.data.status, name: campaign.name },
   });
+
+  void enqueueMetaInsightsOnCampaignActivity();
 
   return NextResponse.json({ campaign: updated });
 }

@@ -25,7 +25,11 @@ import { loadAutomationClockSettings } from "./handlers/automations/clock-schedu
 import { createProcessMessageSend } from "./handlers/message-send";
 import { runMetaInsightsSync, runMetaTokenRefresh } from "./handlers/meta/sync";
 import { runShopifySync } from "./handlers/shopify/backfill";
-import { runInboxSync, runStrandedWebhookSweep } from "./handlers/stranded-webhook-sweep";
+import {
+  runInboxSync,
+  runShopifyWebhookCatchUp,
+  runStrandedWebhookSweep,
+} from "./handlers/stranded-webhook-sweep";
 import { getServiceClient } from "./supabase";
 
 /** Providers with a worker-side `sync-jobs` handler (spec 5C / 5.2). */
@@ -57,6 +61,7 @@ interface WebhookEventRow {
 function createProcessWebhookIngest(
   automationsQueue: Queue<AutomationQueueJob>,
   messageSendQueue: Queue<MessageSendJob>,
+  syncJobsQueue: Queue<SyncQueueJob>,
 ): Processor<WebhookIngestJob> {
   return async (job) => {
     const traceId = createTraceId();
@@ -87,7 +92,15 @@ function createProcessWebhookIngest(
       .eq("id", event.id);
 
     try {
-      await dispatchWebhookEvent(event.provider, event.topic ?? "", event.payload, supabase, automationsQueue, messageSendQueue);
+      await dispatchWebhookEvent(
+        event.provider,
+        event.topic ?? "",
+        event.payload,
+        supabase,
+        automationsQueue,
+        messageSendQueue,
+        syncJobsQueue,
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       log("error", "worker.webhook-ingest", "failed", { traceId, webhookEventId: event.id, provider: event.provider, error: message });
@@ -131,6 +144,16 @@ function createProcessSyncJob(
     // Folded into sync-jobs so Upstash only pays for four idle long-poll loops.
     if (job.name === COURIER_TRACKING_POLL_JOB_NAME || (data as { kind?: string }).kind === "courier-tracking-poll") {
       const supabase = getServiceClient();
+      const reason = (data as { reason?: string }).reason;
+      if (reason === "activity") {
+        const settings = await loadAutomationClockSettings(supabase);
+        if (settings.courier_sync_mode !== "always_live") {
+          log("info", "worker.courier-tracking-poll", "skipped activity job; mode is not always_live", {
+            mode: settings.courier_sync_mode,
+          });
+          return;
+        }
+      }
       await runCourierTrackingPoll(supabase, automationsQueue);
       await runBookingReconciliation(supabase);
       return;
@@ -155,6 +178,22 @@ function createProcessSyncJob(
         }
       }
       await runInboxSync(supabase, webhookIngestQueue);
+      return;
+    }
+
+    if ((data as { kind?: string }).kind === "shopify-sync") {
+      const supabase = getServiceClient();
+      const reason = (data as { reason?: string }).reason;
+      if (reason === "activity") {
+        const settings = await loadAutomationClockSettings(supabase);
+        if (settings.shopify_sync_mode !== "always_live") {
+          log("info", "worker.shopify-sync", "skipped activity job; mode is not always_live", {
+            mode: settings.shopify_sync_mode,
+          });
+          return;
+        }
+      }
+      await runShopifyWebhookCatchUp(supabase, webhookIngestQueue);
       return;
     }
 
@@ -273,19 +312,23 @@ export function registerWorkers(
 ): Worker[] {
   const workerDefaults = { connection, ...BULLMQ_WORKER_OPTIONS };
 
-  const webhookIngestWorker = new Worker(QUEUE_NAMES.WEBHOOK_INGEST, createProcessWebhookIngest(automationsQueue, messageSendQueue), {
-    ...workerDefaults,
-    // Parallelize ingest modestly so a slow Shopify/WA handler does not
-    // serialize the whole inbound pipe. Kept below IO_BOUND_CONCURRENCY
-    // because webhook handlers also hit provider APIs with their own limits.
-    concurrency: 3,
-    // Only this queue's jobs use WEBHOOK_INGEST_BACKOFF_TYPE (set in
-    // WEBHOOK_INGEST_JOB_OPTIONS by the webhook receiver), so the strategy
-    // can apply the schedule unconditionally.
-    settings: {
-      backoffStrategy: (attemptsMade) => webhookIngestBackoffDelay(attemptsMade),
+  const webhookIngestWorker = new Worker(
+    QUEUE_NAMES.WEBHOOK_INGEST,
+    createProcessWebhookIngest(automationsQueue, messageSendQueue, syncJobsQueue),
+    {
+      ...workerDefaults,
+      // Parallelize ingest modestly so a slow Shopify/WA handler does not
+      // serialize the whole inbound pipe. Kept below IO_BOUND_CONCURRENCY
+      // because webhook handlers also hit provider APIs with their own limits.
+      concurrency: 3,
+      // Only this queue's jobs use WEBHOOK_INGEST_BACKOFF_TYPE (set in
+      // WEBHOOK_INGEST_JOB_OPTIONS by the webhook receiver), so the strategy
+      // can apply the schedule unconditionally.
+      settings: {
+        backoffStrategy: (attemptsMade) => webhookIngestBackoffDelay(attemptsMade),
+      },
     },
-  });
+  );
 
   const syncJobsWorker = new Worker(
     QUEUE_NAMES.SYNC_JOBS,

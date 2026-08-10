@@ -98,11 +98,21 @@ export type AutomationSyncIntervalMinutes = (typeof AUTOMATION_SYNC_INTERVAL_MIN
 export const AUTOMATION_SYNC_MODES = ["interval", "always_live"] as const;
 export type AutomationSyncMode = (typeof AUTOMATION_SYNC_MODES)[number];
 
-/** Default for new always-live sources (inbox first). */
+/** Default for new always-live sources (inbox / courier / shopify). */
 export const DEFAULT_AUTOMATION_SYNC_MODE: AutomationSyncMode = "always_live";
 
-/** Debounce window for activity-triggered inbox-sync jobs (ms). */
-export const INBOX_SYNC_ACTIVITY_DEBOUNCE_MS = 30_000;
+/** Debounce window for activity-triggered sync jobs (ms). */
+export const SYNC_ACTIVITY_DEBOUNCE_MS = 30_000;
+
+/** @deprecated Use {@link SYNC_ACTIVITY_DEBOUNCE_MS}. */
+export const INBOX_SYNC_ACTIVITY_DEBOUNCE_MS = SYNC_ACTIVITY_DEBOUNCE_MS;
+
+/** Why an always-live / catch-up sync job was enqueued. */
+export type SyncActivityReason = "activity" | "manual" | "interval";
+
+/** Default Meta insights pull times (local clock, twice daily). */
+export const DEFAULT_META_INSIGHTS_TIME_1 = "09:00";
+export const DEFAULT_META_INSIGHTS_TIME_2 = "21:00";
 
 const HH_MM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -303,11 +313,30 @@ export interface AutomationClockSettings {
   daily_summary_time: string;
   daily_summary_timezone: string;
   schedule_tick_enabled: boolean;
-  /** Courier tracking poll cadence (PostEx / Leopards). */
+  /**
+   * Courier poll mode: `always_live` fires on book / courier webhook activity;
+   * `interval` uses `courier_poll_minutes`.
+   */
+  courier_sync_mode: AutomationSyncMode;
+  /** Courier tracking poll cadence (PostEx / Leopards) when interval mode. */
   courier_poll_minutes: AutomationSyncIntervalMinutes | number;
-  /** Meta Ads insights-sync scan cadence. */
+  /**
+   * @deprecated Meta insights use `meta_insights_time_1` / `meta_insights_time_2`.
+   * Kept for backward-compatible rows until fully migrated.
+   */
   meta_insights_minutes: AutomationSyncIntervalMinutes | number;
-  /** Local HH:MM for Shopify nightly reconcile-scan. */
+  /** First daily Meta Ads insights pull (local HH:MM). */
+  meta_insights_time_1: string;
+  /** Second daily Meta Ads insights pull (local HH:MM). */
+  meta_insights_time_2: string;
+  /** IANA timezone for meta_insights_time_1/2. */
+  meta_insights_timezone: string;
+  /**
+   * Shopify catch-up mode: `always_live` fires on webhook activity;
+   * `interval` uses nightly `shopify_reconcile_time`.
+   */
+  shopify_sync_mode: AutomationSyncMode;
+  /** Local HH:MM for Shopify nightly reconcile-scan (interval mode). */
   shopify_reconcile_time: string;
   /** IANA timezone for shopify_reconcile_time. */
   shopify_reconcile_timezone: string;
@@ -330,8 +359,13 @@ export const DEFAULT_AUTOMATION_CLOCK_SETTINGS: Omit<AutomationClockSettings, "i
   daily_summary_time: "17:00",
   daily_summary_timezone: "UTC",
   schedule_tick_enabled: true,
+  courier_sync_mode: DEFAULT_AUTOMATION_SYNC_MODE,
   courier_poll_minutes: 180,
-  meta_insights_minutes: 180,
+  meta_insights_minutes: 720,
+  meta_insights_time_1: DEFAULT_META_INSIGHTS_TIME_1,
+  meta_insights_time_2: DEFAULT_META_INSIGHTS_TIME_2,
+  meta_insights_timezone: "UTC",
+  shopify_sync_mode: DEFAULT_AUTOMATION_SYNC_MODE,
   shopify_reconcile_time: "02:00",
   shopify_reconcile_timezone: "UTC",
   inbox_sync_mode: DEFAULT_AUTOMATION_SYNC_MODE,
