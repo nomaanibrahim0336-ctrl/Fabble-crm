@@ -96,7 +96,7 @@ export function OrderActions({
   const [bookOpen, setBookOpen] = React.useState(false);
   const [weight, setWeight] = React.useState("");
   const [pieces, setPieces] = React.useState("1");
-  const [courier, setCourier] = React.useState<"leopards" | "postex" | "tcs" | "trax">("leopards");
+  const [courier, setCourier] = React.useState<"leopards" | "postex" | "tcs" | "trax">("postex");
   const [bookError, setBookError] = React.useState<string | null>(null);
   const [destinationCityId, setDestinationCityId] = React.useState("");
   const [postexOrderType, setPostexOrderType] = React.useState("Normal");
@@ -480,6 +480,12 @@ export function OrderActions({
                   <option value="trax">Trax</option>
                 </Select>
               </div>
+              {courier === "leopards" && (
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  If Leopards returns &ldquo;account is dormant,&rdquo; they have blocked bookings on
+                  that merchant account — switch to PostEx or ask Leopards to reactivate.
+                </p>
+              )}
               {courier === "leopards" && (
                 <div className="space-y-2">
                   <Label htmlFor="book-city">Destination city</Label>

@@ -224,7 +224,7 @@ export class LeopardsClient {
     const text = await response.text();
     const json = (() => {
       try {
-        return JSON.parse(text) as T;
+        return JSON.parse(text) as T & { status?: number | string; error?: string };
       } catch {
         return null;
       }
@@ -239,6 +239,17 @@ export class LeopardsClient {
         throw new Error(
           `Leopards API request to ${path} failed (${response.status}${reason ? `: ${reason}` : ""}). Leopards' service appears to be temporarily unavailable — try again in a moment.`,
         );
+      }
+      // Leopards sometimes returns HTTP 403 with JSON `{status:0,error:"...dormant..."}`
+      // — surface their message cleanly instead of a raw JSON dump.
+      const apiError = typeof json?.error === "string" ? json.error.trim() : "";
+      if (apiError && /dormant|blocked and cannot make bookings/i.test(apiError)) {
+        throw new Error(
+          `Leopards account is dormant and cannot accept bookings. Contact Leopards support to reactivate this account, or book with PostEx instead. (${apiError})`,
+        );
+      }
+      if (apiError) {
+        throw new Error(`Leopards ${path} failed (${response.status}): ${apiError}`);
       }
       const detail = text.trim().slice(0, 500);
       throw new Error(
@@ -408,7 +419,13 @@ export class LeopardsClient {
     // reason. `!result.status` misreads a string "0" as truthy (success),
     // silently swallowing the error instead of throwing.
     if (Number(result.status) !== 1) {
-      throw new Error(result.error || "Leopards booking failed.");
+      const apiError = (result.error || "Leopards booking failed.").trim();
+      if (/dormant|blocked and cannot make bookings/i.test(apiError)) {
+        throw new Error(
+          `Leopards account is dormant and cannot accept bookings. Contact Leopards support to reactivate this account, or book with PostEx instead. (${apiError})`,
+        );
+      }
+      throw new Error(apiError);
     }
     // Top-level fields are the real, confirmed shape (see the comment
     // above); packet_list is a defensive fallback only.

@@ -11,6 +11,7 @@ import {
 } from "@fabble/couriers";
 import { insertAuditLog } from "@/lib/integrations";
 import { applyHandoverForOrder } from "@/lib/inventory-pools";
+import { clearLeopardsBookingError, recordLeopardsBookingFailure } from "@/lib/couriers/leopards-booking-health";
 import { enqueueAutomationTrigger } from "@/lib/queue";
 import { enqueueCourierSyncOnActivity } from "@/lib/sync-always-live";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
@@ -138,6 +139,9 @@ export async function POST(request: Request, { params }: RouteContext) {
     if (err instanceof UnknownCityError) {
       return apiError(400, "UNKNOWN_CITY", err.message);
     }
+    if (courier === "leopards") {
+      await recordLeopardsBookingFailure(supabase, message);
+    }
     return apiError(502, "COURIER_ERROR", message);
   }
 
@@ -208,6 +212,9 @@ export async function POST(request: Request, { params }: RouteContext) {
   // the Warehouse pool and into Courier now, best-effort (see lib/inventory-pools).
   await applyHandoverForOrder(createAdminClient(), order.id, order.order_number ?? null);
 
+  if (courier === "leopards") {
+    await clearLeopardsBookingError(supabase);
+  }
   void enqueueCourierSyncOnActivity();
 
   return NextResponse.json({ order: updatedOrder, shipment });

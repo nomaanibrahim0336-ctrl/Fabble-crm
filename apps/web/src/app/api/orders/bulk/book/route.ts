@@ -4,6 +4,7 @@ import { canTransitionOrderStatus, codCollectAmount } from "@fabble/shared";
 import { apiError, requireRole } from "@/lib/api-auth";
 import { bookCourierShipment, getConnectedLeopardsClient, type BookableCourier } from "@fabble/couriers";
 import { insertAuditLog } from "@/lib/integrations";
+import { clearLeopardsBookingError, recordLeopardsBookingFailure } from "@/lib/couriers/leopards-booking-health";
 import { enqueueAutomationTrigger } from "@/lib/queue";
 import { enqueueCourierSyncOnActivity } from "@/lib/sync-always-live";
 import { createClient } from "@/lib/supabase/server";
@@ -179,6 +180,10 @@ export async function POST(request: Request) {
 
     await enqueueAutomationTrigger({ trigger: "shipment.booked", entityId: order.id });
 
+    if (courier === "leopards") {
+      await clearLeopardsBookingError(supabase);
+    }
+
     results.push({ order_id: order.id, ok: true, cn_number: booking.cnNumber });
   };
 
@@ -191,6 +196,9 @@ export async function POST(request: Request) {
       entity_id: order.id,
       after: { courier, order_number: order.order_number, error, source: "bulk" },
     });
+    if (courier === "leopards") {
+      await recordLeopardsBookingFailure(supabase, error);
+    }
   };
 
   // Leopards supports booking many packets in a single API call
