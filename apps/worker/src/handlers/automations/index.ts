@@ -310,6 +310,22 @@ interface DueOrderRow {
 }
 
 /**
+ * Candidate rows one scan pass will look at.
+ *
+ * Every scanner in this file used to select its candidates with no `.limit()`
+ * at all, which is not the loud failure it looks like: PostgREST caps a
+ * response at `max-rows` (1000 by default) and returns the truncated page
+ * *without an error*. So an unbounded scan does not crash on a large backlog
+ * -- it silently processes an arbitrary slice and reports success. Capping
+ * explicitly makes the batching intentional and observable instead.
+ *
+ * Matches `SWEEP_BATCH_LIMIT` in ../fulfillment-automation/state.ts; the
+ * per-rule scheduled path in ./schedule-tick.ts caps lower (100) because it
+ * can fan out to WhatsApp on a misconfigured daily rule.
+ */
+const SCAN_BATCH_LIMIT = 500;
+
+/**
  * Nightly-ish scan (spec 6.8 recipe 2): orders still `new`/`confirming`
  * >24h after creation fire `order.no_confirmation_24h`. Each order fires at
  * most once — active rules for this trigger should pair it with `add_tag`
@@ -331,20 +347,39 @@ async function runNoConfirmationScan(
   if (rulesError) throw new Error(rulesError.message);
   if (!rules || rules.length === 0) return;
 
-  // Each order fires this trigger at most once — skip orders that already
-  // have a run logged for any active rule on this trigger.
+  // Newest eligible first, NOT oldest.
   //
-  // Bounded to the last 90 days: unbounded, this loaded automation_runs.
-  // entity_id for every entity this rule has EVER processed into a JS Set on
-  // every nightly scan -- a query that only grows, never shrinks, and never
-  // errors, so it was the single worst-aging query in the repo. The
-  // candidate orders below are already `status in (new, confirming)` and
-  // `created_at < now - 24h`; an order this trigger fired for and that is
-  // still unconfirmed 90 days later is itself a data problem the automation
-  // can't fix by re-firing, so excluding it from the dedupe set (and letting
-  // it re-fire) is an acceptable, deliberately chosen trade-off -- not a
-  // silent behavior change.
-  const dedupeCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+  // Firing this trigger does not change an order's status, so a processed
+  // order stays in the candidate set forever -- unlike the cart scan below,
+  // where `recovery_sent_at` removes the row. With `created_at ASC` the same
+  // already-fired orders would fill the batch on every pass and the tail
+  // would never be reached (the starvation mode documented on
+  // ../fulfillment-automation/state.ts's SWEEP_BATCH_LIMIT). `DESC` puts the
+  // orders that have just crossed the 24h line -- exactly the ones that have
+  // never fired -- at the front, and lets long-stale ones sink.
+  const { data: orders, error } = await supabase
+    .from("orders")
+    .select("id")
+    .in("status", ["new", "confirming"])
+    .lt("created_at", cutoff)
+    .order("created_at", { ascending: false })
+    .limit(SCAN_BATCH_LIMIT)
+    .returns<DueOrderRow[]>();
+  if (error) throw new Error(error.message);
+  if (!orders || orders.length === 0) return;
+
+  // Each order fires this trigger at most once, so skip any that already have
+  // a run logged against an active rule for it.
+  //
+  // Scoped to *this batch's* ids rather than to a time window. The previous
+  // shape asked for every entity_id these rules had ever touched and built a
+  // JS Set from it -- a query that only grew, and that PostgREST would
+  // silently truncate at 1000 rows, quietly turning the dedupe into a
+  // coin-flip and re-messaging real customers. Keying on the <=500 candidate
+  // ids bounds the read to the work actually in hand and makes the dedupe
+  // exact, which also retires the 90-day cutoff the old version needed to
+  // keep the unbounded read from growing without limit.
+  const candidateIds = orders.map((o) => o.id);
   const { data: alreadyRun, error: runsError } = await supabase
     .from("automation_runs")
     .select("entity_id")
@@ -352,20 +387,12 @@ async function runNoConfirmationScan(
       "rule_id",
       rules.map((r) => r.id),
     )
-    .gte("created_at", dedupeCutoff)
+    .in("entity_id", candidateIds)
     .returns<{ entity_id: string }[]>();
   if (runsError) throw new Error(runsError.message);
   const alreadyRunIds = new Set((alreadyRun ?? []).map((r) => r.entity_id));
 
-  const { data: orders, error } = await supabase
-    .from("orders")
-    .select("id")
-    .in("status", ["new", "confirming"])
-    .lt("created_at", cutoff)
-    .returns<DueOrderRow[]>();
-  if (error) throw new Error(error.message);
-
-  for (const order of orders ?? []) {
+  for (const order of orders) {
     if (alreadyRunIds.has(order.id)) continue;
     const job: AutomationTriggerJob = { trigger: "order.no_confirmation_24h", entityId: order.id };
     // `|`, not `:` -- see apps/web/src/lib/queue.ts's enqueueAutomationTrigger.
@@ -389,6 +416,11 @@ async function runCartAbandonedScan(
 ): Promise<void> {
   const cutoff = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
 
+  // Oldest first is safe here (and fair): stamping `recovery_sent_at` below
+  // drops the row out of this very filter, so each pass drains the front of
+  // the queue and the next pass sees genuinely new rows. A backlog larger
+  // than SCAN_BATCH_LIMIT therefore clears over consecutive passes instead of
+  // being silently truncated to whatever PostgREST felt like returning.
   const { data: checkouts, error } = await supabase
     .from("checkouts")
     .select("id")
@@ -396,6 +428,8 @@ async function runCartAbandonedScan(
     .is("recovery_sent_at", null)
     .lte("shopify_updated_at", cutoff)
     .or("email.not.is.null,phone.not.is.null")
+    .order("shopify_updated_at", { ascending: true })
+    .limit(SCAN_BATCH_LIMIT)
     .returns<DueCheckoutRow[]>();
   if (error) throw new Error(error.message);
 

@@ -148,3 +148,109 @@ describe("automation trigger idempotency", () => {
     );
   });
 });
+
+/**
+ * The scanners select their own candidates rather than being handed an
+ * entity, so an unbounded select here does not fail loudly -- PostgREST
+ * truncates at `max-rows` and returns 200. These assert the cap and the sort
+ * are actually on the query, because losing either is invisible at runtime.
+ */
+const SCAN_BATCH_LIMIT = 500;
+
+/** Records every builder call so a test can assert on `.limit()`/`.order()`. */
+function scanBuilder(result: { data?: unknown; error?: unknown }) {
+  const b: Record<string, unknown> = {};
+  const self = () => b;
+  const methods = ["select", "eq", "in", "is", "or", "lt", "lte", "gte", "update", "insert", "order", "limit", "returns"];
+  for (const method of methods) b[method] = vi.fn(self);
+  b.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+    Promise.resolve(result).then(resolve, reject);
+  return b;
+}
+
+describe("scanner batch bounds", () => {
+  it("caps and sorts the no-confirmation order scan, newest-eligible first", async () => {
+    const rules = scanBuilder({ data: [{ id: "rule-1" }], error: null });
+    const orders = scanBuilder({ data: [{ id: "order-1" }, { id: "order-2" }], error: null });
+    const runs = scanBuilder({ data: [{ entity_id: "order-1" }], error: null });
+
+    const from = vi.fn((table: string) => {
+      if (table === "automation_rules") return rules;
+      if (table === "orders") return orders;
+      if (table === "automation_runs") return runs;
+      throw new Error(`unexpected supabase.from("${table}")`);
+    });
+    serviceClient = { from } as never;
+
+    const q = { add: vi.fn() };
+    await createProcessAutomationJob(q as never, q as never)({
+      data: { kind: "automation-no-confirmation-scan" },
+    } as never);
+
+    expect(orders.limit).toHaveBeenCalledWith(SCAN_BATCH_LIMIT);
+    // DESC matters: firing does not change the order's status, so with ASC
+    // the same already-fired rows would refill the batch forever.
+    expect(orders.order).toHaveBeenCalledWith("created_at", { ascending: false });
+
+    // Dedupe is scoped to this batch's ids, not to every run ever logged --
+    // that read was itself unbounded and silently truncatable.
+    expect(runs.in).toHaveBeenCalledWith("entity_id", ["order-1", "order-2"]);
+
+    // order-1 already ran; only order-2 is enqueued.
+    expect(q.add).toHaveBeenCalledTimes(1);
+    expect(q.add).toHaveBeenCalledWith(
+      "order.no_confirmation_24h",
+      expect.objectContaining({ entityId: "order-2" }),
+      expect.objectContaining({ jobId: "order.no_confirmation_24h|order-2" }),
+    );
+  });
+
+  it("skips the dedupe read entirely when no orders are due", async () => {
+    const rules = scanBuilder({ data: [{ id: "rule-1" }], error: null });
+    const orders = scanBuilder({ data: [], error: null });
+    const runs = scanBuilder({ data: [], error: null });
+
+    const from = vi.fn((table: string) => {
+      if (table === "automation_rules") return rules;
+      if (table === "orders") return orders;
+      if (table === "automation_runs") return runs;
+      throw new Error(`unexpected supabase.from("${table}")`);
+    });
+    serviceClient = { from } as never;
+
+    const q = { add: vi.fn() };
+    await createProcessAutomationJob(q as never, q as never)({
+      data: { kind: "automation-no-confirmation-scan" },
+    } as never);
+
+    expect(runs.select).not.toHaveBeenCalled();
+    expect(q.add).not.toHaveBeenCalled();
+  });
+
+  it("caps and sorts the cart-abandoned scan, oldest first", async () => {
+    const checkouts = scanBuilder({ data: [{ id: "co-1" }], error: null });
+    const update = scanBuilder({ data: null, error: null });
+
+    let call = 0;
+    const from = vi.fn((table: string) => {
+      if (table !== "checkouts") throw new Error(`unexpected supabase.from("${table}")`);
+      // First touch is the candidate read; the next is the recovery stamp.
+      return ++call === 1 ? checkouts : update;
+    });
+    serviceClient = { from } as never;
+
+    const q = { add: vi.fn() };
+    await createProcessAutomationJob(q as never, q as never)({
+      data: { kind: "cart-abandoned-scan" },
+    } as never);
+
+    expect(checkouts.limit).toHaveBeenCalledWith(SCAN_BATCH_LIMIT);
+    // ASC is safe here precisely because the stamp below removes the row from
+    // the filter, so consecutive passes drain a backlog instead of resweeping.
+    expect(checkouts.order).toHaveBeenCalledWith("shopify_updated_at", { ascending: true });
+    expect(update.update).toHaveBeenCalledWith(
+      expect.objectContaining({ recovery_sent_at: expect.any(String) }),
+    );
+    expect(q.add).toHaveBeenCalledTimes(1);
+  });
+});
