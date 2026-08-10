@@ -281,7 +281,7 @@ async function enterCourierBooking(deps: EngineDeps, context: FulfillmentOrderCo
 
   const courier: BookableCourier = BOOKABLE_COURIERS.includes(deps.settings.default_courier as BookableCourier)
     ? (deps.settings.default_courier as BookableCourier)
-    : "leopards";
+    : "postex";
 
   // Optimistic-locked claim before calling the courier, mirroring the manual
   // book-courier route: booking is a real, non-cancellable external side

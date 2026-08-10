@@ -30,7 +30,7 @@ export async function loadFulfillmentSettings(supabase: SupabaseClient): Promise
     stage_delivery_tracking_enabled: true,
     stage_failed_delivery_enabled: true,
     reminders_enabled: true,
-    default_courier: "leopards",
+    default_courier: "postex",
     default_weight_grams: 500,
     default_pieces: 1,
     template_verification: null,
