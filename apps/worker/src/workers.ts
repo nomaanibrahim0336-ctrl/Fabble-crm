@@ -21,6 +21,7 @@ import { createProcessAutomationJob } from "./handlers/automations";
 import { runBookingReconciliation } from "./handlers/booking-reconciliation";
 import { dispatchWebhookEvent } from "./handlers";
 import { runCourierTrackingPoll } from "./handlers/courier-tracking-poll";
+import { loadAutomationClockSettings } from "./handlers/automations/clock-schedulers";
 import { createProcessMessageSend } from "./handlers/message-send";
 import { runMetaInsightsSync, runMetaTokenRefresh } from "./handlers/meta/sync";
 import { runShopifySync } from "./handlers/shopify/backfill";
@@ -143,6 +144,16 @@ function createProcessSyncJob(
 
     if ((data as { kind?: string }).kind === "inbox-sync") {
       const supabase = getServiceClient();
+      const reason = (data as { reason?: string }).reason;
+      if (reason === "activity") {
+        const settings = await loadAutomationClockSettings(supabase);
+        if (settings.inbox_sync_mode !== "always_live") {
+          log("info", "worker.inbox-sync", "skipped activity job; mode is not always_live", {
+            mode: settings.inbox_sync_mode,
+          });
+          return;
+        }
+      }
       await runInboxSync(supabase, webhookIngestQueue);
       return;
     }
@@ -291,7 +302,7 @@ export function registerWorkers(
     { ...workerDefaults, concurrency: IO_BOUND_CONCURRENCY },
   );
 
-  const messageSendWorker = new Worker(QUEUE_NAMES.MESSAGE_SEND, createProcessMessageSend(), {
+  const messageSendWorker = new Worker(QUEUE_NAMES.MESSAGE_SEND, createProcessMessageSend(syncJobsQueue), {
     ...workerDefaults,
     concurrency: IO_BOUND_CONCURRENCY,
   });

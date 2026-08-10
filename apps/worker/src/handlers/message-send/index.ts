@@ -1,8 +1,9 @@
-import type { Processor } from "bullmq";
+import type { Processor, Queue } from "bullmq";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { MessageSendJob, WhatsAppTemplateComponent } from "@fabble/shared";
+import type { MessageSendJob, SyncQueueJob, WhatsAppTemplateComponent } from "@fabble/shared";
 
 import { getServiceClient } from "../../supabase";
+import { enqueueInboxSyncOnActivity } from "../inbox-always-live";
 import { errMsg, getConnectedWhatsAppClient, log } from "../whatsapp/util";
 
 interface ConversationInfo {
@@ -32,14 +33,16 @@ interface PendingMessageRow {
  * the Graph API for those rows — retries on transient failure are handled by
  * BullMQ's backoff, not by re-running the producer.
  */
-export function createProcessMessageSend(): Processor<MessageSendJob> {
+export function createProcessMessageSend(
+  syncJobsQueue?: Queue<SyncQueueJob>,
+): Processor<MessageSendJob> {
   return async (job) => {
     const supabase = getServiceClient();
     // BullMQ increments attemptsMade only after this call returns/throws, so
     // during the processor it is the count of attempts already made before
     // this one — (attemptsMade + 1) is the 1-indexed number of this attempt.
     const isLastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
-    await processMessageSend(supabase, job.data.messageId, isLastAttempt);
+    await processMessageSend(supabase, job.data.messageId, isLastAttempt, syncJobsQueue);
   };
 }
 
@@ -47,6 +50,7 @@ async function processMessageSend(
   supabase: SupabaseClient,
   messageId: string,
   isLastAttempt: boolean,
+  syncJobsQueue?: Queue<SyncQueueJob>,
 ): Promise<void> {
   const { data: message, error } = await supabase
     .from("messages")
@@ -105,6 +109,10 @@ async function processMessageSend(
       .from("conversations")
       .update({ last_message_at: sentAt, last_message_preview: message.body, status: "open" })
       .eq("id", message.conversation_id);
+
+    if (syncJobsQueue) {
+      await enqueueInboxSyncOnActivity(supabase, syncJobsQueue);
+    }
   } catch (sendError) {
     const reason = errMsg(sendError);
     // Only mark the row 'failed' once BullMQ has exhausted its retries.

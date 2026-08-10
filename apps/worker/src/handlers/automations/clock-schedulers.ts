@@ -65,7 +65,9 @@ export async function applyAutomationClockSchedulers(
   const strandedCron = minutesToCronPattern(Number(settings.stranded_webhook_sweep_minutes));
   const courierCron = minutesToCronPattern(Number(settings.courier_poll_minutes));
   const metaCron = minutesToCronPattern(Number(settings.meta_insights_minutes));
-  const inboxCron = minutesToCronPattern(Number(settings.inbox_sync_minutes));
+  const inboxMode = settings.inbox_sync_mode === "interval" ? "interval" : "always_live";
+  const inboxCron =
+    inboxMode === "interval" ? minutesToCronPattern(Number(settings.inbox_sync_minutes)) : null;
   const dailyCron = dailyLocalTimeToUtcCron(
     settings.daily_summary_time || DEFAULT_AUTOMATION_CLOCK_SETTINGS.daily_summary_time,
     settings.daily_summary_timezone || "UTC",
@@ -123,11 +125,19 @@ export async function applyAutomationClockSchedulers(
     { name: RECONCILE_SCAN_JOB_NAME, data: { kind: "reconcile-scan" } },
   );
 
-  await syncJobsQueue.upsertJobScheduler(
-    INBOX_SYNC_JOB_NAME,
-    { pattern: inboxCron || INBOX_SYNC_CRON },
-    { name: INBOX_SYNC_JOB_NAME, data: { kind: "inbox-sync" } },
-  );
+  if (inboxMode === "interval") {
+    await syncJobsQueue.upsertJobScheduler(
+      INBOX_SYNC_JOB_NAME,
+      { pattern: inboxCron || INBOX_SYNC_CRON },
+      { name: INBOX_SYNC_JOB_NAME, data: { kind: "inbox-sync", reason: "interval" } },
+    );
+  } else {
+    try {
+      await syncJobsQueue.removeJobScheduler(INBOX_SYNC_JOB_NAME);
+    } catch {
+      // already gone
+    }
+  }
 
   if (settings.schedule_tick_enabled) {
     await automationsQueue.upsertJobScheduler(
@@ -151,6 +161,7 @@ export async function applyAutomationClockSchedulers(
     courierCron,
     metaCron,
     shopifyCron,
+    inboxMode,
     inboxCron,
     dailyCron,
     scheduleTick: settings.schedule_tick_enabled,

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isWithinWhatsAppWindow, type WhatsAppTemplateComponent } from "@fabble/shared";
 
+import { enqueueInboxSyncOnActivity } from "@/lib/inbox-always-live";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getConnectedWhatsAppClient } from "@/lib/whatsapp/client";
 
@@ -110,6 +111,8 @@ export async function sendOutboundWhatsAppMessage(
     .from("conversations")
     .update({ last_message_at: sentAt, last_message_preview: messageBody, status: "open" })
     .eq("id", conversation.id);
+
+  void enqueueInboxSyncOnActivity();
 
   return { ok: true, message };
 }

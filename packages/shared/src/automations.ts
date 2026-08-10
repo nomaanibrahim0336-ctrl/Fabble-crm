@@ -90,6 +90,20 @@ export type AutomationClockIntervalMinutes = (typeof AUTOMATION_CLOCK_INTERVAL_M
 export const AUTOMATION_SYNC_INTERVAL_MINUTES = [15, 30, 60, 180, 360, 720, 1440] as const;
 export type AutomationSyncIntervalMinutes = (typeof AUTOMATION_SYNC_INTERVAL_MINUTES)[number];
 
+/**
+ * Sync cadence modes (reusable pattern for all data-sync sources).
+ * - `interval` — BullMQ cron from `*_sync_minutes`
+ * - `always_live` — no idle cron; fire only on relevant activity
+ */
+export const AUTOMATION_SYNC_MODES = ["interval", "always_live"] as const;
+export type AutomationSyncMode = (typeof AUTOMATION_SYNC_MODES)[number];
+
+/** Default for new always-live sources (inbox first). */
+export const DEFAULT_AUTOMATION_SYNC_MODE: AutomationSyncMode = "always_live";
+
+/** Debounce window for activity-triggered inbox-sync jobs (ms). */
+export const INBOX_SYNC_ACTIVITY_DEBOUNCE_MS = 30_000;
+
 const HH_MM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function isValidHhMm(value: string | null | undefined): boolean {
@@ -297,7 +311,12 @@ export interface AutomationClockSettings {
   shopify_reconcile_time: string;
   /** IANA timezone for shopify_reconcile_time. */
   shopify_reconcile_timezone: string;
-  /** Inbox (WhatsApp/ManyChat) stranded webhook catch-up cadence. */
+  /**
+   * Inbox catch-up mode: `always_live` fires on message receive/send;
+   * `interval` uses `inbox_sync_minutes` cron.
+   */
+  inbox_sync_mode: AutomationSyncMode;
+  /** Inbox (WhatsApp/ManyChat) stranded webhook catch-up cadence (interval mode). */
   inbox_sync_minutes: AutomationSyncIntervalMinutes | number;
   updated_at?: string;
   updated_by?: string | null;
@@ -315,6 +334,7 @@ export const DEFAULT_AUTOMATION_CLOCK_SETTINGS: Omit<AutomationClockSettings, "i
   meta_insights_minutes: 180,
   shopify_reconcile_time: "02:00",
   shopify_reconcile_timezone: "UTC",
+  inbox_sync_mode: DEFAULT_AUTOMATION_SYNC_MODE,
   inbox_sync_minutes: 15,
 };
 

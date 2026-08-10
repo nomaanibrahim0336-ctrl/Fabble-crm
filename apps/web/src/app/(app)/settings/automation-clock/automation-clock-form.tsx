@@ -4,9 +4,11 @@ import * as React from "react";
 import {
   AUTOMATION_CLOCK_INTERVAL_MINUTES,
   AUTOMATION_SYNC_INTERVAL_MINUTES,
+  AUTOMATION_SYNC_MODES,
   DEFAULT_AUTOMATION_CLOCK_SETTINGS,
   formatClockIntervalLabel,
   type AutomationClockSettings,
+  type AutomationSyncMode,
 } from "@fabble/shared";
 
 import { Button } from "@/components/ui/button";
@@ -105,6 +107,7 @@ function toFormState(settings: Partial<AutomationClockSettings> | null | undefin
     meta_insights_minutes: merged.meta_insights_minutes,
     shopify_reconcile_time: merged.shopify_reconcile_time,
     shopify_reconcile_timezone: merged.shopify_reconcile_timezone,
+    inbox_sync_mode: merged.inbox_sync_mode,
     inbox_sync_minutes: merged.inbox_sync_minutes,
   };
 }
@@ -180,8 +183,8 @@ export function AutomationClockForm() {
         <CardHeader>
           <CardTitle className="text-lg">Data sync intervals</CardTitle>
           <CardDescription>
-            Courier, Inbox, Meta Ads, and Shopify pull cadences. Allowed: 15m, 30m, 1h, 3h, 6h, 12h,
-            or daily. Saving reloads the worker without redeploy.
+            Courier, Inbox, Meta Ads, and Shopify pull cadences. Inbox supports Always live (activity
+            only) or Interval. Other sources: 15m–daily. Saving reloads the worker without redeploy.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -195,15 +198,12 @@ export function AutomationClockForm() {
             runNow={runNow}
             runNowKind="courier-tracking-poll"
           />
-          <IntervalField
-            id="inbox-sync"
-            label="Inbox catch-up"
-            hint="Stranded WhatsApp / ManyChat webhooks"
-            value={Number(form.inbox_sync_minutes)}
-            options={AUTOMATION_SYNC_INTERVAL_MINUTES}
-            onChange={(n) => setForm((p) => ({ ...p, inbox_sync_minutes: n }))}
+          <InboxSyncField
+            mode={form.inbox_sync_mode}
+            minutes={Number(form.inbox_sync_minutes)}
+            onModeChange={(mode) => setForm((p) => ({ ...p, inbox_sync_mode: mode }))}
+            onMinutesChange={(n) => setForm((p) => ({ ...p, inbox_sync_minutes: n }))}
             runNow={runNow}
-            runNowKind="inbox-sync"
           />
           <IntervalField
             id="meta-insights"
@@ -433,6 +433,60 @@ function IntervalField({
         {runNow && runNowKind && <RunNowButton runNow={runNow} kind={runNowKind} />}
       </div>
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+    </div>
+  );
+}
+
+function InboxSyncField({
+  mode,
+  minutes,
+  onModeChange,
+  onMinutesChange,
+  runNow,
+}: {
+  mode: AutomationSyncMode;
+  minutes: number;
+  onModeChange: (mode: AutomationSyncMode) => void;
+  onMinutesChange: (n: number) => void;
+  runNow: ReturnType<typeof useRunNow>;
+}) {
+  const isAlwaysLive = mode === "always_live";
+  return (
+    <div className="space-y-2 sm:col-span-2">
+      <Label htmlFor="inbox-sync-mode">Inbox catch-up</Label>
+      <div className="flex flex-wrap gap-2">
+        <Select
+          id="inbox-sync-mode"
+          value={mode}
+          onChange={(e) => onModeChange(e.target.value as AutomationSyncMode)}
+        >
+          {AUTOMATION_SYNC_MODES.map((m) => (
+            <option key={m} value={m}>
+              {m === "always_live" ? "Always live (on message activity)" : "Interval"}
+            </option>
+          ))}
+        </Select>
+        {!isAlwaysLive && (
+          <Select
+            id="inbox-sync"
+            value={String(minutes)}
+            onChange={(e) => onMinutesChange(Number(e.target.value))}
+            aria-label="Inbox catch-up interval"
+          >
+            {AUTOMATION_SYNC_INTERVAL_MINUTES.map((m) => (
+              <option key={m} value={m}>
+                {formatClockIntervalLabel(m)}
+              </option>
+            ))}
+          </Select>
+        )}
+        <RunNowButton runNow={runNow} kind="inbox-sync" />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {isAlwaysLive
+          ? "No idle polling — catch-up runs when a WhatsApp message is received or sent (debounced)."
+          : "Stranded WhatsApp / ManyChat webhooks on a fixed cadence."}
+      </p>
     </div>
   );
 }

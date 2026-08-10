@@ -4,6 +4,7 @@ import {
   AUTOMATION_CLOCK_INTERVAL_MINUTES,
   AUTOMATION_JOB_OPTIONS,
   AUTOMATION_SYNC_INTERVAL_MINUTES,
+  AUTOMATION_SYNC_MODES,
   DEFAULT_AUTOMATION_CLOCK_SETTINGS,
   isValidHhMm,
   type AutomationClockSettings,
@@ -27,6 +28,8 @@ const syncInterval = z.number().int().refine(
   { message: "Sync interval must be one of 15, 30, 60, 180, 360, 720, 1440." },
 );
 
+const syncMode = z.enum(AUTOMATION_SYNC_MODES);
+
 const patchSchema = z.object({
   no_confirmation_scan_minutes: scannerInterval.optional(),
   abandoned_cart_scan_minutes: scannerInterval.optional(),
@@ -39,6 +42,7 @@ const patchSchema = z.object({
   meta_insights_minutes: syncInterval.optional(),
   shopify_reconcile_time: z.string().optional(),
   shopify_reconcile_timezone: z.string().min(1).optional(),
+  inbox_sync_mode: syncMode.optional(),
   inbox_sync_minutes: syncInterval.optional(),
 });
 
@@ -110,12 +114,16 @@ export async function PATCH(request: Request) {
     if (error.code === RELATION_DOES_NOT_EXIST) {
       return apiError(409, "MIGRATION_REQUIRED", "Apply automation_schedule_control migration first.");
     }
-    // Missing sync columns until 20260802070000 is applied.
-    if (error.message?.includes("courier_poll_minutes") || error.code === "42703") {
+    // Missing sync columns until 20260802070000 / always-live migration is applied.
+    if (
+      error.message?.includes("courier_poll_minutes") ||
+      error.message?.includes("inbox_sync_mode") ||
+      error.code === "42703"
+    ) {
       return apiError(
         409,
         "MIGRATION_REQUIRED",
-        "Apply automation_clock_sync_intervals migration first.",
+        "Apply automation_clock_sync_intervals and inbox_sync_always_live_mode migrations first.",
       );
     }
     return apiError(500, "DB_ERROR", error.message);

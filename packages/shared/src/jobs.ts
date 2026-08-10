@@ -266,9 +266,12 @@ export interface StrandedWebhookSweepJob {
 }
 
 /**
- * Repeatable job: inbox catch-up — re-enqueues stranded messaging webhook
- * events (`whatsapp` / `manychat`) so Inbox stays consistent when a provider
- * webhook was stored but never made it onto `webhook-ingest`.
+ * Repeatable / activity job: inbox catch-up — re-enqueues stranded messaging
+ * webhook events (`whatsapp` / `manychat`) so Inbox stays consistent when a
+ * provider webhook was stored but never made it onto `webhook-ingest`.
+ *
+ * In `always_live` mode the cron is removed and jobs are enqueued on message
+ * receive/send (`reason: "activity"`). Interval mode keeps the clock cron.
  */
 export const INBOX_SYNC_JOB_NAME = "inbox-sync";
 
@@ -278,8 +281,16 @@ export const INBOX_SYNC_CRON = "*/15 * * * *";
 /** Providers treated as Inbox / messaging for the inbox-sync catch-up job. */
 export const INBOX_SYNC_PROVIDERS = ["whatsapp", "manychat"] as const;
 
+export type InboxSyncReason = "activity" | "manual" | "interval";
+
 export interface InboxSyncJob {
   kind: "inbox-sync";
+  /**
+   * Why this job was enqueued. Activity jobs no-op unless
+   * `automation_clock_settings.inbox_sync_mode` is `always_live`.
+   * Omitted / interval / manual always run.
+   */
+  reason?: InboxSyncReason;
 }
 
 /**

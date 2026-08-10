@@ -8,6 +8,7 @@ import {
 } from "@fabble/shared";
 
 import { enqueueWebhookIngestJob } from "@/lib/queue";
+import { enqueueInboxSyncOnActivity } from "@/lib/inbox-always-live";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -158,6 +159,9 @@ export async function POST(request: NextRequest) {
         await enqueue(existing.id, topic).catch((error) =>
           log("error", "re-enqueue of duplicate failed", { eventId: existing.id, error: errMsg(error) }),
         );
+        if (topic === "messages") {
+          void enqueueInboxSyncOnActivity();
+        }
       }
       return NextResponse.json({ ok: true, duplicate: true });
     }
@@ -176,6 +180,11 @@ export async function POST(request: NextRequest) {
       error: errMsg(error),
     });
     return NextResponse.json({ error: { code: "queue", message: "Stored but failed to enqueue." } }, { status: 500 });
+  }
+
+  // Always-live inbox: pulse catch-up when a message arrives (not status receipts).
+  if (topic === "messages") {
+    void enqueueInboxSyncOnActivity();
   }
 
   return NextResponse.json({ ok: true });
