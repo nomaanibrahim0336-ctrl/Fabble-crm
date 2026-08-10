@@ -248,9 +248,9 @@ export function AutomationClockForm() {
         <CardHeader>
           <CardTitle className="text-lg">Scanner intervals</CardTitle>
           <CardDescription>
-            Allowed values: 5, 10, 15, 30, or 60 minutes. "Run now" fires the job immediately
-            instead of waiting for its interval — useful for testing without sitting through the
-            wait. Jobs marked with a warning can message real customers, so those ask for
+            Allowed values: 5, 10, 15, 30, or 60 minutes. &ldquo;Run now&rdquo; fires the job
+            immediately instead of waiting for its interval — useful for testing without sitting
+            through the wait. Jobs marked with a warning can message real customers, so those ask for
             confirmation first.
           </CardDescription>
         </CardHeader>
@@ -346,7 +346,9 @@ export function AutomationClockForm() {
         {runNow.confirmKind && (
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Run "{RUN_NOW_JOBS[runNow.confirmKind].label}" now?</DialogTitle>
+              <DialogTitle>
+                Run &ldquo;{RUN_NOW_JOBS[runNow.confirmKind].label}&rdquo; now?
+              </DialogTitle>
               <DialogDescription>
                 This can send real messages to real customers (e.g. a WhatsApp send from a
                 matching automation rule) immediately, not on its usual schedule. Only do this if
