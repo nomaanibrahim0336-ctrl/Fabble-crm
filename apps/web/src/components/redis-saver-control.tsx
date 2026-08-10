@@ -12,8 +12,16 @@ import {
 } from "@/lib/worker-control-shared";
 
 /**
- * Dedicated on/off control for the Upstash “Redis Saver” feature
+ * Dedicated on/off control for the “Redis Saver” feature
  * (Auto sleep-when-idle + wake-on-enqueue). ON → mode `auto`; OFF → `manual`.
+ *
+ * Built for Upstash's metered free tier plus per-second ECS Fargate billing.
+ * Neither applies now that the worker and a self-hosted Redis share one
+ * always-free VM, so the sleep half of this no longer happens: the worker
+ * refuses to exit when nothing can wake it (apps/worker/src/idle-shutdown.ts).
+ * The toggle still meaningfully selects `auto` vs `manual` — auto processes
+ * jobs as they arrive, manual waits for Sync Now — so it is kept here in
+ * Settings, but was removed from the dashboard where it was just noise.
  */
 export function RedisSaverToggle({
   compact = false,
@@ -66,7 +74,7 @@ export function RedisSaverToggle({
           setFeedback({
             tone: "ok",
             text: nextEnabled
-              ? "Redis Saver on — worker wakes for jobs, then sleeps. Low Upstash burn."
+              ? "Redis Saver on — worker processes jobs as they arrive."
               : "Redis Saver off — use Sync Now when you want the worker to run.",
           });
           setTimeout(() => void fetchState(), 4_000);
@@ -148,8 +156,8 @@ export function RedisSaverToggle({
         </div>
         <p className="text-xs text-muted-foreground">
           {enabled
-            ? "Worker wakes on new jobs (and once daily for schedules on Hobby), then sleeps — saves Upstash commands."
-            : "Automatic wake is off. Turn on to process webhooks/jobs without Sync Now, while sleeping when idle."}
+            ? "Worker processes jobs as they arrive. On the current always-on host it stays up rather than sleeping."
+            : "Automatic wake is off. Turn on to process webhooks/jobs without Sync Now."}
         </p>
         {feedback ? (
           <p

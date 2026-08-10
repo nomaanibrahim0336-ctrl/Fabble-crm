@@ -3,11 +3,20 @@
  *
  * Polls queue depth and the dashboard mode in Supabase.
  *
- * - `off`: shut down immediately (and scale ECS to 0).
+ * - `off`: shut down (and scale ECS to 0) — only where a wake backend exists.
  * - `auto` / `manual`: when queues stay empty for `IDLE_THRESHOLD_MS`,
  *   scale ECS to 0 and exit. Auto still processes jobs — the web app wakes
  *   the worker on enqueue (and via the Vercel cron tick). Keeping Auto
  *   always-on was what burned Upstash free-tier command quota in a day.
+ *
+ * NOTE ON RELEVANCE: this whole mechanism exists to save money that is no
+ * longer being spent. It was built for Upstash's 500k-command/month quota
+ * plus per-second ECS Fargate billing. The worker now runs on an Oracle
+ * Always Free VM alongside a self-hosted Redis: no command metering, and the
+ * box costs the same idle or busy. Every exit path below is therefore
+ * gated on `canWakeAfterIdleExit()`, which is false in that deployment, so
+ * the worker correctly stays up. Kept rather than deleted because it is
+ * still correct for a metered/scale-to-zero host, should one come back.
  *
  * Poll interval is deliberately coarse: each tick issues several Redis
  * `getJobCounts` calls, and on Upstash free tier those count against the
@@ -44,6 +53,27 @@ export function startIdleShutdown(
     void (async () => {
       const mode = await getMode();
       if (mode === "off") {
+        // Same wake-guard the idle path below uses, and for a sharper reason.
+        // On a host that restarts the process automatically -- the Oracle VM's
+        // systemd unit is `Restart=always` / `RestartSec=5` -- exiting here
+        // with nothing able to *stop* us re-reading `off` on the next boot is
+        // an infinite crash-restart loop: start, poll, see `off`, exit,
+        // restart 5s later, repeat. It is only recoverable over SSH or by
+        // editing worker_settings directly. Under ECS this was safe, because
+        // scaling the service to 0 genuinely stopped the task; there is no
+        // such backstop once the worker is a plain long-running service.
+        if (!canWakeAfterIdleExit()) {
+          if (!warnedNoWake) {
+            warnedNoWake = true;
+            log(
+              "warn",
+              "worker.idle-shutdown",
+              "mode is off but staying up — no ECS/WORKER_WAKE_URL, so exiting would just restart-loop. Stop the service instead.",
+              { mode },
+            );
+          }
+          return;
+        }
         clearInterval(timer);
         log("info", "worker.idle-shutdown", "mode is off — shutting down");
         await scaleEcsWorkerToZero();

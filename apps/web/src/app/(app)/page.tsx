@@ -6,8 +6,6 @@ import {
   CaretRightIcon,
 } from "@phosphor-icons/react/ssr";
 
-import { can } from "@fabble/shared";
-
 import { Badge } from "@/components/ui/badge";
 import { CartoonIcon, type CartoonIconName } from "@/components/ui/cartoon-icon";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -51,7 +49,6 @@ import {
   CustomizablePerformanceGrid,
   type PerformanceCardEntry,
 } from "./dashboard-performance-grid";
-import { DashboardWorkerBanner } from "./dashboard-worker-banner";
 import { DashboardRangeSelector, type DashboardGranularity, type DashboardRange } from "./dashboard-range";
 import { STATUS_BADGE_CLASS } from "./orders/orders-table";
 
@@ -546,7 +543,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   ];
 
   const firstName = auth?.profile.full_name?.trim().split(/\s+/)[0] ?? "there";
-  const showWorkerBanner = auth != null && can(auth.profile.role, "integrations.manage");
   const pktHour = (new Date().getUTCHours() + 5) % 24;
   const greeting =
     pktHour < 5 ? "Good evening" : pktHour < 12 ? "Good morning" : pktHour < 17 ? "Good afternoon" : "Good evening";
@@ -693,8 +689,6 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
           <DashboardRangeSelector range={range} from={fromDate} to={toDate} />
         </div>
       </div>
-
-      {showWorkerBanner ? <DashboardWorkerBanner /> : null}
 
       <DashboardTopFeaturedRow kpiCards={kpiCards} performanceCards={performanceCards} />
 

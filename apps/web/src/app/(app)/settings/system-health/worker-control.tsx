@@ -21,8 +21,10 @@ import {
 
 const MODE_LABELS = WORKER_MODE_LABELS;
 
+// `off` keeps an entry (WorkerMode is a closed union and worker_settings can
+// still hold it) but is not rendered as a choice — see the picker below.
 const MODE_DESCRIPTIONS: Record<WorkerMode, string> = {
-  auto: "Same as Redis Saver On — wakes on jobs / cron, sleeps when idle.",
+  auto: "Same as Redis Saver On — processes jobs as they arrive.",
   manual: "Same as Redis Saver Off — Sync Now only.",
   off: "Never wakes. Jobs stay queued until you change mode.",
 };
@@ -154,8 +156,16 @@ export function WorkerControlCard() {
 
         <div className="space-y-3">
           <p className="text-sm font-medium">Advanced mode</p>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {(["auto", "manual", "off"] as WorkerMode[]).map((m) => {
+          {/* "off" is deliberately NOT offered here. It is still a valid
+              WorkerMode (worker_settings can hold it, and the worker honours
+              it on a host that can be woken again), but on the current
+              always-on deployment selecting it would ask the worker to exit
+              a process systemd immediately restarts -- a crash-restart loop
+              recoverable only over SSH. The worker now refuses that exit
+              when no wake backend exists (see apps/worker/src/idle-shutdown.ts);
+              not rendering the button keeps the UI from inviting it. */}
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(["auto", "manual"] as WorkerMode[]).map((m) => {
               const active = state?.mode === m;
               return (
                 <button
