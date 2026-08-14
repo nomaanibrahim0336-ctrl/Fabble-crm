@@ -6,6 +6,7 @@ import {
   type ShipmentStatus,
 } from "@fabble/shared";
 
+import { appendObservedStatus } from "./http";
 import type { PostExClient, PostExOrderStatus } from "./postex";
 
 const SHIPMENT_TO_ORDER_STATUS: Partial<Record<ShipmentStatus, OrderStatus>> = {
@@ -147,7 +148,13 @@ async function importPostExRemoteShipment(
 
 async function applyShipmentStatusChange(
   supabase: SupabaseClient,
-  shipment: { id: string; order_id: string; cn_number: string | null; status: ShipmentStatus },
+  shipment: {
+    id: string;
+    order_id: string;
+    cn_number: string | null;
+    status: ShipmentStatus;
+    tracking_history?: unknown;
+  },
   remote: PostExOrderStatus,
   actor: string,
   onReleaseCommittedHold?: (orderId: string) => Promise<void>,
@@ -155,10 +162,22 @@ async function applyShipmentStatusChange(
 ): Promise<boolean> {
   if (remote.status === shipment.status) return false;
 
+  const observedAt = new Date().toISOString();
   const shipmentUpdate: Record<string, unknown> = {
     status: remote.status,
     status_raw: remote.statusRaw || remote.status,
-    last_polled_at: new Date().toISOString(),
+    last_polled_at: observedAt,
+    // Record the transition, so the courier page's journey builds itself over
+    // time instead of staying empty until someone hits "Refresh tracking".
+    // `deliveryDate` is the courier's own timestamp where it gives one and is
+    // preferred over our observation time, which is only ever "when the poll
+    // happened to run".
+    tracking_history: appendObservedStatus(shipment.tracking_history, {
+      status: remote.status,
+      statusRaw: remote.statusRaw || remote.status,
+      description: remote.statusRaw || remote.status,
+      timestamp: remote.deliveryDate ?? observedAt,
+    }),
   };
   if (remote.status === "delivered" && remote.deliveryDate) shipmentUpdate.delivered_at = remote.deliveryDate;
   if (remote.status === "returned" && remote.deliveryDate) shipmentUpdate.returned_at = remote.deliveryDate;
@@ -223,7 +242,7 @@ export async function reconcilePostExPortalShipments(
 
   const { data: existingRows, error: loadError } = await db
     .from("shipments")
-    .select("id, order_id, cn_number, status")
+    .select("id, order_id, cn_number, status, tracking_history")
     .eq("courier", "postex")
     .in("cn_number", trackingNumbers);
   if (loadError) {
@@ -292,7 +311,7 @@ export async function reconcileSinglePostExTracking(
 
   const { data: existing } = await db
     .from("shipments")
-    .select("id, order_id, cn_number, status")
+    .select("id, order_id, cn_number, status, tracking_history")
     .eq("courier", "postex")
     .eq("cn_number", trackingNumber)
     .maybeSingle<{ id: string; order_id: string; cn_number: string | null; status: ShipmentStatus }>();

@@ -41,6 +41,34 @@ export interface TrackingUpdate {
   timestamp: string;
 }
 
+/**
+ * Appends one observed status to a shipment's `tracking_history`.
+ *
+ * The scheduled reconcilers work from a courier's *bulk* status list
+ * (PostEx `get-all-order`, Leopards `getLastStatusByDateRange`), which
+ * reports each consignment's current status and no scan history — unlike a
+ * per-CN `track()` call, which returns the full journey. So the journey they
+ * can build is the sequence of transitions they actually observed, one entry
+ * per change.
+ *
+ * Until this existed the reconcilers wrote `status`/`status_raw` and dropped
+ * the rest, so `tracking_history` stayed `[]` on every shipment forever and
+ * the courier detail page's journey was permanently empty unless someone
+ * clicked "Refresh tracking" by hand on that one shipment.
+ *
+ * Skips the write when the tail already records the same status *and* raw
+ * status. The callers only invoke this on a detected change, so that is
+ * belt-and-braces — but this array is unbounded and polled every few minutes
+ * forever, and an append-per-poll is precisely how it would grow without
+ * limit.
+ */
+export function appendObservedStatus(existing: unknown, update: TrackingUpdate): TrackingUpdate[] {
+  const history: TrackingUpdate[] = Array.isArray(existing) ? (existing as TrackingUpdate[]) : [];
+  const last = history[history.length - 1];
+  if (last && last.status === update.status && last.statusRaw === update.statusRaw) return history;
+  return [...history, update];
+}
+
 /** Thrown when a courier API fails to respond inside `COURIER_HTTP_TIMEOUT_MS`. */
 export class CourierTimeoutError extends Error {
   constructor(courier: string, url: string, timeoutMs: number) {

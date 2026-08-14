@@ -7,6 +7,7 @@ import {
   type ShipmentStatus,
 } from "@fabble/shared";
 
+import { appendObservedStatus } from "./http";
 import type { LeopardsClient, LeopardsLastStatus } from "./leopards";
 
 const SHIPMENT_TO_ORDER_STATUS: Partial<Record<ShipmentStatus, OrderStatus>> = {
@@ -104,7 +105,13 @@ async function createOrderForPortalShipment(
 
 async function applyShipmentStatusChange(
   supabase: SupabaseClient,
-  shipment: { id: string; order_id: string; cn_number: string | null; status: ShipmentStatus },
+  shipment: {
+    id: string;
+    order_id: string;
+    cn_number: string | null;
+    status: ShipmentStatus;
+    tracking_history?: unknown;
+  },
   remote: LeopardsLastStatus,
   actor: string,
   onReleaseCommittedHold?: (orderId: string) => Promise<void>,
@@ -112,10 +119,19 @@ async function applyShipmentStatusChange(
 ): Promise<boolean> {
   if (remote.status === shipment.status) return false;
 
+  const observedAt = new Date().toISOString();
   const shipmentUpdate: Record<string, unknown> = {
     status: remote.status,
     status_raw: remote.statusRaw || remote.status,
-    last_polled_at: new Date().toISOString(),
+    last_polled_at: observedAt,
+    // See appendObservedStatus in ./http — builds the journey out of observed
+    // transitions, since the bulk status list carries no scan history.
+    tracking_history: appendObservedStatus(shipment.tracking_history, {
+      status: remote.status,
+      statusRaw: remote.statusRaw || remote.status,
+      description: remote.statusRaw || remote.status,
+      timestamp: remote.deliveryDate ?? observedAt,
+    }),
   };
   if (remote.status === "delivered" && remote.deliveryDate) shipmentUpdate.delivered_at = remote.deliveryDate;
   if (remote.status === "returned" && remote.deliveryDate) shipmentUpdate.returned_at = remote.deliveryDate;
@@ -273,7 +289,7 @@ export async function reconcileLeopardsPortalShipments(
 
   const { data: existingRows, error: loadError } = await db
     .from("shipments")
-    .select("id, order_id, cn_number, status")
+    .select("id, order_id, cn_number, status, tracking_history")
     .eq("courier", "leopards")
     .in("cn_number", cnNumbers);
   if (loadError) {
@@ -362,7 +378,7 @@ export async function reconcileSingleLeopardsTracking(
 
   const { data: existing } = await supabase
     .from("shipments")
-    .select("id, order_id, cn_number, status")
+    .select("id, order_id, cn_number, status, tracking_history")
     .eq("courier", "leopards")
     .eq("cn_number", cnNumber)
     .maybeSingle<{ id: string; order_id: string; cn_number: string | null; status: ShipmentStatus }>();
@@ -377,7 +393,7 @@ export async function reconcileSingleLeopardsTracking(
 
   const { data: created } = await supabase
     .from("shipments")
-    .select("id, order_id, cn_number, status")
+    .select("id, order_id, cn_number, status, tracking_history")
     .eq("courier", "leopards")
     .eq("cn_number", cnNumber)
     .maybeSingle<{ id: string; order_id: string; cn_number: string | null; status: ShipmentStatus }>();

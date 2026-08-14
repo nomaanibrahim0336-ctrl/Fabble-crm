@@ -8,6 +8,8 @@ import {
   CourierTimeoutError,
   __resetCourierCircuits,
   courierFetch,
+  appendObservedStatus,
+  type TrackingUpdate,
 } from "./http";
 
 const URL_A = "https://api.example.test/v1/book";
@@ -202,5 +204,64 @@ describe("courierFetch circuit breaker", () => {
       await courierFetch("Leopards", URL_A);
     }
     await expect(courierFetch("Leopards", URL_A)).rejects.toThrow(/Retrying in \d+s/);
+  });
+});
+
+describe("appendObservedStatus", () => {
+  const booked: TrackingUpdate = {
+    status: "booked",
+    statusRaw: "Booked",
+    description: "Booked",
+    timestamp: "2026-08-14T10:00:00.000Z",
+  };
+  const inTransit: TrackingUpdate = {
+    status: "in_transit",
+    statusRaw: "In Transit",
+    description: "In Transit",
+    timestamp: "2026-08-14T12:00:00.000Z",
+  };
+
+  it("starts a journey from an empty or absent history", () => {
+    expect(appendObservedStatus([], booked)).toEqual([booked]);
+    // The column is nullable and reconcilers read it straight off the row, so
+    // null/undefined must behave as "no history yet", not throw.
+    expect(appendObservedStatus(null, booked)).toEqual([booked]);
+    expect(appendObservedStatus(undefined, booked)).toEqual([booked]);
+  });
+
+  it("appends each new observation in order", () => {
+    expect(appendObservedStatus([booked], inTransit)).toEqual([booked, inTransit]);
+  });
+
+  it("does not grow when the same status is observed again", () => {
+    // The reconcilers poll every few minutes forever against an unbounded
+    // array; re-appending an unchanged status is how it would balloon.
+    const once = appendObservedStatus([], booked);
+    expect(appendObservedStatus(once, booked)).toEqual(once);
+    expect(appendObservedStatus(appendObservedStatus(once, booked), booked)).toHaveLength(1);
+  });
+
+  it("records a raw-status change even when the mapped status is unchanged", () => {
+    const attempt2: TrackingUpdate = { ...inTransit, statusRaw: "Attempt 2", description: "Attempt 2" };
+    expect(appendObservedStatus([inTransit], attempt2)).toEqual([inTransit, attempt2]);
+  });
+
+  it("compares against the tail only, so a status may recur later in a journey", () => {
+    // failed_attempt -> in_transit -> failed_attempt is a real courier path;
+    // deduping globally would silently drop the second attempt.
+    const failed: TrackingUpdate = {
+      status: "failed_attempt",
+      statusRaw: "Attempt failed",
+      description: "Attempt failed",
+      timestamp: "2026-08-14T14:00:00.000Z",
+    };
+    const journey = appendObservedStatus(appendObservedStatus([failed], inTransit), failed);
+    expect(journey).toHaveLength(3);
+  });
+
+  it("never mutates the array it was given", () => {
+    const original = [booked];
+    appendObservedStatus(original, inTransit);
+    expect(original).toEqual([booked]);
   });
 });
