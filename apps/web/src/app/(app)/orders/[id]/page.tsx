@@ -97,6 +97,28 @@ export default async function OrderDetailPage({ params }: { params: { id: string
     customer = data;
   }
 
+  // Timeline actors are stored as opaque `user:<uuid>` tags. Resolve just the
+  // ids this order's timeline actually references so the UI can say who did
+  // something instead of printing a raw UUID at them.
+  const actorIds = [
+    ...new Set(
+      (timeline ?? [])
+        .map((row) => (typeof row.actor === "string" && row.actor.startsWith("user:") ? row.actor.slice(5) : null))
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const actorNames = new Map<string, string>();
+  if (actorIds.length > 0) {
+    const { data: actorProfiles } = await supabase
+      .from("profiles")
+      .select("id, full_name")
+      .in("id", actorIds)
+      .returns<{ id: string; full_name: string | null }[]>();
+    for (const profile of actorProfiles ?? []) {
+      if (profile.full_name) actorNames.set(profile.id, profile.full_name);
+    }
+  }
+
   const canWrite = can(auth.profile.role, "orders.write");
   const canDelete = can(auth.profile.role, "orders.delete");
   const canRefund = can(auth.profile.role, "accounting.edit");
@@ -230,7 +252,7 @@ export default async function OrderDetailPage({ params }: { params: { id: string
               <CardTitle className="text-lg">Timeline</CardTitle>
             </CardHeader>
             <CardContent>
-              <OrderTimeline events={(timeline ?? []) as TimelineEvent[]} />
+              <OrderTimeline events={(timeline ?? []) as TimelineEvent[]} actorNames={actorNames} />
             </CardContent>
           </Card>
         </div>
