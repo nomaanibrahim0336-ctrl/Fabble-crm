@@ -37,6 +37,28 @@ interface FailedWebhookRow {
   created_at: string;
 }
 
+/**
+ * A webhook this app answered 401/403 on because its signature or shared
+ * secret did not verify — `status = 'skipped'`, distinct from the `'failed'`
+ * dead-letter rows below (those authenticated fine and then blew up during
+ * processing).
+ *
+ * These were invisible until now, and that gap hid a real outage: PostEx sent
+ * genuine status pushes for live shipments for over two weeks, every one was
+ * rejected on a missing `X-PostEx-Secret`, and nothing anywhere said so —
+ * `webhook_events` was the only record, and no page read this status. A
+ * rejected webhook is normally just internet noise (scanners, or this repo's
+ * own API contract tests, which forge signatures on purpose), so this panel
+ * deliberately does not alarm; it exists so a *sustained* run of rejections
+ * from one provider is something you can actually see.
+ */
+interface RejectedWebhookGroup {
+  provider: string;
+  n: number;
+  newest: string;
+  error: string | null;
+}
+
 interface CourierBookingLogRow {
   id: string;
   action: string;
@@ -93,6 +115,38 @@ export default async function SystemHealthPage() {
     .limit(50)
     .returns<FailedWebhookRow[]>();
   if (failedError) throw new Error(failedError.message);
+
+  // Rejected (signature/secret) webhooks, rolled up per provider rather than
+  // listed row-by-row: the useful signal here is "provider X has been getting
+  // turned away N times, most recently at T", not each individual attempt.
+  const { data: rejectedRows } = await supabase
+    .from("webhook_events")
+    .select("provider, error, created_at")
+    .eq("status", "skipped")
+    .order("created_at", { ascending: false })
+    .limit(200)
+    .returns<{ provider: string; error: string | null; created_at: string }[]>();
+
+  // A Map, not a plain object keyed by `row.provider`: the provider string
+  // comes from a DB row, and indexing an object literal with it is exactly the
+  // prototype-pollution shape `security/detect-object-injection` flags.
+  const rejectedByProvider = new Map<string, RejectedWebhookGroup>();
+  for (const row of rejectedRows ?? []) {
+    const existing = rejectedByProvider.get(row.provider);
+    if (existing) {
+      existing.n += 1;
+      // Rows arrive newest-first, so the error already stored is the most
+      // recent one — don't overwrite it with older text.
+      continue;
+    }
+    rejectedByProvider.set(row.provider, {
+      provider: row.provider,
+      n: 1,
+      newest: row.created_at,
+      error: row.error,
+    });
+  }
+  const rejectedWebhooks = [...rejectedByProvider.values()].sort((a, b) => b.n - a.n);
 
   const { data: courierBookingLog } = await supabase
     .from("audit_log")
@@ -327,6 +381,48 @@ export default async function SystemHealthPage() {
             </Table>
           ) : (
             <p className="text-sm text-muted-foreground">No failed webhooks. Everything is flowing.</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Rejected webhooks</CardTitle>
+          <CardDescription>
+            Inbound webhooks turned away because their signature or shared secret did not verify. A
+            few of these are normal — scanners probe public webhook URLs, and this app&apos;s own
+            contract tests forge signatures on purpose. A steady count from one provider means that
+            provider&apos;s secret does not match, and its updates are being dropped.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {rejectedWebhooks.length > 0 ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Provider</TableHead>
+                  <TableHead>Rejected</TableHead>
+                  <TableHead>Reason</TableHead>
+                  <TableHead>Most recent</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rejectedWebhooks.map((row) => (
+                  <TableRow key={row.provider}>
+                    <TableCell className="font-medium">{row.provider}</TableCell>
+                    <TableCell>{row.n}</TableCell>
+                    <TableCell className="max-w-md truncate text-muted-foreground">
+                      {row.error ?? "—"}
+                    </TableCell>
+                    <TableCell>{new Date(row.newest).toLocaleString("en-PK")}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              No rejected webhooks. Every inbound webhook authenticated correctly.
+            </p>
           )}
         </CardContent>
       </Card>
