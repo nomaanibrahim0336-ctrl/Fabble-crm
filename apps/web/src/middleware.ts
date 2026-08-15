@@ -9,16 +9,17 @@ import { NextResponse, type NextRequest } from "next/server";
  *   spec section 8 error shape (API routes).
  * - Authenticated users visiting /login or /signup are sent to /.
  *
- * Public paths: /login, /signup, the signature-verified webhook
- * receivers (/api/webhooks/*, /api/inbound/*), the Vercel cron wake tick
- * (/api/cron/*, secured by CRON_SECRET), and the health/readiness
- * probes (/api/health, /api/ready) a load balancer/orchestrator hits with
- * no session.
+ * Public paths: /login, /signup, /forgot-password, the signature-verified
+ * webhook receivers (/api/webhooks/*, /api/inbound/*), the Vercel cron wake
+ * tick (/api/cron/*, secured by CRON_SECRET), the health/readiness probes
+ * (/api/health, /api/ready) a load balancer/orchestrator hits with no
+ * session, and /api/auth/* (the Supabase password-recovery link exchange —
+ * the visitor has no session yet when it runs).
  */
 
-const AUTH_PAGES = ["/login", "/signup"];
+const AUTH_PAGES = ["/login", "/signup", "/forgot-password"];
 const PUBLIC_PAGES = ["/privacy", "/api/health", "/api/ready"];
-const PUBLIC_API_PREFIXES = ["/api/webhooks/", "/api/inbound/", "/api/cron/"];
+const PUBLIC_API_PREFIXES = ["/api/webhooks/", "/api/inbound/", "/api/cron/", "/api/auth/"];
 
 function isPublicPath(pathname: string): boolean {
   return (
