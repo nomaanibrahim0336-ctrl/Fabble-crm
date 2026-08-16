@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { type FailedDeliveryCost } from "@fabble/shared";
 
 import { Button } from "@/components/ui/button";
@@ -91,6 +92,7 @@ function FailedDeliveryDialog({
         setError(data.error?.message ?? "Could not save.");
         return;
       }
+      toast.success(initial ? "Failed delivery cost updated." : "Failed delivery cost recorded.");
       onSaved();
     } catch {
       setError("Network error. Please try again.");
@@ -214,6 +216,7 @@ export function FailedDeliveryTable({ canEdit, onMutated }: Props) {
       setDeletingId(id);
       try {
         await fetch(`/api/accounting/failed-delivery/${id}`, { method: "DELETE" });
+        toast.success("Failed delivery cost deleted.");
         void load();
         onMutated?.();
         router.refresh();

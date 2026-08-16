@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import {
   INVENTORY_POOL_ACTIONS,
   INVENTORY_POOL_ACTION_LABELS,
@@ -25,6 +26,14 @@ import { postJson } from "@/lib/http";
 interface Props {
   canAdjust: boolean;
 }
+
+// Map lookup (rather than bracket-indexing INVENTORY_POOL_ACTION_LABELS with
+// a runtime variable) so the toast message below doesn't trip
+// security/detect-object-injection.
+const INVENTORY_POOL_ACTION_LABEL_BY_ACTION = new Map(Object.entries(INVENTORY_POOL_ACTION_LABELS)) as Map<
+  InventoryPoolAction,
+  string
+>;
 
 const STOCK_FILTERS: { value: LiveInventoryStatus | "all"; label: string }[] = [
   { value: "all", label: "All" },
@@ -85,6 +94,7 @@ function ActionDialog({ row, onClose, onSaved }: { row: LiveInventoryRow; onClos
       setError(result.error ?? "Could not save.");
       return;
     }
+    toast.success(`${INVENTORY_POOL_ACTION_LABEL_BY_ACTION.get(action) ?? action} recorded.`);
     onSaved();
   }
 

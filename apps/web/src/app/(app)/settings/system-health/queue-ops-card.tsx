@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, useTransition } from "react";
+import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -84,6 +85,7 @@ export function QueueOpsCard() {
           return;
         }
         setFeedback(json.message ?? "Reprocess complete.");
+        toast.success(json.message ?? "Reprocess complete.");
         void refresh();
       } catch {
         setFeedback("Network error during reprocess.");

@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   canTransitionOrderStatus,
   ORDER_CHANNEL_LABELS,
@@ -15,6 +16,11 @@ import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/format";
 
 import { STATUS_BADGE_CLASS, type OrderRow } from "./orders-table";
+
+// Map lookup (rather than bracket-indexing ORDER_STATUS_LABELS with a
+// runtime variable) so the toast message below doesn't trip
+// security/detect-object-injection.
+const ORDER_STATUS_LABEL_BY_STATUS = new Map(Object.entries(ORDER_STATUS_LABELS)) as Map<OrderStatus, string>;
 
 export interface KanbanColumn {
   status: OrderStatus;
@@ -73,6 +79,7 @@ export function OrdersKanban({ columns, canManage }: { columns: KanbanColumn[]; 
         setError(failed.error ?? "Status change failed.");
         return;
       }
+      toast.success(`Order moved to ${ORDER_STATUS_LABEL_BY_STATUS.get(to) ?? to}.`);
       router.refresh();
     } catch {
       setError("Network error — please try again.");

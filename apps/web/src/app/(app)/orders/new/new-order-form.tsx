@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   ORDER_CHANNEL_LABELS,
   PAYMENT_METHOD_LABELS,
@@ -178,6 +179,7 @@ export function NewOrderForm({ variants }: { variants: VariantOption[] }) {
 
       if (response.ok) {
         const payload = (await response.json()) as { order: { id: string } };
+        toast.success("Order created.");
         router.push(`/orders/${payload.order.id}`);
         return;
       }

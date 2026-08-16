@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -118,7 +119,6 @@ export function BillingPanel() {
   });
   const [addAddressPending, setAddAddressPending] = React.useState(false);
   const [addAddressError, setAddAddressError] = React.useState<string | null>(null);
-  const [addAddressSuccess, setAddAddressSuccess] = React.useState(false);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -249,7 +249,6 @@ export function BillingPanel() {
   async function submitAddAddress(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAddAddressError(null);
-    setAddAddressSuccess(false);
     setAddAddressPending(true);
     try {
       const response = await fetch("/api/courier/pickup-address", {
@@ -269,7 +268,7 @@ export function BillingPanel() {
         setAddAddressError(payload?.error?.message ?? `Request failed (${response.status}).`);
         return;
       }
-      setAddAddressSuccess(true);
+      toast.success("Pickup address created.");
       setAddAddressForm({ address: "", address_type_id: "2", city_name: "", contact_person_name: "", phone1: "", phone2: "" });
       setAddAddressOpen(false);
       // Refresh the account panel's pickup-address list.
@@ -342,7 +341,6 @@ export function BillingPanel() {
                 {addAddressError}
               </p>
             )}
-            {addAddressSuccess && <p className="text-sm text-emerald-600">Pickup address created.</p>}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
                 placeholder="Warehouse address"

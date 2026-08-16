@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   COURIER_LABELS,
   courierTrackingUrl,
@@ -73,6 +74,7 @@ export function ShipmentCard({ shipments, canRefresh }: { shipments: ShipmentSum
         setError(payload?.error?.message ?? `Request failed (${response.status}).`);
         return;
       }
+      toast.success("Tracking refreshed.");
       router.refresh();
     } catch {
       setError("Network error — please try again.");

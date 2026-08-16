@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { toast } from "sonner";
 import {
   AUTOMATION_CLOCK_INTERVAL_MINUTES,
   AUTOMATION_SYNC_INTERVAL_MINUTES,
@@ -55,6 +56,14 @@ const RUN_NOW_JOBS = {
 
 type RunNowKind = keyof typeof RUN_NOW_JOBS;
 
+// Map lookup (rather than bracket-indexing RUN_NOW_JOBS with a runtime
+// variable) so the toast message below doesn't trip
+// security/detect-object-injection.
+const RUN_NOW_JOB_BY_KIND = new Map(Object.entries(RUN_NOW_JOBS)) as Map<
+  RunNowKind,
+  (typeof RUN_NOW_JOBS)[RunNowKind]
+>;
+
 /** Enqueues one job immediately via the run-now route, bypassing its cron wait. */
 function useRunNow() {
   const [pending, setPending] = React.useState<RunNowKind | null>(null);
@@ -76,6 +85,7 @@ function useRunNow() {
         return;
       }
       setResult({ kind, ok: true, message: "Enqueued — check System Health or the worker log shortly." });
+      toast.success(`${RUN_NOW_JOB_BY_KIND.get(kind)?.label ?? kind} enqueued.`);
     } catch {
       setResult({ kind, ok: false, message: "Network error." });
     } finally {
@@ -157,6 +167,7 @@ export function AutomationClockForm() {
         return;
       }
       setOk("Saved. Worker will reload scanners and data-sync jobs shortly.");
+      toast.success("Automation clock settings saved.");
       if (json.settings) {
         setForm(toFormState(json.settings));
       }

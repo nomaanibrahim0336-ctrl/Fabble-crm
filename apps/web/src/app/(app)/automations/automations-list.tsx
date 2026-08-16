@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   AUTOMATION_ACTION_LABELS,
   AUTOMATION_SCHEDULE_MODE_LABELS,
@@ -204,6 +205,7 @@ export function AutomationsList({
       setListError(result.error ?? "Failed to update rule.");
       return;
     }
+    toast.success(rule.is_active ? "Rule deactivated." : "Rule activated.");
     router.refresh();
   }
 
@@ -217,6 +219,7 @@ export function AutomationsList({
       setListError(result.error ?? "Failed to delete rule.");
       return;
     }
+    toast.success("Rule deleted.");
     router.refresh();
   }
 
@@ -404,6 +407,7 @@ function RuleDialog({
       setError(result.error ?? "Failed to save rule.");
       return;
     }
+    toast.success(rule ? "Rule updated." : "Rule created.");
     onSaved();
   }
 

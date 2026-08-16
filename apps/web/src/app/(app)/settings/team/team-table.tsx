@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { toast } from "sonner";
 import { ROLES, type Role } from "@fabble/shared";
 
 import { Badge } from "@/components/ui/badge";
@@ -35,11 +36,19 @@ export function TeamTable({ members, currentUserId }: TeamTableProps) {
   const [error, setError] = React.useState<string | null>(null);
   const [pendingId, setPendingId] = React.useState<string | null>(null);
 
-  async function run(memberId: string, action: () => Promise<{ ok: boolean; error?: string }>) {
+  async function run(
+    memberId: string,
+    action: () => Promise<{ ok: boolean; error?: string }>,
+    successMessage: string,
+  ) {
     setError(null);
     setPendingId(memberId);
     const result = await action();
-    if (!result.ok) setError(result.error ?? "Something went wrong.");
+    if (!result.ok) {
+      setError(result.error ?? "Something went wrong.");
+    } else {
+      toast.success(successMessage);
+    }
     setPendingId(null);
   }
 
@@ -90,8 +99,10 @@ export function TeamTable({ members, currentUserId }: TeamTableProps) {
                         value={member.role}
                         disabled={isPending}
                         onChange={(e) =>
-                          run(member.id, () =>
-                            updateMemberRole(member.id, e.target.value),
+                          run(
+                            member.id,
+                            () => updateMemberRole(member.id, e.target.value),
+                            "Role updated.",
                           )
                         }
                       >
@@ -115,8 +126,10 @@ export function TeamTable({ members, currentUserId }: TeamTableProps) {
                         size="sm"
                         disabled={isPending}
                         onClick={() =>
-                          run(member.id, () =>
-                            setMemberActive(member.id, !member.is_active),
+                          run(
+                            member.id,
+                            () => setMemberActive(member.id, !member.is_active),
+                            member.is_active ? "Member deactivated." : "Member reactivated.",
                           )
                         }
                       >

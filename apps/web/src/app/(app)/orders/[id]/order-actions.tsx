@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { canTransitionOrderStatus, type OrderStatus } from "@fabble/shared";
 
 import { Button } from "@/components/ui/button";
@@ -131,6 +132,7 @@ export function OrderActions({
       setError(result.error ?? "Something went wrong.");
       return;
     }
+    toast.success("Order confirmed.");
     router.refresh();
   }
 
@@ -150,6 +152,7 @@ export function OrderActions({
     }
     setCancelOpen(false);
     setReason("");
+    toast.success("Order cancelled.");
     router.refresh();
   }
 
@@ -176,6 +179,7 @@ export function OrderActions({
       return;
     }
     setRefundOpen(false);
+    toast.success("Refund recorded.");
     router.refresh();
   }
 
@@ -209,6 +213,7 @@ export function OrderActions({
     setBookOpen(false);
     setWeight("");
     setPieces("1");
+    toast.success("Courier booked.");
     router.refresh();
   }
 
@@ -222,6 +227,7 @@ export function OrderActions({
       return;
     }
     setDeleteOpen(false);
+    toast.success("Order deleted.");
     router.push("/orders");
   }
 

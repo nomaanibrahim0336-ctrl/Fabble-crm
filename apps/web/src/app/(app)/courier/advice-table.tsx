@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 import { COURIER_LABELS } from "@fabble/shared";
 
@@ -54,6 +55,7 @@ export function AdviceTable({ items }: { items: AdviceItem[] }) {
         setError(payload?.error?.message ?? `Request failed (${response.status}).`);
         return;
       }
+      toast.success(status === "RA" ? "Retry delivery instruction sent." : "Return-to-us instruction sent.");
       router.refresh();
     } catch {
       setError("Network error — please try again.");

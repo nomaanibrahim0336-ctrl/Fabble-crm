@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { MARKETING_CHANNELS, MARKETING_CHANNEL_LABELS, type MarketingChannel, type MarketingSpend } from "@fabble/shared";
 
 import { Badge } from "@/components/ui/badge";
@@ -86,6 +87,7 @@ function SpendDialog({
         setError(data.error?.message ?? "Could not save.");
         return;
       }
+      toast.success(initial ? "Marketing spend updated." : "Marketing spend added.");
       onSaved();
     } catch {
       setError("Network error. Please try again.");
@@ -205,6 +207,7 @@ export function MarketingSpendTable({ canEdit, onMutated }: Props) {
       setDeletingId(id);
       try {
         await fetch(`/api/accounting/marketing-spend/${id}`, { method: "DELETE" });
+        toast.success("Marketing spend deleted.");
         void load();
         onMutated?.();
         router.refresh();

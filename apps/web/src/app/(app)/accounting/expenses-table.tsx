@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS, type Expense, type ExpenseCategory } from "@fabble/shared";
 
 import { Badge } from "@/components/ui/badge";
@@ -147,6 +148,7 @@ function ExpenseDialog({
         setError(data.error?.message ?? "Could not save.");
         return;
       }
+      toast.success(initial ? "Expense updated." : "Expense added.");
       onSaved();
     } catch {
       setError("Network error. Please try again.");
@@ -338,6 +340,7 @@ export function ExpensesTable({ canEdit, onMutated }: Props) {
           setError(data.error?.message ?? "Could not delete expense.");
           return;
         }
+        toast.success("Expense deleted.");
         void load();
         onMutated?.();
         router.refresh();

@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { toast } from "sonner";
 import {
   INVENTORY_MOVEMENT_REASON_LABELS,
   INVENTORY_MOVEMENT_REASONS,
@@ -216,6 +217,7 @@ export function InventoryTree({
     setSavingReorder(null);
     if (result.ok) {
       clearReorderEdit(leaf.variantId);
+      toast.success("Reorder point updated.");
       router.refresh();
     }
   }
@@ -274,6 +276,7 @@ export function InventoryTree({
     }
     setAddOpen(false);
     setAddForm(EMPTY_FORM);
+    toast.success("Item added.");
     router.refresh();
   }
 
@@ -302,6 +305,7 @@ export function InventoryTree({
       return;
     }
     setEditTarget(null);
+    toast.success("Item updated.");
     router.refresh();
   }
 
@@ -316,6 +320,7 @@ export function InventoryTree({
       return;
     }
     setDeleteTarget(null);
+    toast.success("Item deleted.");
     router.refresh();
   }
 
@@ -367,6 +372,7 @@ export function InventoryTree({
       return;
     }
     setAdjustTarget(null);
+    toast.success("Stock adjusted.");
     router.refresh();
   }
 

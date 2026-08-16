@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -235,13 +236,14 @@ export function LoadsheetPanel() {
         const id = await generateLoadSheet(cnNumbers);
         setLoadSheetId(id);
       }
-      setStatus(
+      const doneMessage =
         kind === "awb"
           ? `Downloaded ${cnNumbers.length} airway bill(s) — put these behind / on the flyer.`
           : kind === "loadsheet"
             ? `Load sheet generated for ${cnNumbers.length} shipment(s) — hand this performa to the pickup rider.`
-            : `Printed airway bills and load sheet for ${cnNumbers.length} shipment(s).`,
-      );
+            : `Printed airway bills and load sheet for ${cnNumbers.length} shipment(s).`;
+      setStatus(doneMessage);
+      toast.success(doneMessage);
       await refreshHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Request failed.");

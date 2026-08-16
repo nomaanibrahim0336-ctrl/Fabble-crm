@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -185,6 +186,7 @@ export function IntegrationsGrid({
       setPostexInlineError(result.error ?? "Failed to save pickup warehouse.");
       return;
     }
+    toast.success("Pickup warehouse updated.");
     router.refresh();
   }
 
@@ -246,13 +248,20 @@ export function IntegrationsGrid({
     (i) => i.status === "error" || i.status === "expired",
   );
 
-  async function run(provider: string, action: () => Promise<{ ok: boolean; error?: string }>) {
+  async function run(
+    provider: string,
+    action: () => Promise<{ ok: boolean; error?: string }>,
+    successMessage: string,
+  ) {
     setError(null);
     setPending(provider);
     const result = await action();
     if (!result.ok) setError(result.error ?? "Something went wrong.");
     setPending(null);
-    if (result.ok) router.refresh();
+    if (result.ok) {
+      toast.success(successMessage);
+      router.refresh();
+    }
   }
 
   function openConnect(integration: IntegrationSummary) {
@@ -283,10 +292,13 @@ export function IntegrationsGrid({
       return;
     }
     if (integration.auth_type === "oauth2") {
-      void run(integration.provider, () =>
-        postJson(`/api/integrations/${integration.provider}/connect`, {
-          credentials: {},
-        }),
+      void run(
+        integration.provider,
+        () =>
+          postJson(`/api/integrations/${integration.provider}/connect`, {
+            credentials: {},
+          }),
+        `${integration.display_name} connected.`,
       );
       return;
     }
@@ -342,6 +354,7 @@ export function IntegrationsGrid({
     if (connectTarget.provider === "postex") {
       void loadPostExInlineSettings();
     }
+    toast.success(`${connectTarget.display_name} connected.`);
     setConnectTarget(null);
     router.refresh();
   }
@@ -504,8 +517,10 @@ export function IntegrationsGrid({
                     size="sm"
                     disabled={isPending}
                     onClick={() =>
-                      run(integration.provider, () =>
-                        postJson(`/api/integrations/${integration.provider}/sync`),
+                      run(
+                        integration.provider,
+                        () => postJson(`/api/integrations/${integration.provider}/sync`),
+                        `${integration.display_name} sync started.`,
                       )
                     }
                   >
@@ -528,10 +543,13 @@ export function IntegrationsGrid({
                     size="sm"
                     disabled={isPending}
                     onClick={() =>
-                      run(integration.provider, () =>
-                        postJson(
-                          `/api/integrations/${integration.provider}/disconnect`,
-                        ),
+                      run(
+                        integration.provider,
+                        () =>
+                          postJson(
+                            `/api/integrations/${integration.provider}/disconnect`,
+                          ),
+                        `${integration.display_name} disconnected.`,
                       )
                     }
                   >

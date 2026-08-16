@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import {
   ORDER_CHANNEL_LABELS,
   ORDER_CHANNELS,
@@ -193,7 +194,17 @@ export function OrdersTable({
       return;
     }
     const failure = summarizeFailures((result.data as { results: BulkResult[] }).results);
-    if (failure) setBulkError(failure);
+    if (failure) {
+      setBulkError(failure);
+    } else {
+      toast.success(
+        status === "cancelled"
+          ? "Orders cancelled."
+          : status === "packed"
+            ? "Orders marked as packed."
+            : "Orders confirmed.",
+      );
+    }
     setSelected(new Set());
     router.refresh();
   }
@@ -242,7 +253,11 @@ export function OrdersTable({
       return;
     }
     const failure = summarizeFailures((result.data as { results: BulkResult[] }).results);
-    if (failure) setBulkError(failure);
+    if (failure) {
+      setBulkError(failure);
+    } else {
+      toast.success("Courier booked.");
+    }
     setBookOpen(false);
     setWeight("");
     setPieces("1");
@@ -273,6 +288,7 @@ export function OrdersTable({
       link.download = "courier-labels.pdf";
       link.click();
       URL.revokeObjectURL(url);
+      toast.success("Airway bills downloaded.");
     } catch {
       setBulkError("Network error — please try again.");
     } finally {
