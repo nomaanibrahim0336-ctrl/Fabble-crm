@@ -69,7 +69,15 @@ const SETTINGS_ITEM: NavItem = {
   href: "/settings",
   label: "Settings",
   icon: GearSixIcon,
-  capability: "integrations.manage",
+  // Every role has at least one settings sub-page it can use (e.g. an agent
+  // can reach Canned Responses via `inbox.send`, a viewer can reach
+  // Automation Activity via plain `view`) — gating the link itself on the
+  // owner-only integrations.manage capability hid the whole hub from
+  // managers/agents even for pages they're authorized to use. The hub page
+  // itself now filters its cards to what the current role can actually
+  // open (see (app)/settings/page.tsx), so showing the link to everyone
+  // just makes an already-real capability discoverable.
+  capability: "view",
 };
 
 interface SidebarProps {

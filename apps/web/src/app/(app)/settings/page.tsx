@@ -12,19 +12,29 @@ import {
   Users,
   Zap,
 } from "lucide-react";
+import { can, type Capability } from "@fabble/shared";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getCurrentProfile } from "@/lib/auth";
 
 export const metadata = { title: "Settings" };
 
-const SETTINGS = [
+const SETTINGS: {
+  href: string;
+  title: string;
+  description: string;
+  icon: typeof Palette;
+  accent: string;
+  capability: Capability;
+}[] = [
   {
     href: "/settings/branding",
     title: "Branding & appearance",
     description: "Workspace identity, dashboard background and personal theme.",
     icon: Palette,
     accent: "text-primary bg-primary/10",
+    capability: "integrations.manage",
   },
   {
     href: "/settings/integrations",
@@ -32,6 +42,7 @@ const SETTINGS = [
     description: "Connect storefronts, couriers, messaging and advertising channels.",
     icon: Cable,
     accent: "text-violet-600 bg-violet-500/10 dark:text-violet-400",
+    capability: "integrations.manage",
   },
   {
     href: "/settings/team",
@@ -39,6 +50,7 @@ const SETTINGS = [
     description: "Invite operators and manage access by role.",
     icon: Users,
     accent: "text-teal-600 bg-teal-500/10 dark:text-teal-400",
+    capability: "team.manage",
   },
   {
     href: "/settings/templates",
@@ -46,6 +58,7 @@ const SETTINGS = [
     description: "Manage approved WhatsApp templates for customer communication.",
     icon: MessageSquareText,
     accent: "text-amber-700 bg-amber-500/10 dark:text-amber-400",
+    capability: "view",
   },
   {
     href: "/settings/canned-responses",
@@ -53,6 +66,7 @@ const SETTINGS = [
     description: "Create reusable replies for faster inbox handling.",
     icon: Building2,
     accent: "text-rose-600 bg-rose-500/10 dark:text-rose-400",
+    capability: "view",
   },
   {
     href: "/settings/fulfillment-automation",
@@ -60,6 +74,7 @@ const SETTINGS = [
     description: "WhatsApp-button-gated verification, packing, courier booking and delivery tracking — automatic or manual, per stage.",
     icon: Truck,
     accent: "text-sky-600 bg-sky-500/10 dark:text-sky-400",
+    capability: "automations.edit",
   },
   {
     href: "/settings/automation-activity",
@@ -67,6 +82,7 @@ const SETTINGS = [
     description: "Live feed of every automation run across the workspace.",
     icon: Zap,
     accent: "text-orange-600 bg-orange-500/10 dark:text-orange-400",
+    capability: "view",
   },
   {
     href: "/settings/automation-clock",
@@ -74,6 +90,7 @@ const SETTINGS = [
     description: "Courier, Inbox, Meta, Shopify sync timings plus scanners and schedule tick.",
     icon: Clock,
     accent: "text-indigo-600 bg-indigo-500/10 dark:text-indigo-400",
+    capability: "automations.edit",
   },
   {
     href: "/settings/automation-analytics",
@@ -81,6 +98,7 @@ const SETTINGS = [
     description: "Daily / hourly / per-action rollups with CSV and XLSX export.",
     icon: BarChart3,
     accent: "text-cyan-600 bg-cyan-500/10 dark:text-cyan-400",
+    capability: "view",
   },
   {
     href: "/settings/system-health",
@@ -88,10 +106,21 @@ const SETTINGS = [
     description: "Worker mode, service status, queues and failed jobs.",
     icon: Activity,
     accent: "text-emerald-600 bg-emerald-500/10 dark:text-emerald-400",
+    capability: "integrations.manage",
   },
-] as const;
+];
 
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  const auth = await getCurrentProfile();
+  // (app)/layout.tsx already redirected anonymous visitors.
+  if (!auth) return null;
+
+  // Every card links to a page that enforces its own capability check on
+  // load; filtering here just keeps a manager/agent/viewer from seeing
+  // cards that would immediately redirect them back out (e.g. Team &
+  // permissions is owner-only).
+  const visibleSettings = SETTINGS.filter((item) => can(auth.profile.role, item.capability));
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -101,7 +130,7 @@ export default function SettingsPage() {
         accent="violet"
       />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {SETTINGS.map((item, index) => {
+        {visibleSettings.map((item, index) => {
           const Icon = item.icon;
           return (
             <Link
