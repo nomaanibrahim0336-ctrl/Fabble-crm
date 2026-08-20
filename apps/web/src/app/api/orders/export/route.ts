@@ -55,13 +55,10 @@ export async function GET(request: Request) {
     .select(
       "order_number, status, channel, payment_method, payment_status, total, shipping_name, shipping_phone, shipping_city, created_at, shipments(courier, cn_number, status, created_at)",
     )
-    // The list route (GET /api/orders) filters out soft-deleted orders;
-    // this export previously didn't, so a deleted order could still leak
-    // into a downstream export/report.
-    .is("deleted_at", null)
     .order("created_at", { ascending: false })
     .limit(MAX_EXPORT_ROWS);
 
+  // applyOrderFilters excludes deleted_at IS NOT NULL rows itself.
   query = applyOrderFilters(query, { status, channel, q });
 
   const { data, error } = await query;

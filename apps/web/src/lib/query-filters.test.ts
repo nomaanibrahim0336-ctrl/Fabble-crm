@@ -29,7 +29,12 @@ describe("escapeIlike", () => {
 
 /** Minimal fluent-builder double that records the raw string passed to .or(). */
 function builder() {
-  const calls: { eq: [string, unknown][]; gte: [string, unknown][]; or: string[] } = { eq: [], gte: [], or: [] };
+  const calls: { eq: [string, unknown][]; gte: [string, unknown][]; or: string[]; is: [string, unknown][] } = {
+    eq: [],
+    gte: [],
+    or: [],
+    is: [],
+  };
   const self = {
     eq: vi.fn((c: string, v: unknown) => {
       calls.eq.push([c, v]);
@@ -43,6 +48,10 @@ function builder() {
       calls.or.push(f);
       return self;
     }),
+    is: vi.fn((c: string, v: unknown) => {
+      calls.is.push([c, v]);
+      return self;
+    }),
   };
   return { self, calls };
 }
@@ -53,6 +62,15 @@ describe("applyOrderFilters", () => {
     applyOrderFilters(self, { q: "Karachi)" });
     expect(calls.or[0]).not.toContain(")");
     expect(calls.or[0]).toContain("Karachi");
+  });
+
+  it("always excludes soft-deleted orders, even with no other filters set", () => {
+    // Regression: this used to be left to each call site to add manually,
+    // and (app)/orders/page.tsx's table/kanban queries never did — a
+    // deleted order stayed visible in the list forever.
+    const { self, calls } = builder();
+    applyOrderFilters(self, {});
+    expect(calls.is).toContainEqual(["deleted_at", null]);
   });
 });
 

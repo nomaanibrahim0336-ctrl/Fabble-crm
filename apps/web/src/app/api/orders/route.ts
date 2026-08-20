@@ -65,9 +65,9 @@ export async function GET(request: Request) {
       "id, order_number, status, channel, payment_method, payment_status, total, shipping_name, shipping_phone, shipping_city, created_at",
       { count: "exact" },
     )
-    .order("created_at", { ascending: false })
-    .is("deleted_at", null);
+    .order("created_at", { ascending: false });
 
+  // applyOrderFilters excludes deleted_at IS NOT NULL rows itself.
   query = applyOrderFilters(query, { status, channel, q });
 
   const from = (page - 1) * pageSize;

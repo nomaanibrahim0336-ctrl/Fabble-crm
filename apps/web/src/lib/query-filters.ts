@@ -28,6 +28,7 @@ interface FilterableQuery<Q> {
   eq(column: string, value: unknown): Q;
   gte(column: string, value: unknown): Q;
   or(filters: string): Q;
+  is(column: string, value: null): Q;
 }
 
 export interface OrderListFilters {
@@ -36,9 +37,19 @@ export interface OrderListFilters {
   q?: string | null;
 }
 
-/** Applies the orders list's `status`/`channel`/`q` filters (spec 6.2 / 8) to a Supabase query builder. */
+/**
+ * Applies the orders list's `status`/`channel`/`q` filters (spec 6.2 / 8) to
+ * a Supabase query builder, plus the `deleted_at IS NULL` exclusion every
+ * order list/export/table view needs.
+ *
+ * This used to be left to each call site: GET /api/orders and the export
+ * route both added it manually, but the server-rendered (app)/orders/page.tsx
+ * table/kanban queries didn't — a deleted order stayed visible there forever,
+ * and re-deleting it from the still-stale list failed with "already
+ * deleted". Centralizing it here means a caller can't forget it.
+ */
 export function applyOrderFilters<Q extends FilterableQuery<Q>>(query: Q, filters: OrderListFilters): Q {
-  let result = query;
+  let result = query.is("deleted_at", null);
   if (filters.status) result = result.eq("status", filters.status);
   if (filters.channel) result = result.eq("channel", filters.channel);
   if (filters.q) {

@@ -194,12 +194,12 @@ export function OrdersTable({
     const result = await postJson("/api/orders/bulk/status", "POST", { order_ids: selectedIds, status, reason });
     setPending(false);
     if (!result.ok) {
-      setBulkError(result.error ?? "Something went wrong.");
+      toast.error(result.error ?? "Something went wrong.");
       return;
     }
     const failure = summarizeFailures((result.data as { results: BulkResult[] }).results);
     if (failure) {
-      setBulkError(failure);
+      toast.error(failure);
     } else {
       toast.success(
         status === "cancelled"
@@ -220,12 +220,12 @@ export function OrdersTable({
     setPending(false);
     setDeleteOpen(false);
     if (!result.ok) {
-      setBulkError(result.error ?? "Something went wrong.");
+      toast.error(result.error ?? "Something went wrong.");
       return;
     }
     const failure = summarizeFailures((result.data as { results: BulkResult[] }).results);
     if (failure) {
-      setBulkError(failure);
+      toast.error(failure);
     } else {
       toast.success(`${selectedIds.length} order(s) deleted.`);
     }
@@ -273,12 +273,12 @@ export function OrdersTable({
     });
     setPending(false);
     if (!result.ok) {
-      setBulkError(result.error ?? "Something went wrong.");
+      toast.error(result.error ?? "Something went wrong.");
       return;
     }
     const failure = summarizeFailures((result.data as { results: BulkResult[] }).results);
     if (failure) {
-      setBulkError(failure);
+      toast.error(failure);
     } else {
       toast.success("Courier booked.");
     }
@@ -302,7 +302,7 @@ export function OrdersTable({
       });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-        setBulkError(payload?.error?.message ?? `Request failed (${response.status}).`);
+        toast.error(payload?.error?.message ?? `Request failed (${response.status}).`);
         return;
       }
       const blob = await response.blob();
@@ -314,7 +314,7 @@ export function OrdersTable({
       URL.revokeObjectURL(url);
       toast.success("Airway bills downloaded.");
     } catch {
-      setBulkError("Network error — please try again.");
+      toast.error("Network error — please try again.");
     } finally {
       setPending(false);
     }
