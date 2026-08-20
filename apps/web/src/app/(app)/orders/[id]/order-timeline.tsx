@@ -26,6 +26,7 @@ const EVENT_LABELS: Record<string, string> = {
   order_created: "Order created",
   order_edited: "Order edited",
   order_deleted: "Order deleted",
+  order_restored: "Order restored",
   status_changed: "Status changed",
   note_added: "Note added",
   refund_recorded: "Refund recorded",

@@ -24,6 +24,7 @@ import { runCourierTrackingPoll } from "./handlers/courier-tracking-poll";
 import { loadAutomationClockSettings } from "./handlers/automations/clock-schedulers";
 import { createProcessMessageSend } from "./handlers/message-send";
 import { runMetaInsightsSync, runMetaTokenRefresh } from "./handlers/meta/sync";
+import { runPurgeDeletedOrders } from "./handlers/purge-deleted-orders";
 import { runShopifySync } from "./handlers/shopify/backfill";
 import {
   runInboxSync,
@@ -162,6 +163,12 @@ function createProcessSyncJob(
     if ((data as { kind?: string }).kind === "stranded-webhook-sweep") {
       const supabase = getServiceClient();
       await runStrandedWebhookSweep(supabase, webhookIngestQueue);
+      return;
+    }
+
+    if ((data as { kind?: string }).kind === "purge-deleted-orders") {
+      const supabase = getServiceClient();
+      await runPurgeDeletedOrders(supabase);
       return;
     }
 

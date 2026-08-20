@@ -194,7 +194,8 @@ export type SyncQueueJob =
   | MetaTokenRefreshScanJob
   | CourierTrackingPollJob
   | StrandedWebhookSweepJob
-  | InboxSyncJob;
+  | InboxSyncJob
+  | PurgeDeletedOrdersJob;
 
 /**
  * Payload of every job on the `automations` queue (spec 4.9 / 6.8).
@@ -284,6 +285,31 @@ export const STRANDED_WEBHOOK_SWEEP_STALE_AFTER_MS = 10 * 60 * 1000;
 
 export interface StrandedWebhookSweepJob {
   kind: "stranded-webhook-sweep";
+}
+
+/**
+ * Repeatable job: daily, permanently deletes `orders` rows that have been
+ * soft-deleted (`deleted_at` set) for longer than
+ * {@link PURGE_DELETED_ORDERS_RETENTION_DAYS}. Deletes that order's
+ * `shipments` rows first (`shipments.order_id` has no cascade, deliberately,
+ * so shipment history survives an order edit — but that means it must be
+ * cleared explicitly before the order row itself can go); `order_items`,
+ * `order_timeline`, `order_fulfillment_state/_events` and
+ * `failed_delivery_costs` all cascade automatically.
+ *
+ * A security/hygiene-style job, not an ops-editable data knob — kept off
+ * the Automation Clock UI, same reasoning as {@link META_TOKEN_REFRESH_JOB_NAME}.
+ */
+export const PURGE_DELETED_ORDERS_JOB_NAME = "purge-deleted-orders";
+
+/** 04:00 server time, every day. */
+export const PURGE_DELETED_ORDERS_CRON = "0 4 * * *";
+
+/** Soft-deleted orders older than this are eligible for permanent deletion. */
+export const PURGE_DELETED_ORDERS_RETENTION_DAYS = 7;
+
+export interface PurgeDeletedOrdersJob {
+  kind: "purge-deleted-orders";
 }
 
 /**

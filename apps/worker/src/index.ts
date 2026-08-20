@@ -8,6 +8,8 @@ import {
   log,
   META_TOKEN_REFRESH_CRON,
   META_TOKEN_REFRESH_JOB_NAME,
+  PURGE_DELETED_ORDERS_CRON,
+  PURGE_DELETED_ORDERS_JOB_NAME,
 } from "@fabble/shared";
 import { createRedisConnection } from "./connection";
 import {
@@ -62,6 +64,15 @@ async function main(): Promise<void> {
     { name: META_TOKEN_REFRESH_JOB_NAME, data: { kind: "meta-token-refresh-scan" } },
   );
   console.log(`Scheduled Meta Ads token refresh scan (${META_TOKEN_REFRESH_CRON})`);
+
+  // Daily: permanently delete orders soft-deleted for longer than the
+  // retention window (recovery happens on /orders/deleted before then).
+  await queues.syncJobs.upsertJobScheduler(
+    PURGE_DELETED_ORDERS_JOB_NAME,
+    { pattern: PURGE_DELETED_ORDERS_CRON },
+    { name: PURGE_DELETED_ORDERS_JOB_NAME, data: { kind: "purge-deleted-orders" } },
+  );
+  console.log(`Scheduled deleted-orders purge (${PURGE_DELETED_ORDERS_CRON})`);
 
   // Legacy queue cleanup: courier poll used to live on its own always-on Worker.
   try {

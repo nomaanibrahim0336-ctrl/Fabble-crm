@@ -74,6 +74,11 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
   const actions = (
     <div className="flex items-center gap-2">
       {viewToggle}
+      {canDelete && (
+        <Button asChild variant="outline">
+          <Link href="/orders/deleted">Deleted orders</Link>
+        </Button>
+      )}
       {canExport && (
         <Button asChild variant="outline">
           <a href={exportHref}>Export</a>
