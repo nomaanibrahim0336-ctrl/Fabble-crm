@@ -97,6 +97,15 @@ export async function POST(request: Request) {
         "No such variant or location — check 'variant_id' and 'location_id'.",
       );
     }
+    // adjust_inventory_level() rejects any decrement that would drive
+    // available below zero (SQLSTATE 23514, "insufficient_stock: ...") — a
+    // bad request, not a server fault. Without this branch it fell to the
+    // 500 below, whose message production redacts, so the user saw a
+    // generic internal error instead of why the adjustment was refused.
+    // Same mapping the pools route already uses.
+    if (error.code === "23514") {
+      return apiError(400, "INSUFFICIENT_STOCK", error.message);
+    }
     return apiError(500, "DB_ERROR", error.message);
   }
 
