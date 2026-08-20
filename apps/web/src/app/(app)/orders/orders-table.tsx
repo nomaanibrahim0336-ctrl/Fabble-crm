@@ -89,6 +89,7 @@ export function OrdersTable({
   pageSize,
   filters,
   canManage,
+  canDelete = false,
 }: {
   orders: OrderRow[];
   total: number;
@@ -96,6 +97,8 @@ export function OrdersTable({
   pageSize: number;
   filters: { status?: OrderStatus; channel?: OrderChannel; q: string };
   canManage: boolean;
+  /** Bulk delete is gated separately (owner-only orders.delete), same as the single-order delete on the detail page. */
+  canDelete?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -106,6 +109,7 @@ export function OrdersTable({
   const [bulkError, setBulkError] = React.useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [cancelReason, setCancelReason] = React.useState("");
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [bookOpen, setBookOpen] = React.useState(false);
   const [weight, setWeight] = React.useState("");
   const [pieces, setPieces] = React.useState("1");
@@ -204,6 +208,26 @@ export function OrdersTable({
             ? "Orders marked as packed."
             : "Orders confirmed.",
       );
+    }
+    setSelected(new Set());
+    router.refresh();
+  }
+
+  async function submitDelete() {
+    setBulkError(null);
+    setPending(true);
+    const result = await postJson("/api/orders/bulk/delete", "POST", { order_ids: selectedIds });
+    setPending(false);
+    setDeleteOpen(false);
+    if (!result.ok) {
+      setBulkError(result.error ?? "Something went wrong.");
+      return;
+    }
+    const failure = summarizeFailures((result.data as { results: BulkResult[] }).results);
+    if (failure) {
+      setBulkError(failure);
+    } else {
+      toast.success(`${selectedIds.length} order(s) deleted.`);
     }
     setSelected(new Set());
     router.refresh();
@@ -410,6 +434,20 @@ export function OrdersTable({
           >
             Cancel
           </Button>
+          {canDelete && (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={pending}
+              onClick={() => {
+                setBulkError(null);
+                setDeleteOpen(true);
+              }}
+            >
+              Delete
+            </Button>
+          )}
           <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setSelected(new Set())}>
             Clear selection
           </Button>
@@ -565,6 +603,28 @@ export function OrdersTable({
                 </Button>
               </DialogFooter>
             </form>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog open={deleteOpen} onOpenChange={(open) => !pending && setDeleteOpen(open)}>
+        {deleteOpen && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Delete {selectedIds.length} order(s)</DialogTitle>
+              <DialogDescription>
+                Orders are hidden from this list but kept in the database for records — stock committed by any
+                undelivered order in the selection is released first. This can&apos;t be undone from here.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setDeleteOpen(false)} disabled={pending}>
+                Cancel
+              </Button>
+              <Button type="button" variant="destructive" disabled={pending} onClick={submitDelete}>
+                {pending ? "Deleting…" : "Delete orders"}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         )}
       </Dialog>

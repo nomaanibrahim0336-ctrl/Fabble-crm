@@ -50,6 +50,7 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
   const auth = await getCurrentProfile();
   const canCreate = !!auth && can(auth.profile.role, "orders.write");
   const canExport = !!auth && can(auth.profile.role, "data.export");
+  const canDelete = !!auth && can(auth.profile.role, "orders.delete");
 
   const supabase = createClient();
 
@@ -137,6 +138,7 @@ export default async function OrdersPage({ searchParams = {} }: OrdersPageProps)
         pageSize={PAGE_SIZE}
         filters={{ status, channel, q: q ?? "" }}
         canManage={canCreate}
+        canDelete={canDelete}
       />
     </div>
   );
