@@ -161,6 +161,11 @@ export function InventoryTree({
   const [editForm, setEditForm] = React.useState<ItemFormState>(EMPTY_FORM);
 
   const [deleteTarget, setDeleteTarget] = React.useState<EditTarget | null>(null);
+  const [deleteProductTarget, setDeleteProductTarget] = React.useState<{
+    productId: string;
+    productTitle: string;
+    skuCount: number;
+  } | null>(null);
 
   const [adjustTarget, setAdjustTarget] = React.useState<EditTarget | null>(null);
   const [locationId, setLocationId] = React.useState("");
@@ -321,6 +326,21 @@ export function InventoryTree({
     }
     setDeleteTarget(null);
     toast.success("Item deleted.");
+    router.refresh();
+  }
+
+  async function confirmDeleteProduct() {
+    if (!deleteProductTarget) return;
+    setPending(true);
+    setFormError(null);
+    const result = await postJson(`/api/inventory/products/${deleteProductTarget.productId}`, "DELETE");
+    setPending(false);
+    if (!result.ok) {
+      setFormError(result.error ?? "Something went wrong.");
+      return;
+    }
+    setDeleteProductTarget(null);
+    toast.success(`"${deleteProductTarget.productTitle}" deleted.`);
     router.refresh();
   }
 
@@ -509,44 +529,65 @@ export function InventoryTree({
             const productOpen = isOpen(productKey);
             return (
               <div key={product.productId} className="rounded-md border">
-                <button
-                  type="button"
-                  onClick={() => toggle(productKey)}
-                  className="flex w-full items-center gap-3 p-3 text-left hover:bg-muted/40"
-                >
-                  {productOpen ? (
-                    <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  ) : (
-                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  )}
-                  {product.imageUrl ? (
-                    <Image
-                      src={product.imageUrl}
-                      alt=""
-                      width={40}
-                      height={40}
-                      className="h-10 w-10 shrink-0 rounded-md border object-cover"
-                    />
-                  ) : (
-                    <div className="h-10 w-10 shrink-0 rounded-md border bg-muted" />
-                  )}
-                  <div className="flex-1">
-                    <div className="font-medium">{product.productTitle}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {product.colors.length} color{product.colors.length === 1 ? "" : "s"} · {product.skuCount} size
-                      {product.skuCount === 1 ? "" : "s"}
-                      {product.vendor ? ` · ${product.vendor}` : ""}
+                <div className="flex w-full items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggle(productKey)}
+                    className="flex flex-1 items-center gap-3 p-3 text-left hover:bg-muted/40"
+                  >
+                    {productOpen ? (
+                      <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    )}
+                    {product.imageUrl ? (
+                      <Image
+                        src={product.imageUrl}
+                        alt=""
+                        width={40}
+                        height={40}
+                        className="h-10 w-10 shrink-0 rounded-md border object-cover"
+                      />
+                    ) : (
+                      <div className="h-10 w-10 shrink-0 rounded-md border bg-muted" />
+                    )}
+                    <div className="flex-1">
+                      <div className="font-medium">{product.productTitle}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {product.colors.length} color{product.colors.length === 1 ? "" : "s"} · {product.skuCount} size
+                        {product.skuCount === 1 ? "" : "s"}
+                        {product.vendor ? ` · ${product.vendor}` : ""}
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {hasOut && <Badge className="border-transparent bg-red-100 text-red-800">Out</Badge>}
-                    {!hasOut && hasLow && <Badge className="border-transparent bg-amber-100 text-amber-800">Low</Badge>}
-                    <div className="text-right text-sm">
-                      <div className="font-medium">{product.available} available</div>
-                      <div className="text-xs text-muted-foreground">{product.committed} committed</div>
+                    <div className="flex items-center gap-2">
+                      {hasOut && <Badge className="border-transparent bg-red-100 text-red-800">Out</Badge>}
+                      {!hasOut && hasLow && <Badge className="border-transparent bg-amber-100 text-amber-800">Low</Badge>}
+                      <div className="text-right text-sm">
+                        <div className="font-medium">{product.available} available</div>
+                        <div className="text-xs text-muted-foreground">{product.committed} committed</div>
+                      </div>
                     </div>
-                  </div>
-                </button>
+                  </button>
+                  {canDelete && (
+                    <Button
+                      data-testid={`inventory-delete-product-${product.productId}`}
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="mr-3 shrink-0"
+                      onClick={() => {
+                        setFormError(null);
+                        setDeleteProductTarget({
+                          productId: product.productId,
+                          productTitle: product.productTitle,
+                          skuCount: product.skuCount,
+                        });
+                      }}
+                    >
+                      Delete product
+                    </Button>
+                  )}
+                </div>
 
                 {productOpen && (
                   <div className="divide-y border-t">
@@ -766,6 +807,39 @@ export function InventoryTree({
               </Button>
               <Button data-testid="inventory-delete-confirm-button" type="button" variant="destructive" disabled={pending} onClick={confirmDelete}>
                 {pending ? "Deleting…" : "Delete"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={deleteProductTarget !== null}
+        onOpenChange={(open) => !pending && !open && setDeleteProductTarget(null)}
+      >
+        {deleteProductTarget && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Delete entire product</DialogTitle>
+              <DialogDescription>
+                Remove &ldquo;{deleteProductTarget.productTitle}&rdquo; and all {deleteProductTarget.skuCount} of its size
+                {deleteProductTarget.skuCount === 1 ? "" : "s"} across every color from the Inventory list at once?
+                Stock and movement history are kept for records.
+              </DialogDescription>
+            </DialogHeader>
+            {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setDeleteProductTarget(null)} disabled={pending}>
+                Cancel
+              </Button>
+              <Button
+                data-testid="inventory-delete-product-confirm-button"
+                type="button"
+                variant="destructive"
+                disabled={pending}
+                onClick={confirmDeleteProduct}
+              >
+                {pending ? "Deleting…" : `Delete product (${deleteProductTarget.skuCount} item${deleteProductTarget.skuCount === 1 ? "" : "s"})`}
               </Button>
             </DialogFooter>
           </DialogContent>
