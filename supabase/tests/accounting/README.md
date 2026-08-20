@@ -17,7 +17,15 @@ aborts with a non-zero exit code. Postgres refuses to run as root, so when run
 as root the script drops privileges to an unprivileged user (`pgtest` by
 default; override with `PGRUN_USER`).
 
-Last run: **24/24 assertions green** (after delivered-date revenue recognition).
+Last run (2026-08-20): **all assertions green across 10 test cases**.
+
+Note: between the 24/24 run recorded here previously and that one, the suite
+was silently broken — `00_bootstrap.sql`'s `shipments` stub had drifted behind
+`pl_suite.sql` (missing `status`/`delivered_at`/`courier`, which the
+revenue-on-delivery rewrite made load-bearing), so it aborted at TEST 2 and
+only 3 assertions ever ran. Because a green *first* few assertions still exit
+non-zero on abort, CI would have caught it — nothing runs this suite in CI.
+If you wire it up anywhere, assert on the final `ALL ASSERTIONS PASSED` line.
 
 ## What each test asserts
 
