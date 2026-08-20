@@ -279,6 +279,9 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
   const prevAdSpend = (prevAdInsights ?? []).reduce((sum, row) => sum + (row.spend ?? 0), 0);
   const prevTrueRoas = prevAdSpend > 0 ? prevRevenue / prevAdSpend : null;
 
+  const avgOrdersPerDay = totalOrders / inclusiveDaySpan(fromDate, toDate);
+  const prevAvgOrdersPerDay = prevTotalOrders / inclusiveDaySpan(prevFromDate, prevToDate);
+
   const dailySeriesBase = buildDailySeries(orders, granularity, resolvedRange);
   const previousRange = { fromDate: prevFromDate, toDate: prevToDate };
   const previousOrdersSeries = buildDailySeries(prevOrdersArr, granularity, previousRange);
@@ -392,6 +395,16 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       href: "/orders",
       accent: "sales",
       trend: computeTrend(totalOrders, prevTotalOrders, { goodWhenUp: true }),
+      spark: dailySeries.map((point) => point.orders),
+    },
+    {
+      label: "Avg orders/day",
+      value: avgOrdersPerDay.toFixed(1),
+      icon: "chart",
+      href: "/orders",
+      accent: "sales",
+      scope: resolvedRange.label,
+      trend: computeTrend(avgOrdersPerDay, prevAvgOrdersPerDay, { goodWhenUp: true }),
       spark: dailySeries.map((point) => point.orders),
     },
     {
