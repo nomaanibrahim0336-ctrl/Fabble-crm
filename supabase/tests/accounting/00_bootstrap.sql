@@ -12,4 +12,20 @@ create or replace function public.is_active_user() returns boolean language sql 
 create or replace function public.has_role(p_roles text[]) returns boolean language sql stable as $$ select true $$;
 create table public.profiles (id uuid primary key default gen_random_uuid(), role text);
 create table public.customers (id uuid primary key default gen_random_uuid(), name text, phone text);
-create table public.shipments (id uuid primary key default gen_random_uuid(), order_id uuid, cod_amount numeric(12,2));
+-- Stub of the real shipments table (20250101000600_shipments.sql), which is
+-- not applied here because it drags in FKs/triggers this suite doesn't test.
+-- `status` + `delivered_at` are load-bearing, not decorative: since
+-- 20260731120000_accounting_delivered_revenue.sql the P&L functions
+-- recognize revenue on DELIVERY via pl_order_delivered_at(), which reads
+-- exactly those two columns. The stub predated that rewrite and still only
+-- had (id, order_id, cod_amount), so pl_suite.sql -- updated alongside the
+-- rewrite to insert status/delivered_at/courier -- aborted at TEST 2 with
+-- `column "status" of relation "shipments" does not exist`.
+create table public.shipments (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid,
+  status text,
+  delivered_at timestamptz,
+  courier text,
+  cod_amount numeric(12,2)
+);

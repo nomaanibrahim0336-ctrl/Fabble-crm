@@ -59,6 +59,14 @@ MIGS=(
   "$MIG/20260731000000_accounting.sql"
   "$MIG/20260731010000_accounting_v2.sql"
   "$MIG/20260731020000_accounting_v2_fixes.sql"
+  # Revenue-on-delivery rewrite: adds pl_order_delivered_at() and re-points
+  # pl_net_revenue/pl_cogs/pl_order_count at it. Omitting it meant the suite
+  # asserted against the superseded order-creation-date semantics.
+  "$MIG/20260731120000_accounting_delivered_revenue.sql"
+  # Restores the oversell guard that accounting_v2_fixes dropped when it
+  # recreated adjust_inventory_level with the p_unit_cost arg; TEST 1/4 drive
+  # stock through that function, so the suite must exercise the live version.
+  "$MIG/20260820060000_restore_inventory_negative_stock_guard.sql"
 )
 i=0
 for m in "${MIGS[@]}"; do
