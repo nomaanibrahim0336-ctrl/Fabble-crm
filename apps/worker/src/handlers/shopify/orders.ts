@@ -105,6 +105,13 @@ export async function upsertOrderFromShopify(
     attribution: parseAttribution(order),
   };
 
+  // Backfills must use the original Shopify order date, not the time the
+  // CRM happened to import it. Reconciles also repair previously imported
+  // orders when Shopify supplies a valid creation timestamp.
+  if (order.created_at && Number.isFinite(Date.parse(order.created_at))) {
+    values.created_at = new Date(order.created_at).toISOString();
+  }
+
   let orderId: string;
   if (existing) {
     const { error } = await supabase.from("orders").update(values).eq("id", existing.id);

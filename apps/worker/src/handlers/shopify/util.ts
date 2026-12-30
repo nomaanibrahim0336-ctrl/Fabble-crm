@@ -186,6 +186,7 @@ export interface ShopifyCustomerPayload {
 
 export interface ShopifyOrderPayload {
   id: number | string;
+  created_at?: string | null;
   name?: string | null;
   customer?: ShopifyCustomerPayload | null;
   shipping_address?: ShopifyAddress | null;
