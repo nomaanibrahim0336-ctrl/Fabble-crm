@@ -234,7 +234,7 @@ export function StatusFunnelChart({
   hero?: boolean;
 }) {
   const palette = useChartPalette();
-  const chartHeight = hero ? DASHBOARD_HERO_CHART_HEIGHT + 16 : compact ? DASHBOARD_COMPACT_CHART_HEIGHT + 8 : 280;
+  const chartHeight = Math.max(hero ? DASHBOARD_HERO_CHART_HEIGHT + 16 : compact ? DASHBOARD_COMPACT_CHART_HEIGHT + 8 : 280, data.length * 30 + 35);
   if (data.every((d) => d.count === 0)) {
     return <EmptyChart label="No orders in this range." height={chartHeight} />;
   }
@@ -244,27 +244,31 @@ export function StatusFunnelChart({
     tickLine: false as const,
   };
   return (
+    <div className="max-h-[420px] overflow-y-auto">
     <ResponsiveContainer width="100%" height={chartHeight}>
-      <ComposedChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: compact ? 4 : 8 }}>
-        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
+      <ComposedChart layout="vertical" data={data} margin={{ top: 4, right: 12, left: 0, bottom: 4 }}>
+        <CartesianGrid horizontal={false} strokeDasharray="3 3" stroke={palette.grid} opacity={0.75} />
         <XAxis
+          type="number"
+          allowDecimals={false}
+          {...axisProps}
+        />
+        <YAxis
           type="category"
           dataKey="label"
           interval={0}
-          angle={hero ? -24 : compact ? -32 : -28}
-          textAnchor="end"
-          height={hero ? 56 : compact ? 44 : 64}
+          width={110}
           {...axisProps}
         />
-        <YAxis type="number" allowDecimals={false} width={36} {...axisProps} />
         <Tooltip contentStyle={chartTooltipStyle(palette)} cursor={{ fill: palette.grid, opacity: 0.18 }} />
-        <Bar dataKey="count" name="Orders" radius={[4, 4, 0, 0]} isAnimationActive={false}>
+        <Bar dataKey="count" name="Orders" radius={[0, 4, 4, 0]} isAnimationActive={false}>
           {data.map((entry) => (
             <Cell key={entry.status} fill={palette.funnel[entry.status] ?? palette.series3} />
           ))}
         </Bar>
       </ComposedChart>
     </ResponsiveContainer>
+    </div>
   );
 }
 

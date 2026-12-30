@@ -45,6 +45,7 @@ import { DashboardInsightsStrip } from "./dashboard-insights";
 import { CustomizableKpiGrid, type KpiCardEntry } from "./dashboard-kpi-grid";
 import { DASHBOARD_KPI_TILE_CARD_CLASS } from "./dashboard-tile-grid";
 import { DashboardTopFeaturedRow } from "./dashboard-top-featured-row";
+import { loadDashboardPages } from "./dashboard-pagination";
 import {
   CustomizablePerformanceGrid,
   type PerformanceCardEntry,
@@ -143,9 +144,9 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
 
   const [
     auth,
-    { data: rangeOrders },
-    { data: deliveredShipments },
-    { data: adInsights },
+    { data: rangeOrders, error: ordersError },
+    { data: deliveredShipments, error: deliveredError },
+    { data: adInsights, error: adInsightsError },
     { count: pendingConfirmationCount },
     { count: inTransitCount },
     { data: staleOrders },
@@ -158,18 +159,18 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
     { count: openConversationCount },
     { count: unassignedConversationCount },
     { data: unsettledShipments },
-    { data: prevOrders },
-    { data: prevDeliveredShipments },
-    { data: prevAdInsights },
+    { data: prevOrders, error: prevOrdersError },
+    { data: prevDeliveredShipments, error: prevDeliveredError },
+    { data: prevAdInsights, error: prevAdInsightsError },
   ] = await Promise.all([
     getCurrentProfile(),
-    supabase
+    loadDashboardPages((from, to) => supabase
       .from("orders")
       .select("id, status, total, subtotal, discount, refund_amount, channel, created_at")
       .is("deleted_at", null)
       .gte("created_at", fromISO)
-      .lt("created_at", toISO),
-    supabase
+      .lt("created_at", toISO).order("id").range(from, to)),
+    loadDashboardPages((from, to) => supabase
       .from("shipments")
       .select(
         "order_id, cod_amount, delivered_at, courier, orders!inner(status, subtotal, discount, refund_amount, channel)",
@@ -177,13 +178,13 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       .is("orders.deleted_at", null)
       .eq("status", "delivered")
       .gte("delivered_at", fromISO)
-      .lt("delivered_at", toISO),
-    supabase
+      .lt("delivered_at", toISO).order("id").range(from, to)),
+    loadDashboardPages((from, to) => supabase
       .from("ad_insights_daily")
       .select("date, spend")
       .eq("level", "campaign")
       .gte("date", fromDate)
-      .lte("date", toDate),
+      .lte("date", toDate).order("id").range(from, to)),
     supabase
       .from("orders")
       .select("id", { count: "exact", head: true })
@@ -231,13 +232,13 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       .in("status", ["open", "pending"])
       .is("assigned_to", null),
     supabase.from("shipments").select("courier, cod_amount").eq("status", "delivered").eq("cod_settled", false),
-    supabase
+    loadDashboardPages((from, to) => supabase
       .from("orders")
       .select("id, status, total, subtotal, discount, refund_amount, channel, created_at")
       .is("deleted_at", null)
       .gte("created_at", prevFromISO)
-      .lt("created_at", prevToISO),
-    supabase
+      .lt("created_at", prevToISO).order("id").range(from, to)),
+    loadDashboardPages((from, to) => supabase
       .from("shipments")
       .select(
         "order_id, cod_amount, delivered_at, orders!inner(status, subtotal, discount, refund_amount, channel)",
@@ -245,14 +246,33 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       .is("orders.deleted_at", null)
       .eq("status", "delivered")
       .gte("delivered_at", prevFromISO)
-      .lt("delivered_at", prevToISO),
-    supabase
+      .lt("delivered_at", prevToISO).order("id").range(from, to)),
+    loadDashboardPages((from, to) => supabase
       .from("ad_insights_daily")
       .select("spend")
       .eq("level", "campaign")
       .gte("date", prevFromDate)
-      .lte("date", prevToDate),
+      .lte("date", prevToDate).order("id").range(from, to)),
   ]);
+
+  // A failed query is not an empty result. Do not present fabricated zeroes
+  // for the sales, delivery and advertising figures when a source is down.
+  if (ordersError || deliveredError || adInsightsError || prevOrdersError || prevDeliveredError || prevAdInsightsError) {
+    console.error("Dashboard data query failed", { ordersError, deliveredError, adInsightsError, prevOrdersError, prevDeliveredError, prevAdInsightsError });
+    return (
+      <div className="space-y-5">
+        <DashboardBrandHeader appName={branding.appName} tagline={branding.tagline} logoUrl={branding.logoUrl} logoSizePx={branding.dashboardLogoSizePx} />
+        <Card>
+          <CardHeader>
+            <CardTitle>Dashboard data is unavailable</CardTitle>
+            <CardDescription>
+              Sales, delivery or advertising data could not be loaded. Please refresh or check the connection in Settings.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+    );
+  }
 
   const orders = rangeOrders ?? [];
   const prevOrdersArr = prevOrders ?? [];
@@ -441,6 +461,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       icon: "package",
       href: "/orders?status=delivered",
       accent: "fulfillment",
+      scope: "Orders placed in period",
     },
     {
       label: "Return %",
@@ -448,6 +469,7 @@ async function DashboardData({ searchParams = {} }: DashboardPageProps) {
       icon: "return",
       href: "/orders?status=returned",
       accent: "critical",
+      scope: "Orders placed in period",
     },
     // Marketing
     {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   buildDailySeries,
+  buildFunnel,
   buildSpendRevenue,
   deliveredOrderNetRevenue,
   generateInsights,
@@ -72,6 +73,16 @@ describe("resolvePreviousComparisonRange", () => {
 });
 
 describe("dashboard series", () => {
+  it("includes every courier and terminal order status in the distribution", () => {
+    const result = buildFunnel([
+      { status: "out_for_delivery" }, { status: "failed_attempt" },
+      { status: "returned" }, { status: "delivered" },
+    ]);
+    expect(result.filter((row) => row.count > 0).map((row) => row.status)).toEqual([
+      "out_for_delivery", "delivered", "failed_attempt", "returned",
+    ]);
+    expect(result.reduce((total, row) => total + row.count, 0)).toBe(4);
+  });
   it("zero-fills quiet dates", () => {
     const series = buildDailySeries(
       [{ created_at: "2026-07-21T08:00:00.000Z", total: 1200 }],

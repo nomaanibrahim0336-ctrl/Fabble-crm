@@ -1,4 +1,4 @@
-import { ORDER_STATUS_LABELS, type OrderStatus } from "@fabble/shared";
+import { ORDER_STATUSES, ORDER_STATUS_LABELS, type OrderStatus } from "@fabble/shared";
 
 import type { DashboardGranularity, DashboardRange } from "./dashboard-range";
 import type { DailySeriesPoint, FunnelPoint, SpendRevenuePoint } from "./dashboard-charts";
@@ -262,15 +262,13 @@ export function buildDailySeries(
     .map(([date, { orders, revenue }]) => ({ date, orders, revenue }));
 }
 
-/** Order status funnel new → confirmed → booked → delivered (spec 6.1). */
-const FUNNEL_STATUSES: OrderStatus[] = ["new", "confirming", "confirmed", "packed", "booked", "in_transit", "delivered"];
-
+/** Current status distribution, including failed and returned orders. */
 export function buildFunnel(orders: { status: OrderStatus }[]): FunnelPoint[] {
   const counts = new Map<OrderStatus, number>();
   for (const order of orders) {
     counts.set(order.status, (counts.get(order.status) ?? 0) + 1);
   }
-  return FUNNEL_STATUSES.map((status) => ({
+  return ORDER_STATUSES.map((status) => ({
     status,
     label: ORDER_STATUS_LABELS[status],
     count: counts.get(status) ?? 0,
