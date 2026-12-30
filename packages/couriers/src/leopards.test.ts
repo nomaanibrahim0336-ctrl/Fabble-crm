@@ -47,6 +47,30 @@ describe("LeopardsClient.getCities", () => {
   });
 });
 
+describe("Leopards tracking status", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("recognizes short delivery codes from the bulk status API", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ status: 1, packet_list: [
+      { tracking_number: "KI1", booked_packet_status: "DV" },
+      { tracking_number: "KI2", booked_packet_status: "new courier status" },
+    ] })));
+    const result = await new LeopardsClient("key", "pass").getLastStatusByDateRange("2026-01-01", "2026-01-02");
+    expect(result[0]).toMatchObject({ status: "delivered", statusKnown: true });
+    expect(result[1]).toMatchObject({ statusRaw: "new courier status", statusKnown: false });
+  });
+
+  it("uses the packet's current status when history is newest first", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ status: 1, packet_list: [{
+      track_number: "KI1", booked_packet_status: "Delivered", history: [
+        { status: "Delivered", date: "2026-01-02" }, { status: "In Transit", date: "2026-01-01" },
+      ],
+    }] })));
+    const events = await new LeopardsClient("key", "pass").track("KI1");
+    expect(events.at(-1)).toMatchObject({ status: "delivered", statusKnown: true, statusRaw: "Delivered" });
+  });
+});
+
 describe("LeopardsClient.findDestinationCity", () => {
   afterEach(() => vi.restoreAllMocks());
 

@@ -18,6 +18,7 @@ export const dynamic = "force-dynamic";
 interface TrackingEvent {
   status?: string;
   statusRaw?: string;
+  description?: string;
   timestamp?: string;
 }
 
@@ -250,7 +251,12 @@ export default async function ShipmentDetailPage({ params }: { params: { id: str
                 .reverse()
                 .map((event, i) => (
                   <li key={i} className="flex justify-between gap-4 border-b pb-2 last:border-b-0 last:pb-0">
-                    <span className="font-medium">{event.statusRaw ?? event.status ?? "—"}</span>
+                    <span>
+                      <span className="font-medium">{event.statusRaw ?? event.status ?? "—"}</span>
+                      {event.description && event.description !== event.statusRaw && (
+                        <span className="block text-xs text-muted-foreground">{event.description}</span>
+                      )}
+                    </span>
                     <span className="text-muted-foreground">{formatDateTime(event.timestamp)}</span>
                   </li>
                 ))}

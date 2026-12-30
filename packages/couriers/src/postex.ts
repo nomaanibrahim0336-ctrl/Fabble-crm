@@ -2,8 +2,7 @@ import {
   decryptCredentials,
   getEncryptionKeyFromEnv,
   formatPhoneLocalPK,
-  normalizePostExOrderStatus,
-  normalizePostExStatus,
+  resolvePostExStatus,
   type ShipmentStatus,
   byteaToBuffer,
 } from "@fabble/shared";
@@ -80,6 +79,7 @@ export interface PostExOrderStatus {
   trackingNumber: string;
   orderRefNumber: string;
   status: ShipmentStatus;
+  statusKnown?: boolean;
   statusRaw: string;
   /** `orderDeliveryDate`, when PostEx includes it — documented as optional. */
   deliveryDate: string | null;
@@ -134,11 +134,13 @@ export function parsePostExOrderListEntries(payload: {
     const trackingNumber = (tr.trackingNumber ?? entry.trackingNumber ?? "").trim();
     if (!trackingNumber) continue;
     const rawStatus = (tr.transactionStatus ?? entry.transactionStatus ?? "").trim();
-    const status = rawStatus ? normalizePostExOrderStatus(rawStatus) : "booked";
+    const mapped = resolvePostExStatus(rawStatus);
+    const status = mapped ?? "in_transit";
     orders.push({
       trackingNumber,
       orderRefNumber: tr.orderRefNumber ?? entry.orderRefNumber ?? "",
       status,
+      statusKnown: mapped !== null,
       statusRaw: rawStatus,
       deliveryDate: tr.orderDeliveryDate ?? entry.orderDeliveryDate ?? null,
       customerName: tr.customerName ?? entry.customerName,
@@ -404,24 +406,27 @@ export class PostExClient {
   /** `GET /v1/track-order/{cn}` — returns the normalized tracking history for a CN. */
   async track(cnNumber: string): Promise<TrackingUpdate[]> {
     const result = await this.request<{
-      statusCode: string;
+      statusCode: string | number;
       statusMessage?: string;
       dist?: {
+        transactionStatus?: string;
         transactionStatusHistory?: {
           transactionStatusMessage?: string;
           transactionStatusMessageCode?: string;
         }[];
       };
     }>(`/v1/track-order/${encodeURIComponent(cnNumber)}`, { method: "GET" });
-    if (result.statusCode !== "200") {
+    if (!isPostExSuccessStatusCode(result.statusCode)) {
       throw new Error(result.statusMessage || "PostEx tracking failed.");
     }
 
     const history = result.dist?.transactionStatusHistory ?? [];
-    return history.map((entry) => {
+    const updates = history.map((entry) => {
       const raw = entry.transactionStatusMessage ?? "";
+      const mapped = resolvePostExStatus(raw, entry.transactionStatusMessageCode);
       return {
-        status: normalizePostExStatus(raw, entry.transactionStatusMessageCode),
+        status: mapped ?? "in_transit",
+        statusKnown: mapped !== null,
         statusRaw: raw,
         description: raw,
         // PostEx's documented transactionStatusHistory shape only carries
@@ -434,6 +439,15 @@ export class PostExClient {
         timestamp: new Date().toISOString(),
       };
     });
+    // Prefer the current overall status over a history array whose ordering
+    // is not guaranteed by the API response.
+    const currentRaw = result.dist?.transactionStatus?.trim();
+    if (currentRaw && updates.at(-1)?.statusRaw !== currentRaw) {
+      const mapped = resolvePostExStatus(currentRaw);
+      updates.push({ status: mapped ?? "in_transit", statusKnown: mapped !== null,
+        statusRaw: currentRaw, description: currentRaw, timestamp: new Date().toISOString() });
+    }
+    return updates;
   }
 
   /**
@@ -470,7 +484,7 @@ export class PostExClient {
 
     const enriched: PostExOrderStatus[] = [];
     for (const order of orders) {
-      if (order.statusRaw) {
+      if (order.statusKnown) {
         enriched.push(order);
         continue;
       }
@@ -482,6 +496,7 @@ export class PostExClient {
             ...order,
             statusRaw: last.statusRaw,
             status: last.status,
+            statusKnown: last.statusKnown,
           });
         } else {
           enriched.push(order);

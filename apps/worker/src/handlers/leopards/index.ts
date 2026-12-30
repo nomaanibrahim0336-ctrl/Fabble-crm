@@ -5,14 +5,14 @@ import {
   canTransitionOrderStatus,
   createLogger,
   INVENTORY_COMMITTED_STATUSES,
-  normalizeLeopardsPushStatus,
+  resolveLeopardsStatus,
   SHIPMENT_TERMINAL_STATUSES,
   type AutomationQueueJob,
   type OrderStatus,
   type ShipmentStatus,
 } from "@fabble/shared";
 
-import { applyPoolActionForOrderTransition, getConnectedLeopardsClient, reconcileSingleLeopardsTracking } from "@fabble/couriers";
+import { appendObservedStatus, applyPoolActionForOrderTransition, getConnectedLeopardsClient, reconcileSingleLeopardsTracking } from "@fabble/couriers";
 
 import { enqueueShipmentAutomationTrigger } from "../automations/enqueue-shipment-trigger";
 import { releaseInventoryForReturnedOrders } from "../courier-tracking-poll";
@@ -70,14 +70,20 @@ export async function dispatchLeopardsTopic(
 
   for (const item of parsed.data.data) {
     const cnNumber = String(item.cn_number);
-    const status = normalizeLeopardsPushStatus(item.status);
+    const status = resolveLeopardsStatus(item.status);
 
     let { data: shipment } = await supabase
       .from("shipments")
-      .select("id, order_id, status")
+      .select("id, order_id, status, status_raw, tracking_history")
       .eq("courier", "leopards")
       .eq("cn_number", cnNumber)
-      .maybeSingle<{ id: string; order_id: string; status: ShipmentStatus }>();
+      .maybeSingle<{ id: string; order_id: string; status: ShipmentStatus; status_raw: string | null; tracking_history: unknown }>();
+
+    if (!status) {
+      log("warn", "unrecognized Leopards status", { statusRaw: item.status });
+      if (shipment) await supabase.from("shipments").update({ status_raw: item.status, last_polled_at: new Date().toISOString() }).eq("id", shipment.id);
+      continue;
+    }
 
     if (!shipment) {
       const client = await getConnectedLeopardsClient(supabase);
@@ -102,19 +108,31 @@ export async function dispatchLeopardsTopic(
       }
       ({ data: shipment } = await supabase
         .from("shipments")
-        .select("id, order_id, status")
+        .select("id, order_id, status, status_raw, tracking_history")
         .eq("courier", "leopards")
         .eq("cn_number", cnNumber)
-        .maybeSingle<{ id: string; order_id: string; status: ShipmentStatus }>());
+        .maybeSingle<{ id: string; order_id: string; status: ShipmentStatus; status_raw: string | null; tracking_history: unknown }>());
     }
 
-    if (!shipment || shipment.status === status) continue;
+    if (!shipment) continue;
+    if (shipment.status === status) {
+      const history = Array.isArray(shipment.tracking_history) ? shipment.tracking_history : [];
+      const lastDescription = history.at(-1)?.description;
+      if (shipment.status_raw !== item.status || (item.reason && item.reason !== lastDescription)) {
+        const observedAt = new Date().toISOString();
+        await supabase.from("shipments").update({ status_raw: item.status, last_polled_at: observedAt,
+          tracking_history: appendObservedStatus(shipment.tracking_history, { status, statusRaw: item.status, description: item.reason ?? item.status, timestamp: item.activity_date || observedAt }),
+        }).eq("id", shipment.id);
+      }
+      continue;
+    }
     if (SHIPMENT_TERMINAL_STATUSES.includes(shipment.status)) continue;
 
     const shipmentUpdate: Record<string, unknown> = {
       status,
       status_raw: item.status,
       last_polled_at: new Date().toISOString(),
+      tracking_history: appendObservedStatus(shipment.tracking_history, { status, statusRaw: item.status, description: item.reason ?? item.status, timestamp: item.activity_date || new Date().toISOString() }),
     };
     if (status === "delivered") shipmentUpdate.delivered_at = item.activity_date ?? new Date().toISOString();
     if (status === "returned") shipmentUpdate.returned_at = item.activity_date ?? new Date().toISOString();

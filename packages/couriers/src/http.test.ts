@@ -246,6 +246,11 @@ describe("appendObservedStatus", () => {
     expect(appendObservedStatus([inTransit], attempt2)).toEqual([inTransit, attempt2]);
   });
 
+  it("records a changed description for the same courier status", () => {
+    const updated = { ...inTransit, description: "Arrived at destination hub" };
+    expect(appendObservedStatus([inTransit], updated)).toEqual([inTransit, updated]);
+  });
+
   it("compares against the tail only, so a status may recur later in a journey", () => {
     // failed_attempt -> in_transit -> failed_attempt is a real courier path;
     // deduping globally would silently drop the second attempt.

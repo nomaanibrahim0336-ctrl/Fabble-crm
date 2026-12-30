@@ -3,7 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import {
   decryptCredentials,
   getEncryptionKeyFromEnv,
-  normalizeLeopardsStatus,
+  resolveLeopardsStatus,
   type ShipmentStatus,
   byteaToBuffer,
 } from "@fabble/shared";
@@ -58,6 +58,7 @@ export interface LeopardsBookingResult {
 export interface LeopardsLastStatus {
   cnNumber: string;
   status: ShipmentStatus;
+  statusKnown?: boolean;
   statusRaw: string;
   codValue: string;
   bookingDate: string;
@@ -470,10 +471,12 @@ export class LeopardsClient {
     const history = packet.history ?? [];
     if (history.length === 0) {
       const raw = packet.booked_packet_status ?? "";
+      const mapped = resolveLeopardsStatus(raw);
       return raw
         ? [
             {
-              status: normalizeLeopardsStatus(raw),
+              status: mapped ?? "in_transit",
+              statusKnown: mapped !== null,
               statusRaw: raw,
               description: raw,
               timestamp: new Date().toISOString(),
@@ -482,18 +485,29 @@ export class LeopardsClient {
         : [];
     }
 
-    return history.map((entry) => {
-      const raw = entry.status ?? entry.remarks ?? "";
-      const timestamp = entry.date
-        ? new Date(`${entry.date} ${entry.time ?? "00:00:00"}`).toISOString()
-        : new Date().toISOString();
+    const updates = history.map((entry) => {
+      const raw = entry.status?.trim() || entry.remarks?.trim() || "";
+      const mapped = resolveLeopardsStatus(raw);
+      const parsedDate = entry.date ? new Date(`${entry.date} ${entry.time ?? "00:00:00"}`) : null;
+      const timestamp = parsedDate && Number.isFinite(parsedDate.getTime()) ? parsedDate.toISOString() : new Date().toISOString();
       return {
-        status: normalizeLeopardsStatus(raw),
+        status: mapped ?? "in_transit",
+        statusKnown: mapped !== null,
         statusRaw: raw,
         description: entry.remarks ?? raw,
         timestamp,
       };
     });
+    // The history may be returned newest first. The packet's own status is
+    // the current snapshot, so do not mistake an old final history entry for
+    // the shipment's current state.
+    const currentRaw = packet.booked_packet_status?.trim();
+    if (currentRaw && updates.at(-1)?.statusRaw !== currentRaw) {
+      const mapped = resolveLeopardsStatus(currentRaw);
+      updates.push({ status: mapped ?? "in_transit", statusKnown: mapped !== null,
+        statusRaw: currentRaw, description: currentRaw, timestamp: new Date().toISOString() });
+    }
+    return updates;
   }
 
   /** `cancelBookedPackets/format/json/` — cancels one or more not-yet-picked packets. */
@@ -536,7 +550,8 @@ export class LeopardsClient {
     }
     return (result.packet_list ?? []).map((p) => ({
       cnNumber: p.tracking_number,
-      status: normalizeLeopardsStatus(p.booked_packet_status ?? ""),
+      status: resolveLeopardsStatus(p.booked_packet_status ?? "") ?? "in_transit",
+      statusKnown: resolveLeopardsStatus(p.booked_packet_status ?? "") !== null,
       statusRaw: p.booked_packet_status ?? "",
       codValue: p.cod_value ?? "0",
       bookingDate: p.booking_date ?? "",
