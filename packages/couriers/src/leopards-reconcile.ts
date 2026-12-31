@@ -2,12 +2,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   canTransitionOrderStatus,
   INVENTORY_COMMITTED_STATUSES,
-  normalizeLeopardsPushStatus,
+  resolveLeopardsStatus,
   type OrderStatus,
   type ShipmentStatus,
 } from "@fabble/shared";
 
-import { appendObservedStatus } from "./http";
+import { appendObservedStatus, courierTimestamp } from "./http";
 import type { LeopardsClient, LeopardsLastStatus } from "./leopards";
 
 const SHIPMENT_TO_ORDER_STATUS: Partial<Record<ShipmentStatus, OrderStatus>> = {
@@ -110,6 +110,9 @@ async function applyShipmentStatusChange(
     order_id: string;
     cn_number: string | null;
     status: ShipmentStatus;
+    status_raw?: string | null;
+    delivered_at?: string | null;
+    returned_at?: string | null;
     tracking_history?: unknown;
   },
   remote: LeopardsLastStatus,
@@ -117,7 +120,27 @@ async function applyShipmentStatusChange(
   onReleaseCommittedHold?: (orderId: string) => Promise<void>,
   onOrderStatusApplied?: (orderId: string, targetOrderStatus: OrderStatus) => Promise<void>,
 ): Promise<boolean> {
-  if (remote.status === shipment.status) return false;
+  if (remote.statusKnown === false) {
+    // Preserve the last verified state, but expose the courier's actual text.
+    await supabase.from("shipments").update({ status_raw: remote.statusRaw, last_polled_at: new Date().toISOString() }).eq("id", shipment.id);
+    return false;
+  }
+  if (remote.status === shipment.status) {
+    const date = courierTimestamp(remote.deliveryDate);
+    const missingDate = date && remote.status === "delivered" && !shipment.delivered_at;
+    const rawChanged = Boolean(remote.statusRaw && remote.statusRaw !== shipment.status_raw);
+    if (!rawChanged && !missingDate) return false;
+    const observedAt = new Date().toISOString();
+    const { error } = await supabase.from("shipments").update({
+      ...(rawChanged ? { status_raw: remote.statusRaw } : {}),
+      last_polled_at: observedAt,
+      ...(date && remote.status === "delivered" && !shipment.delivered_at ? { delivered_at: date } : {}),
+      ...(rawChanged ? { tracking_history: appendObservedStatus(shipment.tracking_history, {
+        status: remote.status, statusRaw: remote.statusRaw, description: remote.statusRaw, timestamp: observedAt,
+      }) } : {}),
+    }).eq("id", shipment.id);
+    return !error;
+  }
 
   const observedAt = new Date().toISOString();
   const shipmentUpdate: Record<string, unknown> = {
@@ -130,11 +153,12 @@ async function applyShipmentStatusChange(
       status: remote.status,
       statusRaw: remote.statusRaw || remote.status,
       description: remote.statusRaw || remote.status,
-      timestamp: remote.deliveryDate ?? observedAt,
+      timestamp: courierTimestamp(remote.deliveryDate) ?? observedAt,
     }),
   };
-  if (remote.status === "delivered" && remote.deliveryDate) shipmentUpdate.delivered_at = remote.deliveryDate;
-  if (remote.status === "returned" && remote.deliveryDate) shipmentUpdate.returned_at = remote.deliveryDate;
+  const eventDate = courierTimestamp(remote.deliveryDate);
+  if (remote.status === "delivered" && eventDate) shipmentUpdate.delivered_at = eventDate;
+  if (remote.status === "returned" && eventDate) shipmentUpdate.returned_at = eventDate;
 
   const { error: updateError } = await supabase.from("shipments").update(shipmentUpdate).eq("id", shipment.id);
   if (updateError) return false;
@@ -246,6 +270,7 @@ async function importPortalShipment(
     pieces: 1,
     status: remote.status,
     status_raw: remote.statusRaw || remote.status,
+    ...(remote.status === "delivered" && courierTimestamp(remote.deliveryDate) ? { delivered_at: courierTimestamp(remote.deliveryDate) } : {}),
     last_polled_at: new Date().toISOString(),
   });
   if (insertError) return false;
@@ -289,7 +314,7 @@ export async function reconcileLeopardsPortalShipments(
 
   const { data: existingRows, error: loadError } = await db
     .from("shipments")
-    .select("id, order_id, cn_number, status, tracking_history")
+    .select("id, order_id, cn_number, status, status_raw, delivered_at, returned_at, tracking_history")
     .eq("courier", "leopards")
     .in("cn_number", cnNumbers);
   if (loadError) {
@@ -305,8 +330,10 @@ export async function reconcileLeopardsPortalShipments(
 
   let updated = 0;
   let imported = 0;
+  let unrecognized = 0;
 
   for (const remote of remotePackets) {
+    if (remote.statusKnown === false) unrecognized += 1;
     const existing = byCn.get(remote.cnNumber);
     if (existing) {
       const changed = await applyShipmentStatusChange(
@@ -321,6 +348,8 @@ export async function reconcileLeopardsPortalShipments(
       continue;
     }
 
+    // A new shipment cannot be assigned a trustworthy normalized state.
+    if (remote.statusKnown === false) continue;
     const ok = await importPortalShipment(db, admin, client, remote, opts.actor);
     if (ok) imported += 1;
   }
@@ -330,6 +359,7 @@ export async function reconcileLeopardsPortalShipments(
     scanned: remotePackets.length,
     updated,
     imported,
+    ...(unrecognized ? { error: `${unrecognized} courier status(es) could not be recognized; check the raw tracking status.` } : {}),
   };
 }
 
@@ -357,28 +387,30 @@ export async function reconcileSingleLeopardsTracking(
     const history = await client.track(cnNumber);
     const last = history.at(-1);
     const statusRaw = opts?.pushStatusRaw ?? last?.statusRaw ?? "";
-    const status = opts?.pushStatusRaw
-      ? normalizeLeopardsPushStatus(opts.pushStatusRaw)
-      : (last?.status ?? "booked");
+    const mapped = opts?.pushStatusRaw ? resolveLeopardsStatus(opts.pushStatusRaw) : null;
+    const status = opts?.pushStatusRaw ? (mapped ?? "in_transit") : (last?.status ?? "booked");
     remote = {
       cnNumber,
       status,
+      statusKnown: opts?.pushStatusRaw ? mapped !== null : (last?.statusKnown ?? false),
       statusRaw: statusRaw || status,
       codValue: "0",
       bookingDate: "",
       deliveryDate: null,
     };
   } else if (opts?.pushStatusRaw) {
+    const mapped = resolveLeopardsStatus(opts.pushStatusRaw);
     remote = {
       ...remote,
-      status: normalizeLeopardsPushStatus(opts.pushStatusRaw),
+      status: mapped ?? "in_transit",
+      statusKnown: mapped !== null,
       statusRaw: opts.pushStatusRaw,
     };
   }
 
   const { data: existing } = await supabase
     .from("shipments")
-    .select("id, order_id, cn_number, status, tracking_history")
+    .select("id, order_id, cn_number, status, status_raw, delivered_at, returned_at, tracking_history")
     .eq("courier", "leopards")
     .eq("cn_number", cnNumber)
     .maybeSingle<{ id: string; order_id: string; cn_number: string | null; status: ShipmentStatus }>();
@@ -388,12 +420,13 @@ export async function reconcileSingleLeopardsTracking(
     return;
   }
 
+  if (remote.statusKnown === false) return;
   const imported = await importPortalShipment(supabase, admin, client, remote, actor);
   if (!imported) return;
 
   const { data: created } = await supabase
     .from("shipments")
-    .select("id, order_id, cn_number, status, tracking_history")
+    .select("id, order_id, cn_number, status, status_raw, delivered_at, returned_at, tracking_history")
     .eq("courier", "leopards")
     .eq("cn_number", cnNumber)
     .maybeSingle<{ id: string; order_id: string; cn_number: string | null; status: ShipmentStatus }>();

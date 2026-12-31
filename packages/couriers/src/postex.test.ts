@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildPostExLoadSheetPickupAddressCandidates,
   formatPhoneForPostEx,
   parsePostExOrderListEntries,
+  PostExClient,
 } from "./postex";
 
 describe("buildPostExLoadSheetPickupAddressCandidates", () => {
@@ -34,6 +35,30 @@ describe("buildPostExLoadSheetPickupAddressCandidates", () => {
   });
 });
 
+describe("PostEx tracking", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("accepts a numeric success code and maps the delivered tracking event", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ statusCode: 200, dist: {
+      transactionStatusHistory: [{ transactionStatusMessage: "Delivered", transactionStatusMessageCode: "0005" }],
+    } }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    const events = await new PostExClient("token").track("CN1");
+    expect(events[0]).toMatchObject({ status: "delivered", statusKnown: true, statusRaw: "Delivered" });
+  });
+
+  it("uses the current transaction status when the history ends with an older event", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ statusCode: "200", dist: {
+      transactionStatus: "Delivered",
+      transactionStatusHistory: [
+        { transactionStatusMessage: "Delivered", transactionStatusMessageCode: "0005" },
+        { transactionStatusMessage: "Package on Root", transactionStatusMessageCode: "0004" },
+      ],
+    } }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    const events = await new PostExClient("token").track("CN1");
+    expect(events.at(-1)).toMatchObject({ status: "delivered", statusKnown: true, statusRaw: "Delivered" });
+  });
+});
+
 describe("parsePostExOrderListEntries", () => {
   it("reads trackingResponse under dist", () => {
     const rows = parsePostExOrderListEntries({
@@ -59,6 +84,12 @@ describe("parsePostExOrderListEntries", () => {
     });
     expect(rows[0]?.trackingNumber).toBe("TN2");
     expect(rows[0]?.status).toBe("booked");
+  });
+
+  it("marks unknown statuses for review instead of trusting the in-transit fallback", () => {
+    const [row] = parsePostExOrderListEntries({ data: [{ trackingNumber: "TN3", transactionStatus: "New courier wording" }] });
+    expect(row?.statusRaw).toBe("New courier wording");
+    expect(row?.statusKnown).toBe(false);
   });
 });
 

@@ -677,6 +677,11 @@ export function CourierTable({
                       ) : (
                         "—"
                       )}
+                      {shipment.status_raw && (
+                        <div className="mt-1 max-w-56 text-xs text-muted-foreground break-words">
+                          Courier: {shipment.status_raw}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">{formatCurrency(shipment.cod_amount)}</TableCell>
                     <TableCell className="text-right text-muted-foreground">

@@ -5,15 +5,14 @@ import {
   canTransitionOrderStatus,
   createLogger,
   INVENTORY_COMMITTED_STATUSES,
-  normalizePostExOrderStatus,
-  normalizePostExStatus,
+  resolvePostExStatus,
   SHIPMENT_TERMINAL_STATUSES,
   type AutomationQueueJob,
   type OrderStatus,
   type ShipmentStatus,
 } from "@fabble/shared";
 
-import { applyPoolActionForOrderTransition, getConnectedPostExClient, reconcileSinglePostExTracking } from "@fabble/couriers";
+import { appendObservedStatus, applyPoolActionForOrderTransition, getConnectedPostExClient, reconcileSinglePostExTracking } from "@fabble/couriers";
 
 import { enqueueShipmentAutomationTrigger } from "../automations/enqueue-shipment-trigger";
 import { releaseInventoryForReturnedOrders } from "../courier-tracking-poll";
@@ -66,16 +65,19 @@ export async function dispatchPostExTopic(
   const releaseHoldOrderIds: string[] = [];
 
   for (const update of updates) {
-    const status = update.statusCode
-      ? normalizePostExStatus(update.statusRaw, update.statusCode)
-      : normalizePostExOrderStatus(update.statusRaw);
+    const status = resolvePostExStatus(update.statusRaw, update.statusCode);
 
     const { data: shipment } = await supabase
       .from("shipments")
-      .select("id, order_id, status")
+      .select("id, order_id, status, status_raw, tracking_history")
       .eq("courier", "postex")
       .eq("cn_number", update.trackingNumber)
-      .maybeSingle<{ id: string; order_id: string; status: ShipmentStatus }>();
+      .maybeSingle<{ id: string; order_id: string; status: ShipmentStatus; status_raw: string | null; tracking_history: unknown }>();
+    if (!status) {
+      log("warn", "unrecognized PostEx status", { statusRaw: update.statusRaw, statusCode: update.statusCode });
+      if (shipment) await supabase.from("shipments").update({ status_raw: update.statusRaw, last_polled_at: new Date().toISOString() }).eq("id", shipment.id);
+      continue;
+    }
     if (!shipment) {
       const client = await getConnectedPostExClient(supabase);
       if (client) {
@@ -103,13 +105,22 @@ export async function dispatchPostExTopic(
       }
       continue;
     }
-    if (shipment.status === status) continue;
+    if (shipment.status === status) {
+      if (shipment.status_raw !== update.statusRaw) {
+        const observedAt = new Date().toISOString();
+        await supabase.from("shipments").update({ status_raw: update.statusRaw, last_polled_at: observedAt,
+          tracking_history: appendObservedStatus(shipment.tracking_history, { status, statusRaw: update.statusRaw, description: update.statusRaw, timestamp: observedAt }),
+        }).eq("id", shipment.id);
+      }
+      continue;
+    }
     if (SHIPMENT_TERMINAL_STATUSES.includes(shipment.status)) continue;
 
     const shipmentUpdate: Record<string, unknown> = {
       status,
       status_raw: update.statusRaw,
       last_polled_at: new Date().toISOString(),
+      tracking_history: appendObservedStatus(shipment.tracking_history, { status, statusRaw: update.statusRaw, description: update.statusRaw, timestamp: new Date().toISOString() }),
     };
     if (status === "delivered") {
       shipmentUpdate.delivered_at = update.deliveryDate ?? new Date().toISOString();

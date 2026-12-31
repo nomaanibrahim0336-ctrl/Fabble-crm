@@ -118,7 +118,7 @@ describe("runCourierTrackingPoll", () => {
 
     expect(shipmentSelect.eq).toHaveBeenCalledWith("courier", "postex");
     expect(shipmentUpdate.update).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "delivered", status_raw: "Delivered", delivered_at: "2026-01-01" }),
+      expect.objectContaining({ status: "delivered", status_raw: "Delivered", delivered_at: "2026-01-01T00:00:00.000Z" }),
     );
     expect(orderUpdate.update).toHaveBeenCalledWith({ status: "delivered" });
     expect(timelineInsert.insert).toHaveBeenCalled();

@@ -109,7 +109,7 @@ export async function runCourierTrackingPoll(
 
   const results: Record<
     string,
-    { scanned: number; changed: number; updated: number; imported: number } | { error: string }
+    { scanned: number; changed: number; updated: number; imported: number; warning?: string } | { error: string }
   > = {};
 
   if (leopards) {
@@ -129,6 +129,7 @@ export async function runCourierTrackingPoll(
         changed: outcome.updated + outcome.imported,
         updated: outcome.updated + outcome.imported,
         imported: outcome.imported,
+        ...(outcome.error ? { warning: outcome.error } : {}),
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -154,6 +155,7 @@ export async function runCourierTrackingPoll(
         changed: outcome.updated + outcome.imported,
         updated: outcome.updated + outcome.imported,
         imported: outcome.imported,
+        ...(outcome.error ? { warning: outcome.error } : {}),
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

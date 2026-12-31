@@ -79,7 +79,21 @@ export async function POST(_request: Request, { params }: RouteContext) {
 
   const latest = updates[updates.length - 1]!;
   const existingHistory = Array.isArray(shipment.tracking_history) ? shipment.tracking_history : [];
-  const history = [...existingHistory, ...updates];
+  // Preserve unknown raw events without recording the placeholder fallback
+  // as an actual in-transit event in the shipment journey.
+  const history = [...existingHistory, ...updates.map((update) =>
+    update.statusKnown === false ? { ...update, status: null } : update,
+  )];
+
+  if (latest.statusKnown === false) {
+    const { error } = await supabase.from("shipments").update({
+      status_raw: latest.statusRaw,
+      tracking_history: history,
+      last_polled_at: new Date().toISOString(),
+    }).eq("id", shipment.id);
+    if (error) return apiError(500, "DB_ERROR", error.message);
+    return apiError(422, "UNKNOWN_COURIER_STATUS", `Courier status '${latest.statusRaw || "(empty)"}' is not recognized. The previous status was kept.`);
+  }
 
   const shipmentUpdate: Record<string, unknown> = {
     status: latest.status,

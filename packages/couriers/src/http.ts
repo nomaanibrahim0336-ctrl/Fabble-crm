@@ -36,9 +36,17 @@ export const CIRCUIT_SUCCESS_THRESHOLD = 2;
 /** A single tracking-history entry, normalized to the same shape across every courier's `track()` method. */
 export interface TrackingUpdate {
   status: ShipmentStatus;
+  /** False when the courier's raw status could not be mapped reliably. */
+  statusKnown?: boolean;
   statusRaw: string;
   description: string;
   timestamp: string;
+}
+
+/** Keep only valid timestamps actually supplied by the courier. */
+export function courierTimestamp(value: string | null | undefined): string | null {
+  if (!value || !Number.isFinite(Date.parse(value))) return null;
+  return new Date(value).toISOString();
 }
 
 /**
@@ -56,8 +64,8 @@ export interface TrackingUpdate {
  * the courier detail page's journey was permanently empty unless someone
  * clicked "Refresh tracking" by hand on that one shipment.
  *
- * Skips the write when the tail already records the same status *and* raw
- * status. The callers only invoke this on a detected change, so that is
+ * Skips the write when the tail already records the same status, raw
+ * status, and description. The callers only invoke this on a detected change, so that is
  * belt-and-braces — but this array is unbounded and polled every few minutes
  * forever, and an append-per-poll is precisely how it would grow without
  * limit.
@@ -65,7 +73,7 @@ export interface TrackingUpdate {
 export function appendObservedStatus(existing: unknown, update: TrackingUpdate): TrackingUpdate[] {
   const history: TrackingUpdate[] = Array.isArray(existing) ? (existing as TrackingUpdate[]) : [];
   const last = history[history.length - 1];
-  if (last && last.status === update.status && last.statusRaw === update.statusRaw) return history;
+  if (last && last.status === update.status && last.statusRaw === update.statusRaw && last.description === update.description) return history;
   return [...history, update];
 }
 

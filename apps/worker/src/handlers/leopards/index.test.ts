@@ -100,12 +100,44 @@ describe("dispatchLeopardsTopic", () => {
   });
 
   it("no-ops when the pushed status matches the shipment's current status", async () => {
-    const shipmentSelect = builder({ data: shipmentRow({ status: "in_transit" }), error: null });
+    const shipmentSelect = builder({ data: { ...shipmentRow({ status: "in_transit" }), status_raw: "dp" }, error: null });
     const supabase = makeSupabase({ shipments: [shipmentSelect] });
 
     await dispatchLeopardsTopic("status_push", { data: [{ cn_number: "CN123", status: "dp" }] }, supabase);
 
     expect(shipmentSelect.select).toHaveBeenCalled();
+  });
+
+  it("records a new journey event even when both codes mean in transit", async () => {
+    const shipmentSelect = builder({ data: { ...shipmentRow({ status: "in_transit" }), status_raw: "dp", tracking_history: [] }, error: null });
+    const shipmentUpdate = builder({ data: null, error: null });
+    const supabase = makeSupabase({ shipments: [shipmentSelect, shipmentUpdate] });
+    await dispatchLeopardsTopic("status_push", { data: [{ cn_number: "CN123", status: "ar" }] }, supabase);
+    expect(shipmentUpdate.update).toHaveBeenCalledWith(expect.objectContaining({
+      status_raw: "ar", tracking_history: [expect.objectContaining({ status: "in_transit", statusRaw: "ar" })],
+    }));
+    expect((shipmentUpdate.update as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).not.toHaveProperty("status");
+  });
+
+  it("records a new reason for the same courier status code", async () => {
+    const shipmentSelect = builder({ data: { ...shipmentRow({ status: "failed_attempt" }), status_raw: "pn1", tracking_history: [
+      { status: "failed_attempt", statusRaw: "pn1", description: "First reason", timestamp: "2026-01-01T00:00:00Z" },
+    ] }, error: null });
+    const shipmentUpdate = builder({ data: null, error: null });
+    const supabase = makeSupabase({ shipments: [shipmentSelect, shipmentUpdate] });
+    await dispatchLeopardsTopic("status_push", { data: [{ cn_number: "CN123", status: "pn1", reason: "Updated reason" }] }, supabase);
+    expect(shipmentUpdate.update).toHaveBeenCalledWith(expect.objectContaining({
+      tracking_history: expect.arrayContaining([expect.objectContaining({ description: "Updated reason" })]),
+    }));
+  });
+
+  it("does not replace a verified shipment status with an unknown code", async () => {
+    const shipmentSelect = builder({ data: { ...shipmentRow({ status: "delivered" }), status_raw: "dv", tracking_history: [] }, error: null });
+    const shipmentUpdate = builder({ data: null, error: null });
+    const supabase = makeSupabase({ shipments: [shipmentSelect, shipmentUpdate] });
+    await dispatchLeopardsTopic("status_push", { data: [{ cn_number: "CN123", status: "new-code" }] }, supabase);
+    expect(shipmentUpdate.update).toHaveBeenCalledWith(expect.objectContaining({ status_raw: "new-code" }));
+    expect((shipmentUpdate.update as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).not.toHaveProperty("status");
   });
 
   it("ignores a push for an unknown cn_number instead of throwing", async () => {

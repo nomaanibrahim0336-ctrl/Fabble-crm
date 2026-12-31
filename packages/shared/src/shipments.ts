@@ -102,6 +102,7 @@ const LEOPARDS_STATUS_MAP: Record<string, ShipmentStatus> = {
   "returned": "returned",
   "return to shipper": "return_initiated",
   "returned to shipper": "returned",
+  "delivered to vendor": "returned",
   "consignee not available": "failed_attempt",
   "delivery failed": "failed_attempt",
   "no response from consignee": "failed_attempt",
@@ -113,7 +114,7 @@ const LEOPARDS_STATUS_MAP: Record<string, ShipmentStatus> = {
 };
 
 export function normalizeLeopardsStatus(rawStatus: string): ShipmentStatus {
-  return LEOPARDS_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
+  return resolveLeopardsStatus(rawStatus) ?? "in_transit";
 }
 
 /**
@@ -150,7 +151,15 @@ const LEOPARDS_PUSH_STATUS_MAP: Record<string, ShipmentStatus> = {
 };
 
 export function normalizeLeopardsPushStatus(rawStatus: string): ShipmentStatus {
-  return LEOPARDS_PUSH_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
+  return resolveLeopardsStatus(rawStatus) ?? "in_transit";
+}
+
+/** Both API endpoints can return a short code or a descriptive status. */
+export function resolveLeopardsStatus(rawStatus: string): ShipmentStatus | null {
+  const key = rawStatus.trim().toLowerCase();
+  if (Object.hasOwn(LEOPARDS_STATUS_MAP, key)) return LEOPARDS_STATUS_MAP[key]!;
+  if (Object.hasOwn(LEOPARDS_PUSH_STATUS_MAP, key)) return LEOPARDS_PUSH_STATUS_MAP[key]!;
+  return null;
 }
 
 /**
@@ -199,11 +208,21 @@ const POSTEX_STATUS_MAP: Record<string, ShipmentStatus> = {
  * for review.
  */
 export function normalizePostExStatus(rawStatus: string, messageCode?: string): ShipmentStatus {
+  return resolvePostExStatus(rawStatus, messageCode) ?? "in_transit";
+}
+
+/** Returns null when the courier response cannot be mapped with confidence. */
+export function resolvePostExStatus(rawStatus: string, messageCode?: string): ShipmentStatus | null {
   if (messageCode) {
-    const byCode = POSTEX_STATUS_CODE_MAP[messageCode.trim()];
+    const code = messageCode.trim();
+    const byCode = Object.hasOwn(POSTEX_STATUS_CODE_MAP, code) ? POSTEX_STATUS_CODE_MAP[code] : null;
     if (byCode) return byCode;
   }
-  return POSTEX_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
+  const key = rawStatus.trim().toLowerCase();
+  if (key === "attempt made" || key.startsWith("attempt made:")) return "failed_attempt";
+  if (Object.hasOwn(POSTEX_STATUS_MAP, key)) return POSTEX_STATUS_MAP[key]!;
+  if (Object.hasOwn(POSTEX_ORDER_STATUS_MAP, key)) return POSTEX_ORDER_STATUS_MAP[key]!;
+  return null;
 }
 
 /**
@@ -234,7 +253,7 @@ const POSTEX_ORDER_STATUS_MAP: Record<string, ShipmentStatus> = {
 };
 
 export function normalizePostExOrderStatus(rawStatus: string): ShipmentStatus {
-  return POSTEX_ORDER_STATUS_MAP[rawStatus.trim().toLowerCase()] ?? "in_transit";
+  return resolvePostExStatus(rawStatus) ?? "in_transit";
 }
 
 /**
