@@ -21,6 +21,7 @@ import { getCurrentProfile } from "@/lib/auth";
 import { checkRedisHealth, checkS3Health, checkSupabaseHealth, type HealthCheckResult } from "@/lib/infra-health";
 import { listIntegrations } from "@/lib/integrations";
 import { createClient } from "@/lib/supabase/server";
+import { checkCourierWorker } from "@/lib/worker-health";
 import { QueueOpsCard } from "./queue-ops-card";
 import { WorkerControlCard } from "./worker-control";
 
@@ -101,10 +102,11 @@ export default async function SystemHealthPage() {
   const supabase = createClient();
   const integrations = await listIntegrations(supabase);
 
-  const [supabaseHealth, redisHealth, s3Health] = await Promise.all([
+  const [supabaseHealth, redisHealth, s3Health, courierWorker] = await Promise.all([
     checkSupabaseHealth(),
     checkRedisHealth(),
     checkS3Health(),
+    checkCourierWorker(),
   ]);
 
   const { data: failedWebhooks, error: failedError } = await supabase
@@ -167,6 +169,29 @@ export default async function SystemHealthPage() {
 
       <WorkerControlCard />
 
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Oracle worker connection</CardTitle>
+          <CardDescription>
+            Checks the shared Redis connection and the courier sync queue. Refresh this page to check again.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Redis connection:</span> <HealthBadge result={redisHealth} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Courier queue worker:</span>
+            <Badge variant={courierWorker === "connected" ? "secondary" : "outline"}>
+              {courierWorker === "connected" ? "Connected" : courierWorker === "not_detected" ? "Not detected" : "Unable to verify"}
+            </Badge>
+          </div>
+          <p className="text-muted-foreground">
+            A queue connection does not verify the worker’s hosting provider, software version, or successful courier syncs. Check the Oracle VM and job logs for those details.
+          </p>
+        </CardContent>
+      </Card>
+
       <QueueOpsCard />
 
       <Card>
@@ -174,7 +199,7 @@ export default async function SystemHealthPage() {
           <CardTitle className="text-lg">Infrastructure connectivity</CardTitle>
           <CardDescription>
             Live reachability of the services this deployment depends on — Supabase (database + auth), Redis
-            (Upstash, queues + rate limiting) and, when configured, AWS S3 (object storage).
+            (queues + rate limiting) and, when configured, AWS S3 (object storage).
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -197,7 +222,7 @@ export default async function SystemHealthPage() {
                 </TableCell>
               </TableRow>
               <TableRow>
-                <TableCell className="font-medium">Redis (Upstash)</TableCell>
+                <TableCell className="font-medium">Redis</TableCell>
                 <TableCell>
                   <HealthBadge result={redisHealth} />
                 </TableCell>
